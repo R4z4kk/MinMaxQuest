@@ -1,4 +1,3 @@
-import { CONSTANTS } from "../core/constants";
 import { entryBlock } from "../access/blocks";
 import { entryQuests, findEntry, forFaction } from "../access/chains";
 import { distance, type WorldPos } from "../core/geometry";
@@ -8,10 +7,10 @@ import type { CharDb } from "../core/storage";
 import type { QuestInfo } from "../data/questRepository";
 import { describeTarget, questLabel, type PlayerSnapshot } from "../game/engine";
 import { isFriendlyTo, type StarterLoot } from "../game/positions";
-import { travelSpeed } from "../game/routing";
+import { travelSpeed, walkBetween } from "../game/routing";
 import type { ObtainPlan, PlanFor } from "../game/professions";
 import { isAvailable } from "../quests/availability";
-import { clusterKey, targetObtain, type CompletionInput, type Target, type TargetKind } from "../targets/completion";
+import { clusterKey, onTheWayCluster, targetObtain, type CompletionInput, type Target, type TargetKind } from "../targets/completion";
 import { nearbyClusters, nearestCluster, pickCluster, type SpawnCluster } from "../targets/spawns";
 import { unusedClusters, usedSpotKey } from "../targets/usedSpots";
 import type { TaxiLeg } from "../travel/graph";
@@ -280,7 +279,9 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
       snap.log.get(quest.id)?.counts?.[objectiveIndex - 1]?.need ?? null,
     );
 
-  const toTarget = (i: number, timeTo: (p: WorldPos) => number, snap: PlayerSnapshot): Target | null => {
+  const toTarget = (
+    i: number, timeTo: (p: WorldPos) => number, snap: PlayerSnapshot, others: WorldPos[], between: (a: WorldPos, b: WorldPos) => number,
+  ): Target | null => {
     const s = steps[i];
     const stepPos = deps.toWorld(s.uiMapId, s.x, s.y);
     if (stepPos == null) {
@@ -299,6 +300,13 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
     if (quest != null && index != null) {
       const clusters = clustersOf(quest, index, plan, snap);
       cluster = plan == null ? nearestCluster(clusters, stepPos) : pickCluster(clusters, timeTo);
+      if (plan == null && cluster != null) {
+        const chosen = onTheWayCluster(clusters, cluster, others, timeTo, between);
+        if (chosen !== cluster) {
+          cluster = chosen;
+          pos = chosen.center;
+        }
+      }
       if (obtain != null && obtain.how === "buy" && (cluster == null || timeTo(cluster.center) === Infinity)) {
         reportOnce(`noAuctioneer:${obtain.item}`, t("noAuctioneer").replace("{item}", obtain.item));
         obtain = null;
@@ -374,15 +382,21 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
       const q = deps.quest(s.questId);
       return q != null && isAvailable(q, snap.state) && snap.state.inLog.size < QUEST_LOG_SIZE;
     };
-    const speed = travelSpeed(snap.state.level);
-    const between = (a: WorldPos, b: WorldPos): number => (distance(a, b) * CONSTANTS.detourFactor.value) / speed;
+    const between = walkBetween(travelSpeed(snap.state.level));
     const view = follow(steps, next, ctx, timeTo, between, realizable, snap.maxLevel, quest, snap.state, startIndex, skipped);
     followed = view;
     const out: Target[] = [];
     const shown = new Map<number, Target>();
+    const shownSteps = [view.target, view.current, ...view.next];
+    const placeOfStep = (i: number): WorldPos | null => toWorld(steps[i].uiMapId, steps[i].x, steps[i].y);
     const add = (i: number | null): void => {
       if (i == null) return;
-      const target = toTarget(i, timeTo, snap);
+      const others: WorldPos[] = [];
+      for (const j of shownSteps) {
+        const p = j == null || j === i ? null : placeOfStep(j);
+        if (p != null) others.push(p);
+      }
+      const target = toTarget(i, timeTo, snap, others, between);
       if (target == null) return;
       out.push(target);
       shown.set(i, target);

@@ -312,3 +312,85 @@ describe("zoneTotals", () => {
     ]);
   });
 });
+
+describe("selectTargets on-the-way cluster", () => {
+  const xy = (x: number, y: number): WorldPos => ({ continent: 0, x, y });
+  const yards = (a: WorldPos, b: WorldPos): number => Math.hypot(a.x - b.x, a.y - b.y);
+  const fromOrigin = (p: WorldPos): number => yards(p, xy(0, 0));
+  const mobs = quest({ id: 1, objectives: [objective(1)] });
+  const escort = quest({ id: 2 });
+  const run = (spawns: WorldPos[], others: Positions, between: CompletionInput["between"] | null = yards) =>
+    selectTargets(
+      input([mobs, escort], { "1:objective:1": spawns, ...others }, {
+        log: new Map([[1, logged(false)]]),
+        timeTo: fromOrigin,
+        ...(between == null ? {} : { between }),
+      }),
+      opts(),
+    ).find((t) => t.questId === 1);
+
+  it("farms the cluster on the way to another target when it is at most a minute farther", () => {
+    const target = run([xy(0, 30), xy(80, 0)], { "2:accept:null": [xy(100, 0)] });
+    expect(target?.pos).toEqual(xy(80, 0));
+    expect(target?.seconds).toBe(80);
+  });
+
+  it("keeps the nearest cluster when the one on the way is more than a minute farther", () => {
+    expect(run([xy(0, 20), xy(85, 0)], { "2:accept:null": [xy(100, 0)] })?.pos).toEqual(xy(0, 20));
+  });
+
+  it("keeps the nearest cluster without another target, or without a walking estimate", () => {
+    expect(run([xy(0, 30), xy(80, 0)], {})?.pos).toEqual(xy(0, 30));
+    expect(run([xy(0, 30), xy(80, 0)], { "2:accept:null": [xy(100, 0)] }, null)?.pos).toEqual(xy(0, 30));
+  });
+
+  it("keeps the nearest cluster when it is on the way already", () => {
+    expect(run([xy(15, 5), xy(80, 0)], { "2:accept:null": [xy(100, 0)] })?.pos).toEqual(xy(15, 5));
+  });
+
+  it("ignores a target that cannot be reached", () => {
+    const target = selectTargets(
+      input([mobs, escort], { "1:objective:1": [xy(0, 30), xy(80, 0)], "2:accept:null": [xy(100, 0)] }, {
+        log: new Map([[1, logged(false)]]),
+        timeTo: (p) => (p.x === 100 ? Infinity : fromOrigin(p)),
+        between: yards,
+      }),
+      opts(),
+    ).find((t) => t.questId === 1);
+    expect(target?.pos).toEqual(xy(0, 30));
+  });
+
+  // QuestieDB v1.1.6, Hillsbrad Foothills (3200 x 2133.33 yards, wago UiMapAssignment 1424): Syndicate Watchman (2261)
+  // for WANTED: Syndicate Personnel (549), Drull's Locked ball and chain (1721) for The Rescue (498) inside Durnholde Keep.
+  it("sends a Horde player south of Tarren Mill to the Durnholde watchmen next to The Rescue, not to the nearer camp", () => {
+    const hillsbrad = (x: number, y: number): WorldPos => xy((x * 3200) / 100, (y * 2133.333) / 100);
+    const watchmen = [
+      [82.9, 44.42], [78.8, 47.58], [81.74, 47.53], [81.76, 44.62], [83.82, 40.9], [82.88, 40.33], [75.73, 44.05], [74.37, 40.5],
+      [75.15, 37.95], [74.77, 39.11], [65.78, 48.49], [67.05, 46.24], [67.07, 47.7], [67.2, 50.21], [67.6, 47.59], [77.25, 39.01],
+      [81.65, 39.8], [82.07, 39.63], [79.37, 46.8], [79.21, 40.19], [77.84, 40.37], [77.91, 41.35], [78.31, 41.36], [79.61, 39.37],
+      [79.55, 40.06], [79.83, 40.76], [75.36, 39.7], [80.41, 40.72], [79.75, 44.57], [78.75, 45.24], [79.54, 45.55], [78.19, 44.45],
+      [75.97, 41.48], [76.39, 41.16], [76.23, 40.83], [76.67, 42.74], [75.23, 42.07], [76.74, 44.19], [76.66, 46.77], [76.36, 46.41],
+      [77.16, 45.25], [78.18, 43.19], [78.14, 46.5], [79.71, 43.17], [81.16, 41.95], [81.68, 41.27], [80.75, 43.81], [80.6, 46.02],
+      [81.92, 44.6], [82.68, 41.52], [82.01, 43.22], [80.11, 45.43],
+    ].map(([x, y]) => hillsbrad(x, y));
+    const player = hillsbrad(65, 38);
+    const ball = hillsbrad(75.33, 41.5);
+    const run7 = (p: WorldPos): number => yards(player, p) / 7;
+    const rescue = quest({ id: 498, objectives: [{ kind: "object", id: 1721, required: 1, index: 1 }] });
+    const wanted = quest({ id: 549, objectives: [objective(1)] });
+    const pick = (between: CompletionInput["between"] | null) =>
+      selectTargets(
+        input([wanted, rescue], { "549:objective:1": watchmen, "498:objective:1": [ball] }, {
+          log: new Map([[498, logged(false)], [549, logged(false)]]),
+          timeTo: run7,
+          ...(between == null ? {} : { between }),
+        }),
+        opts(),
+      ).find((t) => t.questId === 549);
+    const camp = pick(null);
+    expect(camp?.pos != null && yards(camp.pos, hillsbrad(67.3, 46.9)) < 30).toBe(true);
+    const keep = pick((a, b) => (yards(a, b) * 1.25) / 7);
+    expect(keep?.pos != null && yards(keep.pos, ball) < 100).toBe(true);
+    expect((keep?.seconds ?? Infinity) - (camp?.seconds ?? 0)).toBeLessThan(60);
+  });
+});

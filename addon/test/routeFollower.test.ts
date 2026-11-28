@@ -363,6 +363,23 @@ it("builds an objective step's waypoints in game from the repository positions",
   expect(target?.cluster?.points).toEqual([{ continent: 0, x: 10, y: 0 }, { continent: 0, x: 120, y: 0 }]);
 });
 
+it("farms the spawns on the way to the next step instead of the route's own when they are at most a minute farther", () => {
+  const objectiveStep = { ...grind(10, 10, "complete"), questId: 900, objectiveIndex: 1 };
+  const walk = (from: number) => () => (p: WorldPos) => (Math.abs(p.x - from) * 1.25) / 7;
+  const aimed = (trunk: EmittedStep[]) => {
+    install({ segmentEndLevel: 10 }, trunk);
+    const f = follower(loadCharDb(null), { on: false }, { timeTo: walk(60) });
+    const snap = snapshot(10, 60);
+    snap.log.set(900, { complete: false, objectivesDone: new Set(), counts: [{ have: 0, need: 1 }] });
+    snap.state.inLog.add(900);
+    return f.targets(snap)?.[0];
+  };
+  const onTheWay = aimed([objectiveStep, grind(11, 200)]);
+  expect(onTheWay?.cluster?.center).toEqual({ continent: 0, x: 120, y: 0 });
+  expect(onTheWay?.pos).toEqual({ continent: 0, x: 120, y: 0 });
+  expect(aimed([objectiveStep, grind(11, -100)])?.cluster?.center).toEqual({ continent: 0, x: 10, y: 0 });
+});
+
 it("lists the quest id of each next step, 0 for a step without quest", () => {
   const around = (type: StepType, x: number): EmittedStep => ({ ...grind(11, x, type), questId: 900 });
   install({ segmentEndLevel: 10 }, [around("accept", 5), grind(11, 10, "dungeon"), around("turnin", 15)]);
