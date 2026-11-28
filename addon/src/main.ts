@@ -274,6 +274,7 @@ function start(): Game | null {
       clockMs: () => debugprofilestop(),
       // A failing passage lookup disables itself once; the arrow then walks straight.
       walkVia: (from, goal) => guard("passages", () => routing.walkVia(from, goal)),
+      regionAt: (pos) => guard("passages", () => routing.regionAt(pos)),
     },
     charDb,
   );

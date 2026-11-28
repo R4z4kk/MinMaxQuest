@@ -55,6 +55,8 @@ describe("passages", () => {
     if (yards == null || via == null) throw new Error("no path");
     expect(yards).toBeCloseTo(walk(p, AB) + AB_TO_BC + walk(BC, q), 9);
     expect(via.map((step) => step.pos)).toEqual([AB, BC]);
+    expect(via.map((step) => step.region)).toEqual([1, 2]);
+    expect(createPassages(data(), PLACES).fromPoint(q)?.via(p)?.map((step) => [step.pos, step.region])).toEqual([[BC, 1], [AB, 0]]);
     expect(via[1].rest).toBeCloseTo(walk(BC, q), 9);
     expect(via[0].rest + walk(p, via[0].pos)).toBeCloseTo(yards, 9);
   });

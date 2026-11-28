@@ -10,11 +10,14 @@ import { zoneProgress, type CompletionInput, type Target, type ZoneProgress } fr
 import { killLoop, nextLoopIndex } from "../targets/spawns";
 import { recordUsedSpots } from "../targets/usedSpots";
 import type { TravelHop } from "../travel/graph";
+import type { ViaStep } from "../travel/passages";
 
 export const REFRESH_INTERVAL_SEC = 2;
 export const LOOP_ADVANCE_YARDS = 25;
 export const IDLE_YARDS = 10;
 export const CHOKE_ADVANCE_YARDS = 15;
+// One passage region cell: a crossed chokepoint is aimed at again only from this deep back in the region before it.
+export const CHOKE_RETURN_YARDS = 32;
 const FLOAT_NOISE_YARDS = 1e-6;
 
 export type HopKind = "taxi" | "boat" | "portal" | "hearth";
@@ -51,7 +54,8 @@ export interface EngineDeps {
   onTaxi(): boolean;
   clockMs(): number;
   // Chokepoints to cross in walking order, each with the walking yards left from it to goal; null or [] walks straight.
-  walkVia(from: WorldPos, goal: WorldPos): { pos: WorldPos; rest: number }[] | null;
+  walkVia(from: WorldPos, goal: WorldPos): ViaStep[] | null;
+  regionAt(pos: WorldPos): number | null;
 }
 
 export interface RefreshProfile {
@@ -148,6 +152,10 @@ function sameTargets(a: Target[], b: Target[]): boolean {
   return true;
 }
 
+function samePos(a: WorldPos, b: WorldPos): boolean {
+  return a.continent === b.continent && a.x === b.x && a.y === b.y;
+}
+
 function sameArrow(a: ArrowTarget | null, b: ArrowTarget | null): boolean {
   if (a == null || b == null) return a === b;
   if (a.label !== b.label || a.restYards !== b.restYards) return false;
@@ -184,8 +192,11 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   let loopIndex = 0;
   let loopKey = "";
   let goal: WorldPos | null = null;
-  let via: { pos: WorldPos; rest: number }[] = [];
+  let via: ViaStep[] = [];
   let viaIndex = 0;
+  // Region the walk was fetched from, and the chokepoints crossed towards the goal with the region before each.
+  let viaFrom: number | null = null;
+  let crossed: { pos: WorldPos; before: number | null }[] = [];
   const listeners: Listener[] = [];
 
   // Targets without a position (craft, fish) stay listed; the arrow goes to the next one unless that quest is pinned.
@@ -206,8 +217,25 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
 
   const passedChokes = (pos: WorldPos, from: number): number => {
     let next = from;
-    while (next < via.length && distance(pos, via[next].pos) <= CHOKE_ADVANCE_YARDS) next++;
+    const region = next < via.length ? deps.regionAt(pos) : null;
+    while (next < via.length && distance(pos, via[next].pos) <= CHOKE_ADVANCE_YARDS && region === via[next].region) {
+      crossed.push({ pos: via[next].pos, before: next > 0 ? via[next - 1].region : viaFrom });
+      next++;
+    }
     return next;
+  };
+
+  const setGoal = (to: WorldPos | null): void => {
+    if (to == null || goal == null || !samePos(to, goal)) crossed = [];
+    goal = to;
+  };
+
+  // Drops the crossed chokepoints from a fresh walk, and forgets those the player went back a cell deep behind.
+  const uncrossed = (steps: ViaStep[], pos: WorldPos): ViaStep[] => {
+    if (crossed.length === 0) return steps;
+    const region = deps.regionAt(pos);
+    crossed = crossed.filter((entry) => !(region != null && region === entry.before && distance(pos, entry.pos) > CHOKE_RETURN_YARDS));
+    return steps.filter((step) => !crossed.some((entry) => samePos(entry.pos, step.pos)));
   };
 
   const aimed = (text: string): ArrowTarget =>
@@ -215,8 +243,10 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
 
   // Fetches the walk to the goal once per refresh; ticks only advance through it.
   const showArrow = (to: WorldPos | null, text: string, pos: WorldPos | null): void => {
-    goal = to;
-    via = (to != null && pos != null ? deps.walkVia(pos, to) : null) ?? [];
+    setGoal(to);
+    const fresh = (to != null && pos != null ? deps.walkVia(pos, to) : null) ?? [];
+    viaFrom = pos == null || fresh.length === 0 ? null : deps.regionAt(pos);
+    via = pos == null ? fresh : uncrossed(fresh, pos);
     viaIndex = pos == null || to == null ? 0 : passedChokes(pos, pullIndex(pos, via, to));
     const next = aimed(text);
     if (!sameArrow(arrow, next)) arrow = next;
@@ -224,7 +254,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
 
   const clearArrow = (): void => {
     arrow = null;
-    goal = null;
+    setGoal(null);
     via = [];
     viaIndex = 0;
   };
@@ -278,7 +308,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       const next = nextLoopIndex(loop, loopIndex, pos, LOOP_ADVANCE_YARDS);
       if (next !== loopIndex) {
         loopIndex = next;
-        goal = loop[next];
+        setGoal(loop[next]);
         via = [];
         viaIndex = 0;
         arrow = aimed(arrow.label);

@@ -124,6 +124,7 @@ describe("quest 6041 in the engine", () => {
         route: () => null,
         firstHop: () => null,
         walkVia: () => null,
+        regionAt: () => null,
         getQuest: (id) => (id === smokey.id ? smokey : null),
         allQuests: () => [smokey],
         onTargets: () => {},

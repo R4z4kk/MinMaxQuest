@@ -21,7 +21,7 @@ import {
   type TravelHop,
   type TravelPlan,
 } from "../travel/graph";
-import { createPassages, type Passages } from "../travel/passages";
+import { createPassages, type Passages, type ViaStep } from "../travel/passages";
 import type { PlayerSnapshot } from "./engine";
 import type { PlanFor } from "./professions";
 
@@ -40,7 +40,9 @@ export interface Routing {
   taxiLeg(target: Target): TaxiLeg | null;
   taxiLegTo(pos: WorldPos): TaxiLeg | null;
   // Chokepoints on the walk to goal (see PassageField.via); null without passages, a region or a route.
-  walkVia(from: WorldPos, goal: WorldPos): { pos: WorldPos; rest: number }[] | null;
+  walkVia(from: WorldPos, goal: WorldPos): ViaStep[] | null;
+  // Passage region under pos; null without passages or a region.
+  regionAt(pos: WorldPos): number | null;
   quests(): QuestInfo[];
 }
 
@@ -181,6 +183,10 @@ export function createRouting(
       const origin = solved?.snap.pos ?? null;
       const field = solved != null && origin != null && samePos(origin, from) ? solved.plan.originField : passages.fromPoint(from);
       return field == null ? null : field.via(goal);
+    },
+    regionAt(pos) {
+      const passages = passagesFor(data);
+      return passages == null || !isFinitePos(pos) ? null : passages.regionAt(pos);
     },
   };
 }

@@ -5,7 +5,7 @@ import { loadCharDb } from "../src/core/storage";
 import { TRAVEL, type TravelData } from "../src/data/generated/travel";
 import type { QuestInfo, QuestRepository } from "../src/data/questRepository";
 import type { PlayerSnapshot } from "../src/game/engine";
-import { createRouting, travelSpeed } from "../src/game/routing";
+import { createRouting, passagesFor, travelSpeed } from "../src/game/routing";
 import { passageRuns } from "../src/travel/passages";
 
 const at = (x: number): WorldPos => ({ continent: 0, x, y: 0 });
@@ -138,6 +138,14 @@ describe("routing passages", () => {
     expect(passageRuns()).toBe(before + 1);
     expect(solved).not.toBeNull();
     for (const step of solved ?? []) expect(step.rest).toBeGreaterThan(0);
+  });
+
+  it("regionAt reads the passages, null without them", () => {
+    const { routing } = setup();
+    expect(routing.regionAt(at(0))).toBeNull();
+    const real = createRouting(repo, loadCharDb(null), (q) => [spots[q.id - 1]], TRAVEL);
+    expect(real.regionAt(spots[0])).toBe(passagesFor(TRAVEL)?.regionAt(spots[0]));
+    expect(real.regionAt(spots[0])).not.toBeNull();
   });
 
   it("walkVia is null without passages or a finite position", () => {

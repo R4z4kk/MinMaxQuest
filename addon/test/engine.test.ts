@@ -57,8 +57,10 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
     taxi: false,
     ms: 0,
     msStep: 0,
-    via: (() => null) as (from: WorldPos, goal: WorldPos) => { pos: WorldPos; rest: number }[] | null,
+    via: (() => null) as (from: WorldPos, goal: WorldPos) => { pos: WorldPos; rest: number; region: number }[] | null,
     viaCalls: [] as { from: WorldPos; goal: WorldPos }[],
+    // Regions split at x = 100 and x = 200, as the chokepoint tests lay them out.
+    region: (pos: WorldPos): number | null => (pos.x < 100 ? 0 : pos.x < 200 ? 1 : 2),
   };
   const byId = new Map(quests.map((q) => [q.id, q]));
   const db = loadCharDb(null);
@@ -85,6 +87,7 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
         world.viaCalls.push({ from, goal });
         return world.via(from, goal);
       },
+      regionAt: (pos) => world.region(pos),
     },
     db,
   );
@@ -408,7 +411,7 @@ describe("arrow through chokepoints", () => {
   const c1 = at(100, 50);
   const c2 = at(200, 50);
   const far = (): Target => target(1, { pos: at(300) });
-  const twoChokes = () => [{ pos: c1, rest: 300 }, { pos: c2, rest: 120 }];
+  const twoChokes = () => [{ pos: c1, rest: 300, region: 1 }, { pos: c2, rest: 120, region: 2 }];
   const moveTo = (world: { snap: PlayerSnapshot | null }, pos: WorldPos) => {
     if (world.snap != null) world.snap.pos = pos;
   };
@@ -446,7 +449,21 @@ describe("arrow through chokepoints", () => {
     expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
   });
 
-  it("does not aim back at a crossed chokepoint", () => {
+  it("waits within 15 yd of a chokepoint until the player stands in the region it enters", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = twoChokes;
+    engine.refreshTargets(true);
+    moveTo(world, at(99, 40));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(c1);
+    moveTo(world, at(101, 40));
+    world.clock = 1;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(c2);
+  });
+
+  it("does not aim back at a crossed chokepoint the refreshed walk still lists", () => {
     const { engine, world } = setup([far()], [quest(1)]);
     world.via = twoChokes;
     engine.refreshTargets(true);
@@ -454,20 +471,52 @@ describe("arrow through chokepoints", () => {
     world.clock = 0.5;
     engine.refreshTargets(false);
     expect(engine.arrowTarget()?.pos).toEqual(c2);
-    world.via = () => [{ pos: c2, rest: 160 }];
-    moveTo(world, at(100, 34));
+    world.via = () => [{ pos: c1, rest: 290, region: 1 }, { pos: c2, rest: 120, region: 2 }];
+    moveTo(world, at(120, 10));
     world.clock = 3;
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 160 });
-    world.clock = 3.5;
+    expect(world.viaCalls).toHaveLength(2);
+    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
+    world.region = () => 0;
+    moveTo(world, at(110, 30));
+    world.clock = 6;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()?.pos).not.toEqual(c1);
+  });
+
+  it("aims at a crossed chokepoint again once the player is a cell deep back in the region before it", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = twoChokes;
+    engine.refreshTargets(true);
+    moveTo(world, at(100, 36));
+    world.clock = 0.5;
     engine.refreshTargets(false);
-    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 160 });
+    expect(engine.arrowTarget()?.pos).toEqual(c2);
+    moveTo(world, at(60, 50));
+    world.clock = 3;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toMatchObject({ pos: c1, restYards: 300 });
+  });
+
+  it("forgets the crossed chokepoints when the goal changes", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = twoChokes;
+    engine.refreshTargets(true);
+    moveTo(world, at(100, 36));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(c2);
+    world.list = [target(1, { pos: at(310) })];
+    moveTo(world, at(120, 10));
+    world.clock = 3;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toMatchObject({ pos: c1, restYards: 300 });
   });
 
   it("routes the walk to the flight master through chokepoints", () => {
     const { engine, world } = setup([far()], [quest(1)]);
     world.hop = { kind: "taxi", pos: at(500), taxiNodeId: 2 };
-    world.via = () => [{ pos: c1, rest: 600 }];
+    world.via = () => [{ pos: c1, rest: 600, region: 1 }];
     engine.refreshTargets(true);
     expect(world.viaCalls).toEqual([{ from: at(0), goal: at(500) }]);
     expect(engine.arrowTarget()).toEqual({ pos: c1, label: "Go to the flight master", restYards: 600 });
@@ -488,7 +537,7 @@ describe("arrow through chokepoints", () => {
     const cluster = { center: at(70), points: [at(100), at(40)] };
     const objective = target(1, { kind: "objective", objectiveIndex: 2, pos: at(70), cluster });
     const { engine, world } = setup([objective], [quest(1)]);
-    world.via = (_from, goal) => [{ pos: at(goal.x, 60), rest: 80 }];
+    world.via = (_from, goal) => [{ pos: at(goal.x, 60), rest: 80, region: 1 }];
     engine.refreshTargets(true);
     expect(engine.arrowTarget()).toMatchObject({ pos: at(40, 60), restYards: 80 });
     moveTo(world, at(30));
@@ -506,10 +555,10 @@ describe("arrow through chokepoints", () => {
 
   it("redraws when only the yards left change", () => {
     const { engine, world } = setup([far()], [quest(1)]);
-    world.via = () => [{ pos: c1, rest: 300 }];
+    world.via = () => [{ pos: c1, rest: 300, region: 1 }];
     engine.refreshTargets(true);
     const first = engine.arrowTarget();
-    world.via = () => [{ pos: c1, rest: 310 }];
+    world.via = () => [{ pos: c1, rest: 310, region: 1 }];
     world.clock = 3;
     engine.refreshTargets(true);
     expect(engine.arrowTarget()).not.toBe(first);
@@ -522,7 +571,7 @@ describe("arrow pulled past chokepoints the straight line clears", () => {
   const c1 = at(300, 120);
   const c2 = at(600, -100);
   const goal = at(1000);
-  const run = (via: { pos: WorldPos; rest: number }[]) => {
+  const run = (via: { pos: WorldPos; rest: number; region: number }[]) => {
     const { engine, world } = setup([target(1, { pos: goal })], [quest(1)]);
     world.via = () => via;
     engine.refreshTargets(true);
@@ -530,15 +579,15 @@ describe("arrow pulled past chokepoints the straight line clears", () => {
   };
 
   it("aims at the goal across an open plain", () => {
-    expect(run([{ pos: c1, rest: 700 }, { pos: c2, rest: 420 }])).toMatchObject({ pos: goal, restYards: 0 });
+    expect(run([{ pos: c1, rest: 700, region: 1 }, { pos: c2, rest: 420, region: 2 }])).toMatchObject({ pos: goal, restYards: 0 });
   });
 
   it("keeps a real pass as the aim", () => {
-    expect(run([{ pos: c1, rest: 1400 }, { pos: c2, rest: 900 }])).toMatchObject({ pos: c1, restYards: 1400 });
+    expect(run([{ pos: c1, rest: 1400, region: 1 }, { pos: c2, rest: 900, region: 2 }])).toMatchObject({ pos: c1, restYards: 1400 });
   });
 
   it("stops at the last chokepoint before a real detour", () => {
-    expect(run([{ pos: c0, rest: 1500 }, { pos: c1, rest: 1320 }, { pos: c2, rest: 900 }])).toMatchObject({ pos: c1, restYards: 1320 });
+    expect(run([{ pos: c0, rest: 1500, region: 1 }, { pos: c1, rest: 1320, region: 2 }, { pos: c2, rest: 900, region: 3 }])).toMatchObject({ pos: c1, restYards: 1320 });
   });
 });
 

@@ -10,9 +10,15 @@ export interface PassageField {
   yardsTo(pos: WorldPos): number | null;
   // Same nulls for the place's baked region.
   yardsToPlace(place: number): number | null;
-  // Chokepoints to cross in order, each with the walking yards left from it to pos; [] in the same region;
-  // null when pos has no region, sits in a one-way pocket or is not connected.
-  via(pos: WorldPos): { pos: WorldPos; rest: number }[] | null;
+  // Chokepoints to cross in order, each with the walking yards left from it to pos and the region it leads into;
+  // [] in the same region; null when pos has no region, sits in a one-way pocket or is not connected.
+  via(pos: WorldPos): ViaStep[] | null;
+}
+
+export interface ViaStep {
+  pos: WorldPos;
+  rest: number;
+  region: number;
 }
 
 export interface Passages {
@@ -186,6 +192,29 @@ function borders(data: PassagesData, choke: number, region: number): boolean {
   return data.chokes[at + 3] === region || data.chokes[at + 4] === region;
 }
 
+function otherSide(data: PassagesData, choke: number, region: number): number {
+  const at = choke * CHOKE_STRIDE;
+  if (data.chokes[at + 3] === region) return data.chokes[at + 4];
+  if (data.chokes[at + 4] === region) return data.chokes[at + 3];
+  return fail("choke " + choke + " does not border region " + region);
+}
+
+// Region each choke of the chain leads into, walking back from the target region: a leg runs in the region its
+// next choke is entered from.
+function enteredRegions(data: PassagesData, chain: number[], target: number): number[] {
+  const entered: number[] = [];
+  let next = target;
+  for (let i = chain.length - 1; i >= 0; i--) {
+    if (!borders(data, chain[i], next)) fail("choke " + chain[i] + " does not border region " + next + " on its walk");
+    entered[i] = next;
+    if (i > 0) {
+      const before = otherSide(data, chain[i], next);
+      next = borders(data, chain[i - 1], before) ? before : next;
+    }
+  }
+  return entered;
+}
+
 // Offsets into placeChokes, per place.
 function buildPlaceEntries(data: PassagesData, placeCount: number, chokeCount: number): number[][] {
   const { placeChokes, placeRegion } = data;
@@ -341,16 +370,17 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
         }
         return best;
       },
-      via(pos: WorldPos): { pos: WorldPos; rest: number }[] | null {
+      via(pos: WorldPos): ViaStep[] | null {
         const target = freeRegion(pos);
         if (target == null) return null;
         if (target === region) return [];
         const end = arrival(pos, target);
         if (end.yards === Infinity) return null;
         const chain: number[] = [];
-        for (let choke = end.choke; choke !== NONE; choke = prev[choke]) chain.push(choke);
-        const steps: { pos: WorldPos; rest: number }[] = [];
-        for (let i = chain.length - 1; i >= 0; i--) steps.push({ pos: net.chokePos[chain[i]], rest: end.yards - dist[chain[i]] });
+        for (let choke = end.choke; choke !== NONE; choke = prev[choke]) chain.unshift(choke);
+        const entered = enteredRegions(data, chain, target);
+        const steps: ViaStep[] = [];
+        for (let i = 0; i < chain.length; i++) steps.push({ pos: net.chokePos[chain[i]], rest: end.yards - dist[chain[i]], region: entered[i] });
         return steps;
       },
     };
