@@ -126,4 +126,9 @@ describe("loadAccountDb", () => {
     expect(loadAccountDb({ locale: "deDE" }).locale).toBe("auto");
     expect(loadAccountDb({ locale: 3 }).locale).toBe("auto");
   });
+  it("keeps a window size from 80 to 150 % and repairs any other", () => {
+    expect(loadAccountDb(null).scale).toBe(100);
+    for (const scale of [80, 115, 150]) expect(loadAccountDb({ scale }).scale).toBe(scale);
+    for (const scale of [79, 151, 99.5, "x"]) expect(loadAccountDb({ scale }).scale).toBe(100);
+  });
 });
