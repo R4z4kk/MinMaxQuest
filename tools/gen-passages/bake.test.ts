@@ -186,4 +186,21 @@ describe("bakePassages", () => {
     expect(edges).not.toContainEqual([1, 2]);
     expect(bake.maps[0].rows.map(decodeRow)).toEqual([[0], [1], [2], [2]]);
   });
+
+  it("keeps the shorter yards of the two regions two chokes of the same pair both border", () => {
+    // Regions 0 (x <= 5) | 1; both chokes join 0 and 1. Region 0 walks straight down, region 1 around a wall at row 6.
+    const nav = gridNav(plain(11, 11, (x, y) => (y === 5 && x >= 5 && x <= 9 ? "#" : ".")), CELL);
+    const regions = regionsBy(nav, (x) => (x <= 5 ? 0 : 1), [
+      { x: 5, y: 1, a: 0, b: 1 },
+      { x: 5, y: 11, a: 0, b: 1 },
+    ]);
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(2, 1), at(2, 3)], walks: [0, 1, 16, 16], cellYards: 32, knownNoGridPath: [] });
+    expect(bake.walkScale).toBeCloseTo(1, 10);
+    const yards = (from: number, to: number): number | null => {
+      for (let i = 0; i < bake.chokeEdges.length; i += 3) if (bake.chokeEdges[i] === from && bake.chokeEdges[i + 1] === to) return bake.chokeEdges[i + 2];
+      return null;
+    };
+    expect(yards(0, 1)).toBeLessThanOrEqual(10 * CELL);
+    expect(yards(1, 0)).toBeLessThanOrEqual(10 * CELL);
+  });
 });

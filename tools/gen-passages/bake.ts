@@ -607,7 +607,8 @@ export function bakePassages(input: BakeInput): Baked {
         const dist = search.run(spots[c], region, [...otherSpots.flatMap((spot) => spot.nodes), ...placeNodes]);
         const reach = spotYards(otherSpots, dist, 0);
         others.forEach((other, k) => {
-          if (reach[k] !== Infinity) edges.set(c * regions.chokes.length + other, reach[k]);
+          const key = c * regions.chokes.length + other;
+          if (reach[k] < (edges.get(key) ?? Infinity)) edges.set(key, reach[k]);
         });
         const first = dist.length - placeNodes.length;
         placesOf[region].forEach((place, k) => toPlace.set(`${place}:${c}`, dist[first + k]));
