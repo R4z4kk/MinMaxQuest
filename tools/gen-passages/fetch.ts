@@ -17,15 +17,22 @@ interface TreeEntry {
   sha: string;
 }
 
-function download(url: string, target: string): void {
+// CI sets GITHUB_TOKEN: authenticated api.github.com calls are not held to the anonymous rate limit.
+export function authHeaders(token: string | null): string[] {
+  return token == null || token === "" ? [] : ["--header", `Authorization: Bearer ${token}`];
+}
+
+// curl prints its own error; the thrown message leaves out the command line, which holds the headers.
+export function download(url: string, target: string, headers: string[] = []): void {
   mkdirSync(dirname(target), { recursive: true });
   const partial = `${target}.part`;
   try {
-    execFileSync("curl", ["--fail", "--location", "--silent", "--show-error", "--output", partial, url], { stdio: "inherit" });
+    execFileSync("curl", ["--fail", "--location", "--silent", "--show-error", ...headers, "--output", partial, url], { stdio: "inherit" });
     renameSync(partial, target);
   } catch (error) {
     rmSync(partial, { force: true });
-    throw new Error(`gen-passages: download of ${url} failed (${error instanceof Error ? error.message : String(error)})`);
+    const status = typeof error === "object" && error != null && "status" in error ? String(error.status) : "unknown";
+    throw new Error(`gen-passages: download of ${url} failed (curl exit ${status})`);
   }
 }
 
@@ -60,7 +67,7 @@ function verified(file: string, entry: TreeEntry): string | null {
 export function fetchNav(cacheDir: string): string[] {
   const dir = join(cacheDir, NAV_COMMIT);
   const treeFile = join(dir, "tree.json");
-  if (!existsSync(treeFile)) download(TREE_URL, treeFile);
+  if (!existsSync(treeFile)) download(TREE_URL, treeFile, authHeaders(process.env.GITHUB_TOKEN ?? null));
   const entries = readTree(treeFile);
   const navEntries = entries.filter((entry) => NAV_FILE.test(entry.path));
   if (navEntries.length === 0 || !entries.some((entry) => entry.path === PATH_GRID)) {

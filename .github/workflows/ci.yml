@@ -23,7 +23,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The Shortest Path Forever navmesh (29 MB) is pinned by NAV_COMMIT and checked by blob sha on every read.
+      - id: nav
+        run: |
+          commit=$(sed -n 's/^export const NAV_COMMIT = "\([0-9a-f]\{40\}\)";$/\1/p' tools/gen-passages/fetch.ts)
+          test -n "$commit" || { echo "no NAV_COMMIT in tools/gen-passages/fetch.ts"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: tools/gen-passages/.cache
+          key: gen-passages-nav-${{ steps.nav.outputs.commit }}
       - run: npm test
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Dry-run packaging (-d: no upload) so release problems show up before a tag.
       - run: git add -f build/MinMaxQuest.lua
       - uses: BigWigsMods/packager@v2
