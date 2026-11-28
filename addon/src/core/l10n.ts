@@ -54,6 +54,10 @@ export type L10nKey =
   | "pinTooltip"
   | "unpinTooltip"
   | "pinUnavailable"
+  | "notInLog"
+  | "logInCombat"
+  | "logGamepad"
+  | "logUnavailable"
   | "unknownZone"
   | "stepsCount"
   | "trackInRoute"
@@ -187,6 +191,10 @@ const EN: Record<L10nKey, string> = {
   pinTooltip: "Pin with MinMaxQuest",
   unpinTooltip: "Unpin",
   pinUnavailable: "quest log pin buttons unavailable (quest log frame not found)",
+  notInLog: "{quest} is not in your quest log",
+  logInCombat: "can't open the quest log in combat",
+  logGamepad: "open the quest log with your controller",
+  logUnavailable: "this client can't open the quest log on a quest",
   unknownZone: "Unknown zone",
   stepsCount: "{done}/{total} steps",
   trackInRoute: "Track in route",
@@ -321,6 +329,10 @@ const FR: Record<L10nKey, string> = {
   pinTooltip: "Épingler avec MinMaxQuest",
   unpinTooltip: "Désépingler",
   pinUnavailable: "boutons d'épinglage indisponibles (journal de quêtes introuvable)",
+  notInLog: "{quest} n'est pas dans votre journal de quêtes",
+  logInCombat: "impossible d'ouvrir le journal de quêtes en combat",
+  logGamepad: "ouvrez le journal de quêtes avec votre manette",
+  logUnavailable: "ce client ne peut pas ouvrir le journal sur une quête",
   unknownZone: "Zone inconnue",
   stepsCount: "{done}/{total} étapes",
   trackInRoute: "Suivre dans la route",

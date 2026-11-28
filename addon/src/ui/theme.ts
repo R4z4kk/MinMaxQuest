@@ -118,6 +118,13 @@ export function onClick(frame: WowFrame, handler: () => void): void {
   });
 }
 
+export function onRowClick(frame: WowFrame, left: () => void, right: () => void): void {
+  frame.RegisterForClicks("LeftButtonUp", "RightButtonUp");
+  frame.SetScript("OnClick", (_, mouse) => {
+    guard(UI_FEATURE, mouse === "RightButton" ? right : left);
+  });
+}
+
 export interface Button {
   frame: WowFrame;
   setText(value: string): void;

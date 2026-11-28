@@ -3,11 +3,12 @@ import { guard } from "../core/report";
 import type { CharDb } from "../core/storage";
 import type { QuestInfo, QuestRepository } from "../data/questRepository";
 import { questLabel, type Engine } from "../game/engine";
+import { openQuestLog } from "../questlog/openQuestLog";
 import { zoneTotals, type ZoneProgress } from "../targets/completion";
 import { createZoneIndex, zoneEntries, type MapDeps, type ZoneIndex } from "./maps";
 import { confirmSkip } from "./skipDialog";
 import {
-  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, hline, onClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
+  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, hline, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
   WINDOW_WIDTH, type KindIcon, type SectionHeader,
 } from "./theme";
 import { CONTENT_TOP, createTabButton, placeTabs, TAB_HEIGHT, type TabButton, type TabView } from "./window";
@@ -61,6 +62,10 @@ function showIf(frame: WowFrame | WowFontString, on: boolean): void {
 
 export function togglePin(engine: Engine, db: CharDb, questId: number): void {
   engine.pin(db.pinnedQuestId === questId ? null : questId);
+}
+
+export function openInLog(engine: Engine, repo: QuestRepository, questId: number): void {
+  openQuestLog(questId, engine.snapshot()?.state.inLog.has(questId) ?? false, questLabel(questId, repo.get(questId)));
 }
 
 function paintLine(line: Line, data: CompletionLine | null): void {
@@ -213,11 +218,17 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
       line.level.SetPoint("TOPLEFT", parent, "TOPLEFT", LEVEL_X, y - 2);
       line.name.SetPoint("TOPLEFT", parent, "TOPLEFT", NAME_X, y - 2);
       line.name.SetWidth(INNER - (NAME_X - PAD) - TIME_WIDTH);
-      onClick(hit, () => {
-        if (line.questId == null) return;
-        togglePin(engine, db, line.questId);
-        draw();
-      });
+      onRowClick(
+        hit,
+        () => {
+          if (line.questId == null) return;
+          togglePin(engine, db, line.questId);
+          draw();
+        },
+        () => {
+          if (line.questId != null) openInLog(engine, repo, line.questId);
+        },
+      );
       paintLine(line, null);
       lines.push(line);
     }
