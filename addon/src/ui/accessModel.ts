@@ -1,3 +1,4 @@
+import { entryBlock } from "../access/blocks";
 import { entryProgress, type AccessContext as ProgressContext, type StepState } from "../access/progress";
 import { currentLocale, t, type L10nKey } from "../core/l10n";
 import type { AccessEntry, AccessGroup, AccessStep } from "../data/generated/access";
@@ -24,6 +25,8 @@ export interface ChainView {
   count: string;
   focusQuestId: number | null;
   steps: StepView[];
+  // Why a blocked entry is not selectable; null when it is.
+  blockNote: string | null;
 }
 
 export type AccessLine =
@@ -42,6 +45,7 @@ export interface AccessContext extends Omit<ProgressContext, "knownQuest"> {
   zoneName(areaId: number): string | null;
   expanded: string | null;
   tracked: string[];
+  today: string;
 }
 
 export const GROUP_ORDER: AccessGroup[] = ["dungeon", "raid", "key", "misc"];
@@ -81,10 +85,19 @@ function isQuestStep(step: AccessStep): boolean {
   return step.kind === "pickUp" || step.kind === "turnIn" || step.kind === "quest";
 }
 
+function blockNote(entryId: string, today: string): string | null {
+  const block = entryBlock(entryId);
+  if (block == null) return null;
+  const reason = t(block.reason).replace("{date}", block.verifiedOn);
+  return block.expiresOn < today ? `${reason}
+${t("blockExpired").replace("{date}", block.verifiedOn)}` : reason;
+}
+
 export function accessView(entries: AccessEntry[], ctx: AccessContext): ChainView[] {
   return entries.map((entry) => {
     const progress = entryProgress(entry, { ...ctx, knownQuest: (id) => ctx.getQuest(id) != null });
-    const expanded = ctx.expanded === entry.id;
+    const note = blockNote(entry.id, ctx.today);
+    const expanded = note == null && ctx.expanded === entry.id;
     const steps = (expanded ? progress.steps : []).map(({ step, state }): StepView => {
       const name = stepText(step, ctx);
       const isQuest = isQuestStep(step);
@@ -102,10 +115,11 @@ export function accessView(entries: AccessEntry[], ctx: AccessContext): ChainVie
       expanded,
       tracked: ctx.tracked.includes(entry.id),
       complete: progress.complete,
-      started: progress.done > 0 && !progress.complete,
+      started: note == null && progress.done > 0 && !progress.complete,
       count: t("stepsCount").replace("{done}", String(progress.done)).replace("{total}", String(progress.total)),
-      focusQuestId: focus == null ? null : focus.step.ref,
+      focusQuestId: focus == null || note != null ? null : focus.step.ref,
       steps,
+      blockNote: note,
     };
   });
 }

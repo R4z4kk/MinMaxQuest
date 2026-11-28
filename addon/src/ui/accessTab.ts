@@ -96,6 +96,7 @@ export function createAccessTab(deps: AccessDeps): TabView {
       else openGroups.add(line.group);
       draw();
     } else if (line.kind === "entry") {
+      if (line.view.blockNote != null) return;
       if (!focusEntry(line.view)) draw();
     } else if (line.kind === "step" && line.step.questId != null) {
       togglePin(engine, db, line.step.questId);
@@ -133,7 +134,7 @@ export function createAccessTab(deps: AccessDeps): TabView {
       row.left.SetWidth(INNER - ICON_ROOM - RIGHT_ROOM);
       row.left.SetText(view.name);
       const focused = view.focusQuestId != null && view.focusQuestId === db.pinnedQuestId;
-      paint(row.left, view.tracked || focused ? COLOR.accent : view.complete ? COLOR.done : COLOR.rowText);
+      paint(row.left, view.blockNote != null ? COLOR.sub : view.tracked || focused ? COLOR.accent : view.complete ? COLOR.done : COLOR.rowText);
       if (view.started) {
         row.bar.setShown(true);
         row.bar.setFraction(view.fraction);
@@ -203,6 +204,7 @@ export function createAccessTab(deps: AccessDeps): TabView {
       zoneName: (areaId) => deps.areaName(areaId),
       expanded: db.expandedChain,
       tracked: db.trackedChains,
+      today: date("%Y-%m-%d"),
     });
     if (openGroups == null) openGroups = trackedGroups(views);
     lines = accessLines(views, openGroups);
@@ -250,6 +252,17 @@ export function createAccessTab(deps: AccessDeps): TabView {
     row.track.frame.SetPoint("RIGHT", frame, "RIGHT", -PAD, 0);
     row.track.frame.SetFrameLevel(frame.GetFrameLevel() + 2);
     onClick(frame, () => clickRow(row));
+    frame.SetScript("OnEnter", () => {
+      guard(UI_FEATURE, () => {
+        const line = row.line;
+        if (line == null || line.kind !== "entry" || line.view.blockNote == null) return;
+        GameTooltip.SetOwner(frame, "ANCHOR_RIGHT");
+        GameTooltip.SetText(line.view.name);
+        GameTooltip.AddLine(line.view.blockNote, 1, 1, 1, true);
+        GameTooltip.Show();
+      });
+    });
+    frame.SetScript("OnLeave", () => guard(UI_FEATURE, () => GameTooltip.Hide()));
     onWheel(frame);
     return row;
   };

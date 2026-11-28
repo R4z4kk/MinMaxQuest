@@ -251,7 +251,7 @@ declare const GameTooltip: {
   SetOwner(owner: WowFrame, anchor: string): void;
   SetText(text: string): void;
   SetItemByID(itemId: number): void;
-  AddLine(text: string, r: number, g: number, b: number): void;
+  AddLine(text: string, r: number, g: number, b: number, wrap?: boolean): void;
   Show(): void;
   Hide(): void;
 };
