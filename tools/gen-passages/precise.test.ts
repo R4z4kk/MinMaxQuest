@@ -151,6 +151,26 @@ describe("bakePrecise", () => {
     expect(maskAt(precise, at(5, 5))).toBe(255);
   });
 
+  it("opens the neighbours of a choke cell into it when no fine step enters it", () => {
+    // The choke node (5, 5) is alone in the coarse cell (2, 2) and no step enters it.
+    const grid = room(12, 12, (x, y) => (x === 5 || x === 6) && (y === 5 || y === 6) && !(x === 5 && y === 5));
+    const nav = oneWay(grid, (_, to) => xy(grid, to)[0] === 5 && xy(grid, to)[1] === 5);
+    const precise = bake(nav, regionsBy(nav, (x) => (x <= 5 ? 0 : 1), [{ x: 5, y: 5, a: 0, b: 1 }]));
+    const down = 1 << direction(1, 0);
+    const up = 1 << direction(-1, 0);
+    expect(maskAt(precise, at(3, 5)) & down).toBe(down);
+    expect(maskAt(precise, at(7, 5)) & up).toBe(up);
+    expect(precise.stats[0].unreachableChokes).toBe(0);
+  });
+
+  it("counts the choke cells no open cell of their region reaches", () => {
+    // The choke node (5, 5) is the only node of region 1 and the coarse cells around (2, 2) have no ground.
+    const nav = room(12, 12, (x, y) => x >= 3 && x <= 8 && y >= 3 && y <= 8 && !(x === 5 && y === 5));
+    const precise = bake(nav, regionsBy(nav, (x, y) => (x === 5 && y === 5 ? 1 : 0), [{ x: 5, y: 5, a: 0, b: 1 }]));
+    expect(maskAt(precise, at(5, 5))).toBe(0);
+    expect(precise.stats[0].unreachableChokes).toBe(1);
+  });
+
   it("counts the choke edges the 16 yd grid walks far shorter than the navmesh", () => {
     // No step crosses between rows 5 and 6 (inside the coarse column 2) left of x 15.
     const grid = room(16, 10, () => false);

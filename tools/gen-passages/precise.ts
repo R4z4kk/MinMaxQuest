@@ -14,6 +14,8 @@ export interface PreciseStats {
   gridBytes: number;
   fieldBytes: number;
   falseShortcuts: number;
+  // Chokes whose cell some bordering region's open cells cannot walk into on the grid.
+  unreachableChokes: number;
 }
 
 export interface PreciseBaked {
@@ -46,7 +48,7 @@ interface RawField {
   x: number;
   y: number;
   region: number;
-  walks: Float32Array;
+  walks: Float64Array;
 }
 
 const FALSE_SHORTCUT_RATIO = 0.9;
@@ -64,6 +66,7 @@ export class PreciseMap {
   private readonly chokeRaw: (RawField | null)[];
   private readonly placeRaw = new Map<number, RawField>();
   private falseShortcuts = 0;
+  private unreachableChokes = 0;
 
   constructor(private readonly input: PreciseMapInput) {
     const { nav, graph, regions, layer, rows, cols } = input;
@@ -95,7 +98,9 @@ export class PreciseMap {
       this.masks[cell] = 0;
       for (let d = 0; d < STEP_ROW.length; d++) {
         const next = this.neighbour(cell, d);
-        if (next >= 0 && this.cellStart[next + 1] > this.cellStart[next]) this.masks[cell] |= 1 << d;
+        if (next < 0 || this.cellStart[next + 1] === this.cellStart[next]) continue;
+        this.masks[cell] |= 1 << d;
+        this.masks[next] = Math.max(this.masks[next], 0) | (1 << this.direction(next, cell));
       }
     }
 
@@ -142,8 +147,9 @@ export class PreciseMap {
     this.placeRaw.set(place, { x: pos.x, y: pos.y, region, walks: this.walks(region, dist, from) });
   }
 
-  // Choke edges (key from * chokes + to, raw fine yards) the grid walks in under FALSE_SHORTCUT_RATIO of them.
-  countFalseShortcuts(edges: Map<number, number>, chokesOf: number[][]): void {
+  // falseShortcuts: choke edges (key from * chokes + to, raw fine yards) the grid walks in under FALSE_SHORTCUT_RATIO of
+  // them. unreachableChokes: chokes whose cell the other open cells of a bordering region do not reach.
+  measureGrid(edges: Map<number, number>, chokesOf: number[][]): void {
     const { regions } = this.input;
     const cells = this.masks.length;
     const start = new Int32Array(cells + 1);
@@ -189,6 +195,19 @@ export class PreciseMap {
     });
     this.falseShortcuts = 0;
     for (const [key, fine] of edges) if ((shortest.get(key) ?? Infinity) < fine * FALSE_SHORTCUT_RATIO) this.falseShortcuts++;
+
+    const isChokeCell = new Set(chokeCell);
+    const sources: number[][] = Array.from({ length: regions.regionCount }, () => []);
+    for (let cell = 0; cell < cells; cell++) if (this.masks[cell] >= 0 && cellRegion[cell] >= 0 && !isChokeCell.has(cell)) sources[cellRegion[cell]].push(cell);
+    const unreachable = new Set<number>();
+    chokesOf.forEach((own, region) => {
+      if (own.length === 0) return;
+      const dist = search.run({ nodes: sources[region], yards: sources[region].map(() => 0) }, region, own.map((c) => chokeCell[c]));
+      own.forEach((c, k) => {
+        if (dist[k] === Infinity) unreachable.add(c);
+      });
+    });
+    this.unreachableChokes = unreachable.size;
   }
 
   finish(walkScale: number, excessStepYards: number, placeCount: number): PreciseMapBaked {
@@ -230,6 +249,7 @@ export class PreciseMap {
           gridBytes: gridRows.reduce((sum, row) => sum + row.length, 0),
           fieldBytes: fields.reduce((sum, field) => sum + field.length, 0),
           falseShortcuts: this.falseShortcuts,
+          unreachableChokes: this.unreachableChokes,
         },
       ],
     };
@@ -262,9 +282,9 @@ export class PreciseMap {
     for (let row = row0; row < row0 + rows; row++) for (let col = col0; col < col0 + cols; col++) visit(row * this.input.cols + col);
   }
 
-  private walks(region: number, dist: number[], from: number): Float32Array {
+  private walks(region: number, dist: number[], from: number): Float64Array {
     const [, , rows, cols] = this.boxes.subarray(region * 4, region * 4 + 4);
-    const walks = new Float32Array(rows * cols);
+    const walks = new Float64Array(rows * cols);
     let at = from;
     let k = 0;
     this.forBoxCells(region, (cell) => {

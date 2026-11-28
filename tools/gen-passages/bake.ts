@@ -705,7 +705,7 @@ export function bakePassages(input: BakeInput): Baked {
         if (preciseMap != null) preciseMap.chokeField(c, region, dist, otherNodes.length + placeNodes.length);
       }
     });
-    if (preciseMap != null) preciseMap.countFalseShortcuts(edges, chokesOf);
+    if (preciseMap != null) preciseMap.measureGrid(edges, chokesOf);
     for (const key of [...edges.keys()].sort((a, b) => a - b)) {
       chokeEdges.push(chokeOffset + Math.floor(key / regions.chokes.length), chokeOffset + (key % regions.chokes.length), edges.get(key) ?? Infinity);
     }
