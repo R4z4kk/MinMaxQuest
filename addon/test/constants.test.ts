@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONSTANTS, expiredConstants, expiredRecords } from "../src/core/constants";
 import { ACCESS } from "../src/data/generated/access";
+import { PASSAGES } from "../src/data/generated/passages";
 import { PROFESSIONS } from "../src/data/generated/professions";
 import { TRAVEL } from "../src/data/generated/travel";
 
@@ -25,6 +26,11 @@ describe("expiredConstants", () => {
   it("reports expired profession data", () => {
     expect(expiredConstants("2026-12-28")).toContain("PROFESSIONS");
     expect(expiredConstants(PROFESSIONS.source.expiresOn)).not.toContain("PROFESSIONS");
+  });
+  it("reports expired passages data", () => {
+    const dayAfter = new Date(Date.parse(`${PASSAGES.source.expiresOn}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+    expect(expiredConstants(dayAfter)).toContain("PASSAGES");
+    expect(expiredConstants(PASSAGES.source.expiresOn)).not.toContain("PASSAGES");
   });
   it("checks any dated record", () =>
     expect(expiredRecords({ a: { expiresOn: "2026-01-01" }, b: { expiresOn: "2027-01-01" } }, "2026-06-01")).toEqual(["a"]));
