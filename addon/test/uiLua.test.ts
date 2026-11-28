@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { entryBlock } from "../src/access/blocks";
 import { entriesFor, entryQuests, visibleSteps } from "../src/access/chains";
 import { SETTINGS } from "../src/ui/settings";
 import { loggedIn, QUEST_MODE } from "./helpers/fakeGame";
@@ -187,7 +188,7 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
     await s.click("MinMaxQuestCompletionTablog");
     expect(await completion()).toEqual(["log", 12, true, true]);
     expect(await lit()).toEqual(["log"]);
-    expect((await s.texts()).some((line) => line.endsWith("in log"))).toBe(true);
+    expect(await s.texts()).toContain("0 / 20");
     await s.click("MinMaxQuestCompletionTabproximity");
     expect(await completion()).toEqual(["proximity", 12, true, true]);
     expect(await lit()).toEqual(["proximity"]);
@@ -204,6 +205,44 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
     await s.click("MinMaxQuestCompletionUnpin");
     expect(await s.run("return MinMaxQuestCharDB.pinnedQuestId == nil")).toBe(true);
     expect(await s.printed()).toBe("MinMaxQuest: pinned: [101] Second");
+  } finally {
+    s.close();
+  }
+});
+
+const KILL_IN_LOG = "quests[100].objectives = { { { 500 } } }; logQuests = { 100 }; objectives[100] = { { finished = false, numFulfilled = 3, numRequired = 10 } }";
+
+it("packs the log count, the current step and Skip into one header in Log mode", async () => {
+  const s = await ui(KILL_IN_LOG);
+  const skipY = async () => (await s.last("MinMaxQuestCompletionSkip|SetPoint|"))?.split("|").pop();
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    expect(await skipY()).toBe("-58");
+    await s.click("MinMaxQuestCompletionTablog");
+    const texts = await s.texts();
+    const at = texts.lastIndexOf("1 / 20");
+    expect(texts.slice(at, at + 3)).toEqual(["1 / 20", "Test Quest", "Test Quest 3/10"]);
+    expect(await skipY()).toBe("-24");
+    expect(await s.visibilityOf("MinMaxQuestCompletionSkip")).toBe("MinMaxQuestCompletionSkip|Show");
+    await s.click("MinMaxQuestCompletionTabproximity");
+    expect(await skipY()).toBe("-58");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("drops the log max and says so once when the client does not give it", async () => {
+  const s = await ui(`${KILL_IN_LOG}; C_QuestLog.GetMaxNumQuestsCanAccept = nil`);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    await s.click("MinMaxQuestCompletionTablog");
+    await s.click("MinMaxQuestCompletionTabproximity");
+    await s.click("MinMaxQuestCompletionTablog");
+    expect((await s.texts()).filter((line) => line === "1")).not.toHaveLength(0);
+    expect(await s.printed()).toBe("MinMaxQuest: C_QuestLog.GetMaxNumQuestsCanAccept unavailable: quest log max hidden");
   } finally {
     s.close();
   }
@@ -244,8 +283,14 @@ it("labels the Completion sub-tabs in both locales", async () => {
 });
 
 const ALLIANCE_RAIDS = entriesFor("A").filter((entry) => entry.group === "raid");
-const RAID_ITEM = visibleSteps(ALLIANCE_RAIDS[0], 1).find((step) => step.kind === "item")?.ref ?? 0;
+const BLOCKED_AT = ALLIANCE_RAIDS.findIndex((entry) => entryBlock(entry.id) != null);
 const ROW_POOL = 22;
+// A selectable raid whose expanded block fits the row pool.
+const RAID_AT = ALLIANCE_RAIDS.findIndex((entry) => entryBlock(entry.id) == null && visibleSteps(entry, 1).length < ROW_POOL - 4);
+const RAID = ALLIANCE_RAIDS[RAID_AT];
+const RAID_ROW = `MinMaxQuestAccessRow${2 + RAID_AT}`;
+const RAID_ITEM = visibleSteps(RAID, 1).find((step) => step.kind === "item")?.ref ?? 0;
+const RAID_QUEST = visibleSteps(RAID, 1).find((step) => step.kind === "quest" || step.kind === "pickUp")?.ref ?? 0;
 
 async function accessTab(setup = "") {
   const s = await ui(setup);
@@ -265,10 +310,10 @@ it("renders Access groups as section headers with done / total for an Alliance c
     const total = (group: string) => entriesFor("A").filter((entry) => entry.group === group).length;
     expect(headers.map((header) => header.label)).toEqual(["Raids", "Keys", "Misc"]);
     expect(headers.map((header) => header.total)).toEqual([total("raid"), total("key"), total("misc")]);
-    expect(await s.texts()).not.toContain(ALLIANCE_RAIDS[0].name.enUS);
+    expect(await s.texts()).not.toContain(RAID.name.enUS);
     await s.click("MinMaxQuestAccessRow1");
     const texts = await s.texts();
-    expect(texts).toContain(ALLIANCE_RAIDS[0].name.enUS);
+    expect(texts).toContain(RAID.name.enUS);
     const allianceNames = new Set(entriesFor("A").map((entry) => entry.name.enUS));
     for (const entry of entriesFor("H")) if (!allianceNames.has(entry.name.enUS)) expect(texts).not.toContain(entry.name.enUS);
     expect(await s.last("MinMaxQuestWindow|SetSize")).toBe("MinMaxQuestWindow|SetSize|320|480");
@@ -283,15 +328,33 @@ it("expands an access entry with its step states and collapses it again", async 
   try {
     await s.click("MinMaxQuestAccessRow1");
     await s.clearCalls();
-    await s.click("MinMaxQuestAccessRow2");
-    expect(await s.run("return MinMaxQuestCharDB.expandedChain")).toBe(ALLIANCE_RAIDS[0].id);
+    await s.click(RAID_ROW);
+    expect(await s.run("return MinMaxQuestCharDB.expandedChain")).toBe(RAID.id);
     const texts = await s.texts();
     expect(texts.some((line) => /Reach level \d+$/.test(line))).toBe(true);
-    expect(texts.some((line) => line.endsWith(`Client ${ALLIANCE_RAIDS[0].steps[1].ref}`))).toBe(true);
+    expect(texts.some((line) => line.endsWith(`Client ${RAID_QUEST}`))).toBe(true);
     expect(texts.filter((line) => line.startsWith("» "))).toHaveLength(1);
     expect(texts.some((line) => /^0\/\d+ steps$/.test(line))).toBe(true);
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     expect(await s.run("return MinMaxQuestCharDB.expandedChain == nil")).toBe(true);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("keeps a blocked Access entry unselectable and explains why in a tooltip", async () => {
+  const s = await accessTab();
+  const row = `MinMaxQuestAccessRow${2 + BLOCKED_AT}`;
+  try {
+    await s.click("MinMaxQuestAccessRow1");
+    expect(await s.texts()).toContain(ALLIANCE_RAIDS[BLOCKED_AT].name.enUS);
+    await s.click(row);
+    expect(await s.run("return MinMaxQuestCharDB.expandedChain == nil")).toBe(true);
+    expect(await pinned(s)).toBeNull();
+    await s.clearCalls();
+    await s.run(`scripts["${row}.OnEnter"]()`);
+    expect((await s.calls()).some((call) => call.startsWith("GameTooltip|AddLine|Molten Core is not open on WoW: Forever yet."))).toBe(true);
     expect(await s.printed()).toBe("");
   } finally {
     s.close();
@@ -320,14 +383,14 @@ it("scrolls the access list without creating frames", async () => {
 it("stores a tracked access entry and refreshes the targets", async () => {
   const s = await accessTab(QUEST_MODE);
   const reads = async () => (await s.run("return raceCalls")) as number;
-  const track = `MinMaxQuestAccessRow${2 + visibleSteps(ALLIANCE_RAIDS[0], 1).length + 1}Track`;
+  const track = `MinMaxQuestAccessRow${2 + RAID_AT + visibleSteps(RAID, 1).length + 1}Track`;
   try {
     await s.click("MinMaxQuestAccessRow1");
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     expect(await s.visibilityOf(track)).toBe(`${track}|Show`);
     const before = await reads();
     await s.click(track);
-    expect(await s.run("return MinMaxQuestCharDB.trackedChains[1]")).toBe(ALLIANCE_RAIDS[0].id);
+    expect(await s.run("return MinMaxQuestCharDB.trackedChains[1]")).toBe(RAID.id);
     expect(await reads()).toBe(before + 1);
     expect(await s.texts()).toContain("1 chain tracked");
     await s.click(track);
@@ -344,7 +407,7 @@ it("redraws a visible Access tab on the next tick once an item name is received"
   try {
     expect(await s.calls()).toContain("MinMaxQuestEvents|RegisterEvent|GET_ITEM_INFO_RECEIVED");
     await s.click("MinMaxQuestAccessRow1");
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     expect((await s.texts()).some((line) => line.startsWith(`#${RAID_ITEM}`))).toBe(true);
     await s.run(`itemNames[${RAID_ITEM}] = 'Ancient Rune'`);
     await s.clearCalls();
@@ -369,7 +432,7 @@ it("opens the group of a tracked entry and keeps the others collapsed", async ()
   try {
     const texts = await s.texts();
     expect(texts).toContain("Dalaran Sewer Key");
-    expect(texts).not.toContain(ALLIANCE_RAIDS[0].name.enUS);
+    expect(texts).not.toContain(RAID.name.enUS);
   } finally {
     s.close();
   }
@@ -1086,8 +1149,8 @@ return { zone.shown and 1 or 0, zl, zr, hl, hr, textWidth(header.text), header.w
 `;
 
 const HEADERS = {
-  enUS: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "2 quests in log" },
-  frFR: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "2 quêtes dans le journal" },
+  enUS: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "no target" },
+  frFR: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "aucune cible" },
 } as const;
 
 for (const locale of ["enUS", "frFR"] as const) {
@@ -1444,10 +1507,10 @@ it("pins the focus quest when an Access entry expands and unpins it on collapse"
   try {
     await s.click("MinMaxQuestAccessRow1");
     expect(await pinned(s)).toBeNull();
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     const focus = await pinned(s);
-    expect(ALLIANCE_RAIDS[0].steps.filter((step) => step.kind === "quest" || step.kind === "pickUp").map((step) => step.ref)).toContain(focus);
-    await s.click("MinMaxQuestAccessRow2");
+    expect(RAID.steps.filter((step) => step.kind === "quest" || step.kind === "pickUp").map((step) => step.ref)).toContain(focus);
+    await s.click(RAID_ROW);
     expect(await pinned(s)).toBeNull();
     expect(await s.printed()).toBe("");
   } finally {
@@ -1459,12 +1522,12 @@ it("toggles the pin of a quest step line in the Access tab", async () => {
   const s = await accessTab(`C_QuestLog.GetTitleForQuestID = function(id) return "Client " .. id end`);
   try {
     await s.click("MinMaxQuestAccessRow1");
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     await s.run("MinMaxQuestCharDB.pinnedQuestId = nil");
-    const questAt = visibleSteps(ALLIANCE_RAIDS[0], 1).findIndex((step) => step.kind === "quest" || step.kind === "pickUp");
-    const row = `MinMaxQuestAccessRow${3 + questAt}`;
+    const questAt = visibleSteps(RAID, 1).findIndex((step) => step.kind === "quest" || step.kind === "pickUp");
+    const row = `MinMaxQuestAccessRow${3 + RAID_AT + questAt}`;
     await s.click(row);
-    expect(await pinned(s)).toBe(visibleSteps(ALLIANCE_RAIDS[0], 1)[questAt].ref);
+    expect(await pinned(s)).toBe(visibleSteps(RAID, 1)[questAt].ref);
     await s.click(row);
     expect(await pinned(s)).toBeNull();
   } finally {

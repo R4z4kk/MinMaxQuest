@@ -13,7 +13,9 @@ export const REFRESH_INTERVAL_SEC = 2;
 export const LOOP_ADVANCE_YARDS = 25;
 export const IDLE_YARDS = 10;
 
-const HOP_LABEL: Record<"taxi" | "boat" | "portal" | "hearth", L10nKey> = {
+export type HopKind = "taxi" | "boat" | "portal" | "hearth";
+
+export const HOP_LABEL: Record<HopKind, L10nKey> = {
   taxi: "goFlightMaster",
   boat: "goBoat",
   portal: "takePortal",
@@ -63,6 +65,8 @@ export interface Engine {
   refreshTargets(force: boolean): void;
   pin(questId: number | null): void;
   current(): Target | null;
+  // Travel leg taken before the current target, null when walking.
+  hopKind(): HopKind | null;
   targets(): Target[];
   arrowTarget(): ArrowTarget | null;
   waypoint(): WorldPos | null;
@@ -109,6 +113,11 @@ export function questLabel(questId: number, quest: QuestInfo | null): string {
 export function describeTarget(target: Target, quest: QuestInfo | null): string {
   if (target.questId == null) return targetAction(target);
   return `${questLabel(target.questId, quest)} · ${targetAction(target)}`;
+}
+
+export function arrowLabel(target: Target, quest: QuestInfo | null): string {
+  const plainObjective = target.kind === "objective" && target.obtain == null && target.loot == null;
+  return plainObjective && target.questId != null ? questLabel(target.questId, quest) : describeTarget(target, quest);
 }
 
 export function targetName(target: Target, get: (id: number) => QuestInfo | null): string {
@@ -187,7 +196,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       else if (hop != null && hop.kind !== "walk") showArrow(hop.pos, t(HOP_LABEL[hop.kind]));
       return;
     }
-    label = describeTarget(target, targetQuest(target, (id) => deps.getQuest(id)));
+    label = arrowLabel(target, targetQuest(target, (id) => deps.getQuest(id)));
     const at = target.pos;
     if (at == null) {
       loop = null;
@@ -294,6 +303,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       if (!refreshTargets(true)) notifyListeners();
     },
     current: () => currentTarget,
+    hopKind: () => (hop == null || hop.kind === "walk" ? null : hop.kind),
     targets: () => list,
     arrowTarget: () => arrow,
     waypoint: () => (loop != null && loop.length > 0 ? loop[loopIndex] : null),

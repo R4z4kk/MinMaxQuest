@@ -41,7 +41,7 @@
 - Available in English and French. The **Language** row in Settings › Display (Auto, English, Français) is saved account-wide; Auto follows the game client. A **Reload** button appears when a change needs a UI reload. Quest, NPC and zone names always follow the game client language.
 
 ### Guide arrow
-- **What it points to:** quest givers, quest items, objects and mob areas, with the distance and the step label as white text under the arrow.
+- **What it points to:** quest givers, quest items, objects and mob areas, with the distance and the quest name as white text under the arrow (plus the step for pick up, turn in, buy, craft or fish).
 - **Kill and collect objectives:** it walks a loop through the spawn points around the chosen area (up to 25 within 250 yards), nearest first, and moves on to the next waypoint within 25 yards. The loop repeats until the objective is done, in the Quest and Completion tabs. The map and minimap pins follow the current waypoint. It doesn't send you to a single spot.
 - **Many spawn locations:** it targets the closest group and shows "+N other spots" for the rest.
 - **Objectives:** it follows them in quest log order, honouring QuestieDB ordering hints.
@@ -65,9 +65,10 @@
 - **Proximity** mode covers the current zone and neighbouring zones (same continent, within about 300 yards of it), sorted by real travel time. Quests without a known zone are left out; with no zone known for your position, the list stays empty.
 - **Zone** mode shows one zone, picked from a zone list (the picker only appears in this mode).
 - **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the Grey and Elite filters and the zone are ignored.
+- In **Log** mode the header is one compact block: the quest log count over its maximum, centred at the top (the maximum is read from the game; if the game doesn't give it, the count is shown alone and a chat message says so once), the current step with its objective (for example "Kobold Vermin 3/10", or "Go to the flight master" followed by the quest it leads to) and **Skip** next to the step.
 - Targets without a place (craft, fish) show "—" as their time and come last.
 - Targets are grouped in sections: **To turn in**, **Objectives** and **To pick up** (empty sections are hidden; counts are totals), each sorted by estimated travel time.
-- The row the arrow points to is highlighted with » and always stays visible, even in a long list. **Skip** and the **Pinned · ×** unpin button sit in a strip under the header.
+- The row the arrow points to is highlighted with » and always stays visible, even in a long list. **Skip** and the **Pinned · ×** unpin button sit in a strip under the header (in Log mode, **Skip** moves next to the current step).
 - **Click a row to focus that quest:** the arrow targets it until you turn it in or click the row again (or **Pinned · ×**).
 - Progress counters for the zone and in total.
 - **Grey** and **Elite** filters. Quests you can't take yet are never shown.
@@ -81,6 +82,7 @@
 - **Steps:** quests (names from the game client), items, "Reach level N", Kill / Talk to / Use with the NPC or object name, reputation and profession steps.
 - **Progress:** quests turned in or in your log, items in your bags with their count, level and reputation earned. A step that can't be checked counts as done once a later step is.
 - **Track in route:** tick it to insert the entry's quests into your route at the cheapest spot, without duplicates.
+- **Not open yet:** Molten Core is greyed out and can't be selected, focused or tracked, because it is not open on WoW: Forever yet. Its attunement is kept out of the route and the Completion list, and hovering the entry says why. The status is re-checked against Blizzard's notes after the December 9 raid opening.
 - The list scrolls with the mouse wheel. Entry names follow MinMaxQuest's language (English, French); quest, NPC, object and item names follow the game client.
 - Data comes from the [Attune](https://warcraftratings.com) addon, cross-checked and completed with QuestieDB; door keys are checked against cmangos classic-db and the game's lock data (see Credits).
 

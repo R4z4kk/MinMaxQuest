@@ -125,6 +125,7 @@ C_QuestLog = {
   GetQuestObjectives = function(id) return objectives[id] end,
   IsComplete = function() return false end,
   GetTrivialRange = function() return 5 end,
+  GetMaxNumQuestsCanAccept = function() return 20 end,
 }
 QuestLog_Update = function() end
 QuestLogTitle1 = fake("QuestLogTitle1")

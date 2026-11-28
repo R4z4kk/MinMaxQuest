@@ -135,6 +135,7 @@ declare namespace C_QuestLog {
   function GetQuestObjectives(questId: number): WowQuestObjective[] | null;
   const IsComplete: ((this: void, questId: number) => boolean) | null;
   const GetTrivialRange: ((this: void) => number) | null;
+  const GetMaxNumQuestsCanAccept: ((this: void) => number | null) | null;
   const GetAllCompletedQuestIDs: ((this: void) => number[]) | null;
   const GetTitleForQuestID: ((this: void, questId: number) => string | null) | null;
   const SetSelectedQuest: ((this: void, questId: number) => void) | null;
@@ -254,7 +255,7 @@ declare const GameTooltip: {
   SetOwner(owner: WowFrame, anchor: string): void;
   SetText(text: string): void;
   SetItemByID(itemId: number): void;
-  AddLine(text: string, r: number, g: number, b: number): void;
+  AddLine(text: string, r: number, g: number, b: number, wrap?: boolean): void;
   Show(): void;
   Hide(): void;
 };

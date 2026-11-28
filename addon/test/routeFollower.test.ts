@@ -145,6 +145,16 @@ it("inserts the quests of a tracked entry and skips another faction's entry", ()
   expect(reports).toEqual([]);
 });
 
+it("leaves a blocked tracked entry out of the route", () => {
+  install();
+  const db = loadCharDb(null);
+  db.trackedChains = ["20"];
+  const f = follower(db, { on: false }, { quest: keyQuest, place: () => placeAt });
+  f.targets(snapshot(11));
+  expect(f.view()?.total).toBe(4);
+  expect(reports).toEqual([]);
+});
+
 it("reports a tracked id that is not an access entry", () => {
   install();
   const db = loadCharDb(null);
