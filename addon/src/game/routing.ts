@@ -1,5 +1,5 @@
 import { CONSTANTS } from "../core/constants";
-import type { WorldPos } from "../core/geometry";
+import { distance, type WorldPos } from "../core/geometry";
 import type { CharDb } from "../core/storage";
 import { TRAVEL, type TravelData } from "../data/generated/travel";
 import type { QuestInfo, QuestRepository } from "../data/questRepository";
@@ -44,6 +44,11 @@ export function travelSpeed(level: number): number {
   if (level >= CONSTANTS.epicMountLevel.value) return CONSTANTS.epicMountSpeed.value;
   if (level >= CONSTANTS.mountLevel.value) return CONSTANTS.mountSpeed.value;
   return CONSTANTS.runSpeed.value;
+}
+
+// Straight-line walk between two places, for short hops the travel graph is not solved from.
+export function walkBetween(speed: number): (a: WorldPos, b: WorldPos) => number {
+  return (a, b) => (distance(a, b) * CONSTANTS.detourFactor.value) / speed;
 }
 
 export function graphKey(ctx: TravelContext, knownTaxiNodes: number[]): string {
@@ -125,6 +130,7 @@ export function createRouting(
           greenRange: snap.greenRange,
           positionsFor,
           timeTo: (p) => travelTime(current.plan, current.graph, p, current.ctx),
+          between: walkBetween(current.ctx.speed),
           clusters,
           usedSpots: db.usedSpots,
           origin: snap.pos,

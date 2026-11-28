@@ -1,6 +1,8 @@
 import { isQuestBlocked } from "../access/blocks";
 import type { QuestInfo } from "../data/questRepository";
 
+export const QUEST_LOG_SIZE = 20;
+
 export interface PlayerQuestState {
   level: number;
   raceMask: number;
