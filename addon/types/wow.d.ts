@@ -96,6 +96,7 @@ declare namespace C_Map {
   const ClearUserWaypoint: ((this: void) => void) | null;
   const HasUserWaypoint: ((this: void) => boolean) | null;
   const GetUserWaypoint: ((this: void) => WowUserWaypoint | null) | null;
+  const OpenWorldMap: ((this: void, uiMapId: number) => void) | null;
 }
 
 declare const C_SuperTrack: { SetSuperTrackedUserWaypoint: ((this: void, on: boolean) => void) | null } | null;
@@ -135,7 +136,11 @@ declare namespace C_QuestLog {
   const GetTrivialRange: ((this: void) => number) | null;
   const GetAllCompletedQuestIDs: ((this: void) => number[]) | null;
   const GetTitleForQuestID: ((this: void, questId: number) => string | null) | null;
+  const SetSelectedQuest: ((this: void, questId: number) => void) | null;
 }
+
+declare const GetQuestUiMapID: ((this: void, questId: number) => number | null) | null;
+declare const InputUtil: { IsGamepadUIEnabled: ((this: void) => boolean) | null } | null;
 
 declare namespace C_Timer {
   function NewTicker(seconds: number, callback: () => void): unknown;
@@ -209,7 +214,9 @@ interface WowFrame extends WowRegion {
   GetTop(): number | null;
   GetRight(): number | null;
   SetScript(event: "OnUpdate", handler: ((frame: WowFrame, elapsed: number) => void) | null): void;
-  SetScript(event: "OnDragStart" | "OnDragStop" | "OnClick", handler: ((frame: WowFrame) => void) | null): void;
+  SetScript(event: "OnDragStart" | "OnDragStop", handler: ((frame: WowFrame) => void) | null): void;
+  SetScript(event: "OnClick", handler: ((frame: WowFrame, button: string) => void) | null): void;
+  RegisterForClicks(...buttons: string[]): void;
   SetScript(event: "OnMouseWheel", handler: ((frame: WowFrame, delta: number) => void) | null): void;
   SetFrameStrata(strata: "MEDIUM" | "HIGH" | "DIALOG"): void;
   SetFrameLevel(level: number): void;
@@ -229,7 +236,6 @@ interface WowFrame extends WowRegion {
 
 interface WowSecureButton extends WowFrame {
   SetAttribute(name: string, value: string | boolean | null): void;
-  RegisterForClicks(...buttons: string[]): void;
 }
 
 interface WowCooldown extends WowRegion {

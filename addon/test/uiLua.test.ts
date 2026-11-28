@@ -1398,6 +1398,127 @@ it("pins the quest of a Next row, unpins on a second click and from the current 
   }
 });
 
+const QUEST_LOG_FAKES = `
+quests[100].finishedBy = { { 500 } }
+objectives[100] = { { finished = true } }
+logQuests = { 100 }
+gamepad = false
+InputUtil = { IsGamepadUIEnabled = function() return gamepad end }
+opened = {}
+C_QuestLog.SetSelectedQuest = function(id) table.insert(opened, "select|" .. id) end
+C_Map.OpenWorldMap = function(map) table.insert(opened, "map|" .. map) end
+GetQuestUiMapID = function(id) if id == 100 then return 1440 end return 0 end
+`;
+
+async function completionTab(setup = "") {
+  const s = await ui(QUEST_LOG_FAKES + setup);
+  await s.cmd("");
+  await s.click("MinMaxQuestTabcompletion");
+  const rightClick = (name: string) => s.run(`scripts["${name}.OnClick"](nil, "RightButton")`);
+  const opened = async () => (await s.run(`local s = table.concat(opened, ";"); opened = {}; return s`)) as string;
+  const lineQuest = () => s.run("return MinMaxQuestCharDB.pinnedQuestId") as Promise<number | null>;
+  // The first line holding a quest, found by pinning it, then unpinned again.
+  const questLine = async (): Promise<{ row: string; questId: number }> => {
+    for (let i = 1; i <= 6; i++) {
+      const row = `MinMaxQuestCompletionLine${i}`;
+      await s.click(row);
+      const questId = await lineQuest();
+      if (questId != null) {
+        await s.run("MinMaxQuestCharDB.pinnedQuestId = nil");
+        return { row, questId };
+      }
+    }
+    throw new Error("no quest line");
+  };
+  return { ...s, rightClick, opened, lineQuest, questLine };
+}
+
+it("listens to both mouse buttons on quest rows", async () => {
+  const s = await routeTab();
+  try {
+    await s.click("MinMaxQuestTabcompletion");
+    const calls = await s.calls();
+    for (const row of ["MinMaxQuestCompletionLine1", "MinMaxQuestNextRow1", "MinMaxQuestCurrentRow"]) {
+      expect(calls).toContain(`${row}|RegisterForClicks|LeftButtonUp|RightButtonUp`);
+    }
+  } finally {
+    s.close();
+  }
+});
+
+it("opens the map's quest log on a Completion line's quest with a right click and still pins with a left click", async () => {
+  const s = await completionTab();
+  try {
+    await s.rightClick("MinMaxQuestCompletionLine1");
+    expect(await s.opened()).toBe("");
+    const { row, questId } = await s.questLine();
+    expect([100, 101]).toContain(questId);
+    await s.rightClick(row);
+    expect(await s.opened()).toBe(`select|${questId};map|${questId === 100 ? 1440 : 1429}`);
+    expect(await s.lineQuest()).toBeNull();
+    await s.click(row);
+    expect(await s.lineQuest()).toBe(questId);
+    await s.run("GetQuestUiMapID = function() return 0 end");
+    await s.rightClick(row);
+    expect(await s.opened()).toBe(`select|${questId};map|1429`);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("prints a chat line instead of opening the quest log for a quest outside the log, in combat or in controller mode", async () => {
+  const s = await completionTab();
+  try {
+    const { row } = await s.questLine();
+    await s.run("inCombat = true");
+    await s.rightClick(row);
+    expect(await s.printed()).toBe("MinMaxQuest: can't open the quest log in combat");
+    await s.run("inCombat = false; gamepad = true");
+    await s.rightClick(row);
+    expect(await s.printed()).toBe("MinMaxQuest: open the quest log with your controller");
+    await s.run("gamepad = false; logQuests = {}");
+    await s.event(`"QUEST_LOG_UPDATE"`);
+    await s.tick();
+    const outside = await s.questLine();
+    await s.rightClick(outside.row);
+    expect(await s.printed()).toMatch(/^MinMaxQuest: (Test Quest|Second) is not in your quest log$/);
+    expect(await s.opened()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("reports a client without the quest log APIs instead of failing", async () => {
+  const s = await completionTab("C_QuestLog.SetSelectedQuest = nil; C_Map.OpenWorldMap = nil");
+  try {
+    const { row } = await s.questLine();
+    await s.rightClick(row);
+    expect(await s.printed()).toBe("MinMaxQuest: this client can't open the quest log on a quest");
+    await s.click(row);
+    expect([100, 101]).toContain(await s.lineQuest());
+  } finally {
+    s.close();
+  }
+});
+
+it("opens the quest log from a Next row with a right click without pinning", async () => {
+  const s = await routeTab();
+  try {
+    await s.printed();
+    let said = "";
+    for (const row of ["MinMaxQuestNextRow1", "MinMaxQuestNextRow2", "MinMaxQuestNextRow3"]) {
+      await s.run(`scripts["${row}.OnClick"](nil, "RightButton")`);
+      said = await s.printed();
+      if (said !== "") break;
+    }
+    expect(said).toMatch(/^MinMaxQuest: .+ is not in your quest log$/);
+    expect(await pinned(s)).toBeNull();
+  } finally {
+    s.close();
+  }
+});
+
 it("unpins the focus quest of the entry it leaves when another Access entry expands, even one without a focus quest", async () => {
   const keys = entriesFor("A").filter((entry) => entry.group === "key");
   const from = keys.findIndex((entry) => entryQuests(entry, 1).length > 0 && keys[keys.indexOf(entry) + 1] != null && entryQuests(keys[keys.indexOf(entry) + 1], 1).length === 0);

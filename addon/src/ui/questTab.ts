@@ -6,10 +6,10 @@ import type { QuestRepository } from "../data/questRepository";
 import type { ArrowApi } from "../arrow/arrowFrame";
 import type { Engine } from "../game/engine";
 import type { RouteFollower, RouteView } from "../route/follower";
-import { skipStepOrQuest, togglePin } from "./completionTab";
+import { openInLog, skipStepOrQuest, togglePin } from "./completionTab";
 import type { StepType } from "../route/format";
 import {
-  bar, button, BUTTON_HEIGHT, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, onClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_WIDTH,
+  bar, button, BUTTON_HEIGHT, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, onClick, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_WIDTH,
   type Bar, type Button, type Checkbox, type IconKind, type KindIcon, type SectionHeader,
 } from "./theme";
 import { formatCount } from "./viewModel";
@@ -264,11 +264,18 @@ export function createQuestTab(deps: QuestDeps): TabView {
     const currentHit = CreateFrame("Button", "MinMaxQuestCurrentRow", parent);
     currentHit.SetSize(INNER - SKIP_ROOM, LINE);
     currentHit.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, CURRENT_ROW_Y);
-    onClick(currentHit, () => {
-      if (db.pinnedQuestId == null) return;
-      deps.engine.pin(null);
-      draw();
-    });
+    onRowClick(
+      currentHit,
+      () => {
+        if (db.pinnedQuestId == null) return;
+        deps.engine.pin(null);
+        draw();
+      },
+      () => {
+        const questId = viewed?.currentQuestId ?? null;
+        if (questId != null) openInLog(deps.engine, deps.repo, questId);
+      },
+    );
     const skip = button(parent, "MinMaxQuestRouteSkip", t("skip"), () => {
       const view = viewed;
       if (view != null) skipStepOrQuest(deps.engine, deps.repo, draw, view.currentQuestId, view.currentIndex);
@@ -295,12 +302,19 @@ export function createQuestTab(deps: QuestDeps): TabView {
       hit.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y);
       // TSTL shares the loop variable between closures: keep this slot's own copy.
       const slot = i;
-      onClick(hit, () => {
-        const questId = viewed?.nextQuestIds[slot] ?? 0;
-        if (questId === 0) return;
-        togglePin(deps.engine, db, questId);
-        draw();
-      });
+      onRowClick(
+        hit,
+        () => {
+          const questId = viewed?.nextQuestIds[slot] ?? 0;
+          if (questId === 0) return;
+          togglePin(deps.engine, db, questId);
+          draw();
+        },
+        () => {
+          const questId = viewed?.nextQuestIds[slot] ?? 0;
+          if (questId !== 0) openInLog(deps.engine, deps.repo, questId);
+        },
+      );
       nextRows.push({ hit, icon, text: line });
     }
     nextDistance = text(parent, SIZE.small, COLOR.sub, "RIGHT");
