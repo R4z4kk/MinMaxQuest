@@ -25,8 +25,8 @@ export interface WindowApi extends Scalable {
   syncQuestTab(): void;
 }
 
-const TAB_ORDER: TabId[] = ["quest", "access", "completion"];
-const TAB_LABEL: Record<TabId, L10nKey> = { quest: "tabQuest", access: "tabAccess", completion: "tabCompletion" };
+const TAB_ORDER: TabId[] = ["quest", "access", "completion", "group"];
+const TAB_LABEL: Record<TabId, L10nKey> = { quest: "tabQuest", access: "tabAccess", completion: "tabCompletion", group: "tabGroup" };
 const HEADER_HEIGHT = 26;
 export const TAB_HEIGHT = 24;
 export const CONTENT_TOP = HEADER_HEIGHT + TAB_HEIGHT;
@@ -188,7 +188,7 @@ export function createWindow(
     quest = questAvailable() ?? quest;
     const tab = wanted === "quest" && !quest ? "completion" : wanted;
     db.tab = tab;
-    if (tab !== "access") db.activeMode = tab;
+    if (tab === "quest" || tab === "completion") db.activeMode = tab;
     const view = tabs[tab];
     frame.SetSize(WINDOW_WIDTH, WINDOW_HEIGHT);
     placeTabs(frame, buttons.filter((_, i) => quest || TAB_ORDER[i] !== "quest"), WINDOW_WIDTH, -HEADER_HEIGHT);

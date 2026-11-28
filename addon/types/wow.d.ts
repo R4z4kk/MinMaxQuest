@@ -14,6 +14,7 @@ declare function date(format: string): string;
 declare const UISpecialFrames: string[];
 declare const Enum: {
   UIMapType: { Continent: number };
+  QuestTag: { Group: number } | null;
   FlightPathState: { Current: number; Reachable: number; Unreachable: number } | null;
 };
 declare function GetTime(): number;
@@ -143,7 +144,17 @@ declare namespace C_QuestLog {
   const GetAllCompletedQuestIDs: ((this: void) => number[]) | null;
   const GetTitleForQuestID: ((this: void, questId: number) => string | null) | null;
   const SetSelectedQuest: ((this: void, questId: number) => void) | null;
+  const GetQuestTagInfo: ((this: void, questId: number) => { tagID: number | null; isElite: boolean | null } | null) | null;
 }
+
+declare namespace C_LFGList {
+  const Search:
+    | ((this: void, category: number, filter: number, preferred: number, languages: null, crossFaction: boolean, advanced: null, activities: number[]) => void)
+    | null;
+}
+declare const LFGParentFrame: (WowFrame & { BrowsingTab: WowFrame | null }) | null;
+declare const LFGBrowseFrame: WowFrame | null;
+declare const ChatFrame_OpenChat: ((this: void, text: string) => void) | null;
 
 declare const GetQuestUiMapID: ((this: void, questId: number) => number | null) | null;
 declare const InputUtil: { IsGamepadUIEnabled: ((this: void) => boolean) | null } | null;
@@ -230,6 +241,7 @@ interface WowFrame extends WowRegion {
   SetScale(scale: number): void;
   GetEffectiveScale(): number;
   SetScript(event: "OnClick", handler: ((frame: WowFrame, button: string) => void) | null): void;
+  SetScript(event: "PreClick" | "PostClick", handler: ((frame: WowFrame, button: string, down: boolean) => void) | null): void;
   RegisterForClicks(...buttons: string[]): void;
   SetScript(event: "OnMouseWheel", handler: ((frame: WowFrame, delta: number) => void) | null): void;
   SetFrameStrata(strata: "MEDIUM" | "HIGH" | "DIALOG"): void;
@@ -249,7 +261,7 @@ interface WowFrame extends WowRegion {
 }
 
 interface WowSecureButton extends WowFrame {
-  SetAttribute(name: string, value: string | boolean | null): void;
+  SetAttribute(name: string, value: string | boolean | WowFrame | null): void;
 }
 
 interface WowCooldown extends WowRegion {

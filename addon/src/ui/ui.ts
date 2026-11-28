@@ -8,6 +8,7 @@ import type { RouteFollower } from "../route/follower";
 import { createAccessTab } from "./accessTab";
 import { createBanner, type Banner } from "./banner";
 import { createCompletionTab } from "./completionTab";
+import { createGroupTab } from "./groupTab";
 import { wowMapDeps } from "./maps";
 import { createQuestTab } from "./questTab";
 import { createSettingsPanel, type SettingsPanel } from "./settingsPanel";
@@ -63,6 +64,7 @@ function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void): Recor
     }),
     access: createAccessTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
     completion: createCompletionTab({ db, engine, repo, quests: () => game.quests(), maps }),
+    group: createGroupTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
   };
 }
 
@@ -79,7 +81,7 @@ export function createUi(ctx: UiContext): Ui {
     const notice = noticeTab(t("questieMissing"));
     const tabs =
       game == null
-        ? { quest: notice, access: notice, completion: notice }
+        ? { quest: notice, access: notice, completion: notice, group: notice }
         : gameTabs(db, game, (tab) => window?.setTab(tab));
     window = createWindow(
       db,

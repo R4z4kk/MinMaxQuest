@@ -930,7 +930,7 @@ it("hides the Quest tab at the maximum level and opens Completion instead", asyn
     expect(await s.visibilityOf("MinMaxQuestTabquest")).toBe("MinMaxQuestTabquest|Hide");
     expect(await s.run("return MinMaxQuestCharDB.tab")).toBe("completion");
     expect(await s.run("return MinMaxQuestCharDB.activeMode")).toBe("completion");
-    expect(await s.last("MinMaxQuestTabaccess|SetSize")).toBe("MinMaxQuestTabaccess|SetSize|160.0|24");
+    expect(await s.last("MinMaxQuestTabaccess|SetSize")).toBe("MinMaxQuestTabaccess|SetSize|106.66666666667|24");
   } finally {
     s.close();
   }
@@ -1735,6 +1735,72 @@ it("unpins the focus quest of the entry it leaves when another Access entry expa
     await s.click(`MinMaxQuestAccessRow${3 + from + visibleSteps(keys[from], 1).length + 2}`);
     expect(await s.run("return MinMaxQuestCharDB.expandedChain")).toBe(keys[from + 1].id);
     expect(await pinned(s)).toBeNull();
+  } finally {
+    s.close();
+  }
+});
+
+const GROUP_SETUP = `
+quests[100].zoneOrSort = 1581
+logQuests = { 100, 101 }
+C_Map.GetAreaInfo = function(id) if id == 1581 then return "The Deadmines" elseif id == 12 then return "Elwynn Forest" end end
+Enum.QuestTag = { Group = 1 }
+C_QuestLog.GetQuestTagInfo = function(id) if id == 101 then return { tagID = 1, isElite = false } end end
+searches = {}
+C_LFGList = { Search = function(category, filter, preferred, languages, crossFaction, advanced, activities)
+  searches[#searches + 1] = category .. ":" .. table.concat(activities, ",")
+end }
+chatText = nil
+ChatFrame_OpenChat = function(text) chatText = text end
+LFDMicroButton = {}
+lfgShown = false
+browseVisible = false
+LFGParentFrame = { IsShown = function() return lfgShown end, BrowsingTab = { name = "BrowsingTab" } }
+LFGBrowseFrame = { IsVisible = function() return browseVisible end, HookScript = function(_, event, fn) browseOnShow = fn end }
+`;
+
+it("lists dungeon and group quests in the Group tab and searches the group finder for them", async () => {
+  const s = await ui(GROUP_SETUP);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabgroup");
+    expect(await s.run("return MinMaxQuestCharDB.tab")).toBe("group");
+    expect(await s.run("return MinMaxQuestCharDB.activeMode")).toBe("quest");
+    const texts = await s.texts();
+    for (const line of ["Group", "Dungeons", "The Deadmines", "Test Quest", "Elite quests", "Second"]) expect(texts).toContain(line);
+
+    await s.run(`scripts["MinMaxQuestGroupRow2Find.OnEnter"]()`);
+    expect(await s.run(`return templates["MinMaxQuestGroupFinder"]`)).toBe("SecureActionButtonTemplate");
+    expect(await s.visibilityOf("MinMaxQuestGroupFinder")).toBe("MinMaxQuestGroupFinder|Show");
+    await s.run(`scripts["MinMaxQuestGroupFinder.PreClick"](nil, "LeftButton", true)`);
+    expect(await s.last("MinMaxQuestGroupFinder|SetAttribute|macrotext")).toBe(
+      "MinMaxQuestGroupFinder|SetAttribute|macrotext|/click LFDMicroButton\n/click MinMaxQuestGroupFinderBrowse",
+    );
+    await s.run(`browseVisible = true; scripts["MinMaxQuestGroupFinder.PostClick"](nil, "LeftButton", true)`);
+    expect(await s.run("return #searches")).toBe(0);
+    await s.run(`scripts["MinMaxQuestGroupFinder.PostClick"](nil, "LeftButton", false)`);
+    expect(await s.run("return searches[1]")).toBe("2:799");
+
+    await s.run(`lfgShown = true; browseVisible = false; scripts["MinMaxQuestGroupRow5Find.OnEnter"]()`);
+    await s.run(`scripts["MinMaxQuestGroupFinder.PreClick"](nil, "LeftButton", true)`);
+    expect(await s.last("MinMaxQuestGroupFinder|SetAttribute|macrotext")).toBe("MinMaxQuestGroupFinder|SetAttribute|macrotext|/click MinMaxQuestGroupFinderBrowse");
+    await s.run(`scripts["MinMaxQuestGroupFinder.PostClick"](nil, "LeftButton", false)`);
+    expect(await s.run("return #searches")).toBe(1);
+    expect(await s.printed()).toBe("MinMaxQuest: Search sent: open the Browse tab of the group finder.");
+    await s.run("browseOnShow()");
+    expect(await s.run("return searches[2]")).toBe("116:853");
+
+    await s.run(`scripts["MinMaxQuestGroupFinder.PostClick"](nil, "RightButton", false)`);
+    expect(await s.run("return chatText")).toBe("LFG Second (Elwynn Forest)");
+
+    await s.run(`inCombat = true; scripts["MinMaxQuestEvents.OnEvent"](nil, "PLAYER_REGEN_DISABLED")`);
+    await s.clearCalls();
+    await s.run(`scripts["MinMaxQuestGroupRow2Find.OnEnter"]()`);
+    expect(await s.last("GameTooltip|SetText")).toBe("GameTooltip|SetText|Not in combat: the group finder opens out of combat.");
+    expect(await s.visibilityOf("MinMaxQuestGroupFinder")).toBeUndefined();
+    await s.run(`scripts["MinMaxQuestGroupRow2Find.OnClick"](nil, "LeftButton")`);
+    expect(await s.run("return chatText")).toBe("LFG The Deadmines: Test Quest");
+    expect(await s.printed()).toBe("");
   } finally {
     s.close();
   }
