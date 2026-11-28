@@ -4,7 +4,7 @@ import type { WorldPos } from "../../addon/src/core/geometry";
 import type { PassagesData } from "../../addon/src/data/generated/passages";
 import { TRAVEL } from "../../addon/src/data/generated/travel";
 import { decodeRow } from "../../addon/src/travel/passageRows";
-import { bakePassages, ChokeGraph, type BakeMap, type Baked } from "./bake";
+import { bakePassages, ChokeGraph, type BakeMap, type Baked, type KnownNoGridPath } from "./bake";
 import { renderPassages, renderReport, type ControlCase } from "./emit";
 import { fetchNav, NAV_COMMIT } from "./fetch";
 import { decodeNavMap } from "./nav";
@@ -28,6 +28,8 @@ const TALONBRANCH_TAXI = 65;
 const HYJAL_TAXIS = [3242, 559];
 const STONARD: WorldPos = { continent: 0, x: -10457, y: -3279.2 };
 const BLASTED_LANDS_NORTHWEST: WorldPos = { continent: 0, x: -11161, y: -2709 };
+// Measured on the navmesh at NAV_COMMIT, 2026-11-28: every Walks.lua walk into it has no navmesh path.
+const KNOWN_NO_GRID_PATH: KnownNoGridPath[] = [{ continent: 1, x: 1405, y: -4605, reason: "Orgrimmar zeppelin tower, lift off-mesh" }];
 
 function addDays(isoDate: string, days: number): string {
   const time = Date.parse(`${isoDate}T00:00:00Z`);
@@ -124,8 +126,8 @@ function main(): void {
   const started = Date.now();
   const files = fetchNav(CACHE_DIR);
   const seconds = new Map<number, number>();
-  const baked = bakePassages({ maps: loadMaps(files, seconds), walkPlaces: TRAVEL.walkPlaces, walks: TRAVEL.walks, cellYards: CELL_YARDS });
-  if (baked.noGridPath.length > 0) console.log(`gen-passages: ${baked.noGridPath.length} Walks.lua walks have no navmesh path, left out of walkScale`);
+  const baked = bakePassages({ maps: loadMaps(files, seconds), walkPlaces: TRAVEL.walkPlaces, walks: TRAVEL.walks, cellYards: CELL_YARDS, knownNoGridPath: KNOWN_NO_GRID_PATH });
+  if (baked.noGridPath.length > 0) console.log(`gen-passages: ${baked.noGridPath.length} Walks.lua walks into known unreachable places, left out`);
   const verifiedOn = new Date().toISOString().slice(0, 10);
   const data: PassagesData = {
     source: {
@@ -149,7 +151,7 @@ function main(): void {
   const cases = controlCases(baked);
   writeFileSync(OUTPUT_FILE, text);
   mkdirSync(dirname(REPORT_FILE), { recursive: true });
-  writeFileSync(REPORT_FILE, renderReport({ source: data.source, stats: baked.stats, bytes, cellYards: CELL_YARDS, seconds, totalSeconds: (Date.now() - started) / 1000, cases, noGridPath: baked.noGridPath }));
+  writeFileSync(REPORT_FILE, renderReport({ source: data.source, stats: baked.stats, bytes, cellYards: CELL_YARDS, seconds, totalSeconds: (Date.now() - started) / 1000, cases, noGridPath: baked.noGridPath, mirroredEdges: baked.mirroredEdges, mirroredSides: baked.mirroredSides }));
   console.log(`gen-passages: ${data.chokes.length / 5} chokes, ${data.chokeEdges.length / 3} edges, walkScale ${data.source.walkScale}, ${bytes} bytes -> ${OUTPUT_FILE}, ${REPORT_FILE}`);
 }
 

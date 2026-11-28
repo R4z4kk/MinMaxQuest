@@ -9,12 +9,21 @@ export interface BakeMap {
   regions: Regions;
 }
 
+// A walk place the navmesh cannot reach although Walks.lua walks to it.
+export interface KnownNoGridPath {
+  continent: number;
+  x: number;
+  y: number;
+  reason: string;
+}
+
 export interface BakeInput {
   maps: Iterable<BakeMap>;
   walkPlaces: WorldPos[];
   // TRAVEL.walks: [from place, to place, yards there, yards back], -1 on a blocked side.
   walks: number[];
   cellYards: number;
+  knownNoGridPath: KnownNoGridPath[];
 }
 
 export interface MapStats {
@@ -23,8 +32,6 @@ export interface MapStats {
   regions: number;
   chokes: number;
   chokeEdges: number;
-  // Choke edges and place sides blocked one way that took the yards of the other way.
-  mirrored: number;
   places: number;
   walkScale: number | null;
   samples: number;
@@ -32,8 +39,15 @@ export interface MapStats {
   rowBytes: number;
 }
 
-// noGridPath: Walks.lua walks the navmesh cannot walk (a dock atop a lift tower), left out of walkScale.
-export type Baked = Omit<PassagesData, "source"> & { walkScale: number; stats: MapStats[]; noGridPath: string[] };
+// noGridPath: Walks.lua walks into a KnownNoGridPath place, left out of walkScale and of the consistency check.
+// mirroredEdges / mirroredSides: the one-way gaps given the yards of the other way, see mirrorFailing.
+export type Baked = Omit<PassagesData, "source"> & {
+  walkScale: number;
+  stats: MapStats[];
+  noGridPath: string[];
+  mirroredEdges: string[];
+  mirroredSides: string[];
+};
 
 export interface ChokeRoute {
   yards: number;
@@ -41,7 +55,7 @@ export interface ChokeRoute {
 }
 
 const ATTACH_YARDS = 16;
-// A choke is crossed anywhere near its widest node: one node alone can be a one-way slope.
+// A choke is crossed anywhere within this walk of its widest node: one node alone can be a one-way slope.
 const CHOKE_YARDS = 16;
 const ROUND = 10;
 
@@ -219,10 +233,12 @@ function attachPlace(nav: NavMap, graph: FineGraph, pos: WorldPos): number | nul
   return best;
 }
 
+// Nodes of the choke's two regions within CHOKE_YARDS of its node along steps taken either way, with those yards.
 function chokeSpots(graph: FineGraph, regions: Regions): Spot[] {
+  const { start, to, yards, px, py } = graph;
   const bucket = (x: number, y: number): number => Math.floor(x / CHOKE_YARDS) * 1e6 + Math.floor(y / CHOKE_YARDS);
   const wanted = new Map<number, number[]>();
-  const spots: Spot[] = regions.chokes.map((choke, c) => {
+  regions.chokes.forEach((choke, c) => {
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         const key = bucket(choke.pos.x + dx * CHOKE_YARDS, choke.pos.y + dy * CHOKE_YARDS);
@@ -231,25 +247,49 @@ function chokeSpots(graph: FineGraph, regions: Regions): Spot[] {
         else if (!list.includes(c)) list.push(c);
       }
     }
-    return { nodes: [], yards: [] };
   });
-  const { px, py } = graph;
+  const near: number[][] = regions.chokes.map(() => []);
   for (let i = 0; i < px.length; i++) {
     const list = wanted.get(bucket(px[i], py[i]));
     if (list == null) continue;
     for (const c of list) {
       const choke = regions.chokes[c];
       const region = regions.regionOf[i];
-      const yards = Math.hypot(px[i] - choke.pos.x, py[i] - choke.pos.y);
-      if (yards > CHOKE_YARDS || (region !== choke.a && region !== choke.b)) continue;
-      spots[c].nodes.push(i);
-      spots[c].yards.push(yards);
+      if ((region === choke.a || region === choke.b) && Math.hypot(px[i] - choke.pos.x, py[i] - choke.pos.y) <= CHOKE_YARDS) near[c].push(i);
     }
   }
-  spots.forEach((spot, c) => {
-    if (!spot.nodes.includes(regions.chokes[c].node)) throw new Error(`gen-passages: choke ${c} lost its own node ${regions.chokes[c].node}`);
+  return regions.chokes.map((choke, c) => {
+    const nodes = near[c];
+    const index = new Map(nodes.map((node, k) => [node, k]));
+    const links: { to: number; yards: number }[][] = nodes.map(() => []);
+    nodes.forEach((u, k) => {
+      for (let e = start[u]; e < start[u + 1]; e++) {
+        const j = index.get(to[e]);
+        if (j == null || j === k) continue;
+        links[k].push({ to: j, yards: yards[e] });
+        links[j].push({ to: k, yards: yards[e] });
+      }
+    });
+    const source = index.get(choke.node);
+    if (source == null) throw new Error(`gen-passages: choke ${c} node ${choke.node} is not in its own regions ${choke.a} / ${choke.b}`);
+    const dist = new Array<number>(nodes.length).fill(Infinity);
+    const done = new Array<boolean>(nodes.length).fill(false);
+    dist[source] = 0;
+    for (;;) {
+      let k = -1;
+      for (let j = 0; j < nodes.length; j++) if (!done[j] && dist[j] <= CHOKE_YARDS && (k < 0 || dist[j] < dist[k])) k = j;
+      if (k < 0) break;
+      done[k] = true;
+      for (const link of links[k]) dist[link.to] = Math.min(dist[link.to], dist[k] + link.yards);
+    }
+    const spot: Spot = { nodes: [], yards: [] };
+    nodes.forEach((node, k) => {
+      if (!done[k]) return;
+      spot.nodes.push(node);
+      spot.yards.push(dist[k]);
+    });
+    return spot;
   });
-  return spots;
 }
 
 // Cheapest yards to each spot, from the distances to its nodes.
@@ -357,7 +397,7 @@ export class ChokeGraph {
       return top;
     };
     for (const [choke, yards] of seeds) {
-      if (yards < (dist.get(choke) ?? Infinity)) {
+      if (Number.isFinite(yards) && yards < (dist.get(choke) ?? Infinity)) {
         dist.set(choke, yards);
         push(yards, choke);
       }
@@ -368,7 +408,7 @@ export class ChokeGraph {
       if (du > (dist.get(u) ?? Infinity)) continue;
       if (best != null && du >= best.yards) break;
       const end = ends.get(u);
-      if (end != null && (best == null || du + end < best.yards)) best = { yards: du + end, last: u };
+      if (end != null && Number.isFinite(end) && (best == null || du + end < best.yards)) best = { yards: du + end, last: u };
       for (const { to, yards } of this.out[u]) {
         if (du + yards < (dist.get(to) ?? Infinity)) {
           dist.set(to, du + yards);
@@ -377,7 +417,7 @@ export class ChokeGraph {
         }
       }
     }
-    if (best == null) return null;
+    if (best == null || !Number.isFinite(best.yards)) return null;
     const chokes = [best.last];
     for (let at = previous.get(best.last); at != null; at = previous.get(at)) chokes.unshift(at);
     return { yards: best.yards, chokes };
@@ -387,7 +427,7 @@ export class ChokeGraph {
     const seeds = new Map<number, number>();
     const { placeChokes } = this.baked;
     for (let i = 0; i < placeChokes.length; i += 4) {
-      if (placeChokes[i] === place && placeChokes[i + side] >= 0) seeds.set(placeChokes[i + 1], placeChokes[i + side]);
+      if (placeChokes[i] === place && Number.isFinite(placeChokes[i + side]) && placeChokes[i + side] >= 0) seeds.set(placeChokes[i + 1], placeChokes[i + side]);
     }
     return seeds;
   }
@@ -401,8 +441,68 @@ export class ChokeGraph {
   }
 }
 
+const MIRROR_PENALTY = 1e9;
+
+// A Walks.lua walk the navmesh walks can still miss on the choke graph where its path crosses a frontier far from
+// the choke, at a spot blocked one way. For each such walk, take the route needing the fewest choke edges or place
+// sides blocked one way, and give exactly those the yards of their other way. True one-way drops stay one way.
+function mirrorFailing(data: Pick<Baked, "chokes" | "chokeEdges" | "placeRegion" | "placeChokes">, walks: number[], gridWalks: Set<string>): { mirroredEdges: string[]; mirroredSides: string[] } {
+  const mirroredEdges: string[] = [];
+  const mirroredSides: string[] = [];
+  const graph = (): ChokeGraph => new ChokeGraph(data);
+  let strict = graph();
+  for (let i = 0; i < walks.length; i += 4) {
+    const [from, to, there, back] = walks.slice(i, i + 4);
+    for (const [a, b, yards] of [
+      [from, to, there],
+      [to, from, back],
+    ]) {
+      if (yards < 0 || !gridWalks.has(`${a}>${b}`) || strict.placeRoute(a, b) != null) continue;
+      const edges = new Map<string, number>();
+      for (let e = 0; e < data.chokeEdges.length; e += 3) edges.set(`${data.chokeEdges[e]}>${data.chokeEdges[e + 1]}`, data.chokeEdges[e + 2]);
+      const extra: number[] = [];
+      for (let e = 0; e < data.chokeEdges.length; e += 3) {
+        if (!edges.has(`${data.chokeEdges[e + 1]}>${data.chokeEdges[e]}`)) extra.push(data.chokeEdges[e + 1], data.chokeEdges[e], data.chokeEdges[e + 2] + MIRROR_PENALTY);
+      }
+      const sides = data.placeChokes.map((value, k) => {
+        if (k % 4 < 2 || Number.isFinite(value)) return value;
+        const other = data.placeChokes[k % 4 === 2 ? k + 1 : k - 1];
+        return Number.isFinite(other) ? other + MIRROR_PENALTY : value;
+      });
+      const route = new ChokeGraph({ ...data, chokeEdges: [...data.chokeEdges, ...extra], placeChokes: sides }).placeRoute(a, b);
+      if (route == null || route.chokes.length === 0) continue;
+      const side = (place: number, choke: number, offset: 2 | 3): void => {
+        for (let k = 0; k < data.placeChokes.length; k += 4) {
+          if (data.placeChokes[k] !== place || data.placeChokes[k + 1] !== choke || Number.isFinite(data.placeChokes[k + offset])) continue;
+          data.placeChokes[k + offset] = data.placeChokes[k + 5 - offset];
+          mirroredSides.push(`place ${place} ${offset === 2 ? "to" : "from"} choke ${choke}: ${Math.round(data.placeChokes[k + offset])} yd`);
+        }
+      };
+      side(a, route.chokes[0], 2);
+      side(b, route.chokes[route.chokes.length - 1], 3);
+      for (let k = 1; k < route.chokes.length; k++) {
+        const [u, v] = [route.chokes[k - 1], route.chokes[k]];
+        if (edges.has(`${u}>${v}`)) continue;
+        const yards = edges.get(`${v}>${u}`);
+        if (yards == null) throw new Error(`gen-passages: mirrored route uses missing choke edge ${u} -> ${v}`);
+        data.chokeEdges.push(u, v, yards);
+        edges.set(`${u}>${v}`, yards);
+        mirroredEdges.push(`choke ${u} -> choke ${v}: ${Math.round(yards)} yd`);
+      }
+      strict = graph();
+    }
+  }
+  return { mirroredEdges, mirroredSides };
+}
+
 export function bakePassages(input: BakeInput): Baked {
   const { walkPlaces, walks, cellYards } = input;
+  const known = new Map<number, string>();
+  for (const entry of input.knownNoGridPath) {
+    const place = walkPlaces.findIndex((pos) => pos.continent === entry.continent && pos.x === entry.x && pos.y === entry.y);
+    if (place < 0) throw new Error(`gen-passages: known no-path place ${entry.continent}:${entry.x},${entry.y} (${entry.reason}) is not a walk place`);
+    known.set(place, entry.reason);
+  }
   if (walks.length % 4 !== 0) throw new Error(`gen-passages: ${walks.length} walk numbers is not a list of [from, to, there, back]`);
   for (let i = 0; i < walks.length; i += 4) {
     for (const place of [walks[i], walks[i + 1]]) {
@@ -418,6 +518,10 @@ export function bakePassages(input: BakeInput): Baked {
   const rawPlaceChokes: number[] = [];
   const samples: number[] = [];
   const noGridPath: string[] = [];
+  const unknownNoGridPath: string[] = [];
+  const skipped = new Set<string>();
+  const knownUsed = new Set<number>();
+  const gridWalks = new Set<string>();
   const stats: MapStats[] = [];
   const seen = new Set<number>();
   let regionOffset = 0;
@@ -480,15 +584,6 @@ export function bakePassages(input: BakeInput): Baked {
         placesOf[region].forEach((place, k) => toPlace.set(`${place}:${c}`, dist[first + k]));
       }
     });
-    // A choke node can sit on a one-way slope that the rest of its frontier does not have: a walk blocked one way
-    // at the choke takes the yards of the other way.
-    let mirrored = 0;
-    for (const [key, yards] of [...edges]) {
-      const reverse = (key % regions.chokes.length) * regions.chokes.length + Math.floor(key / regions.chokes.length);
-      if (edges.has(reverse)) continue;
-      edges.set(reverse, yards);
-      mirrored++;
-    }
     for (const key of [...edges.keys()].sort((a, b) => a - b)) {
       chokeEdges.push(chokeOffset + Math.floor(key / regions.chokes.length), chokeOffset + (key % regions.chokes.length), edges.get(key) ?? Infinity);
     }
@@ -501,9 +596,7 @@ export function bakePassages(input: BakeInput): Baked {
       own.forEach((c, k) => {
         const back = toPlace.get(`${place}:${c}`);
         if (back == null) throw new Error(`gen-passages: map ${nav.map} lost the yards from choke ${c} to place ${place}`);
-        if ((yards[k] === Infinity) !== (back === Infinity)) mirrored++;
-        const there = yards[k] === Infinity ? back : yards[k];
-        rawPlaceChokes.push(place, chokeOffset + c, there, back === Infinity ? there : back);
+        rawPlaceChokes.push(place, chokeOffset + c, yards[k], back);
       });
     }
 
@@ -518,9 +611,23 @@ export function bakePassages(input: BakeInput): Baked {
       if (partners.length === 0) continue;
       const grid = search.run({ nodes: [nodeOfPlace(place)], yards: [0] }, -1, partners.map((partner) => nodeOfPlace(partner.to)));
       partners.forEach((partner, k) => {
-        if (grid[k] === Infinity) noGridPath.push(`walk ${partner.walk}: place ${place} -> place ${partner.to} (${partner.baked} yd in Walks.lua)`);
-        else if (grid[k] === 0) sameNode++;
-        else mapSamples.push(partner.baked / grid[k]);
+        if (grid[k] === Infinity) {
+          const line = `walk ${partner.walk}: place ${place} -> place ${partner.to} (${partner.baked} yd in Walks.lua)`;
+          const reason = known.get(partner.to);
+          if (reason == null) unknownNoGridPath.push(line);
+          else {
+            noGridPath.push(`${line}: ${reason}`);
+            skipped.add(`${place}>${partner.to}`);
+            knownUsed.add(partner.to);
+          }
+        } else if (grid[k] === 0) {
+          sameNode++;
+          gridWalks.add(`${place}>${partner.to}`);
+        }
+        else {
+          mapSamples.push(partner.baked / grid[k]);
+          gridWalks.add(`${place}>${partner.to}`);
+        }
       });
     }
     samples.push(...mapSamples);
@@ -533,7 +640,6 @@ export function bakePassages(input: BakeInput): Baked {
       regions: regions.regionCount,
       chokes: regions.chokes.length,
       chokeEdges: edges.size,
-      mirrored,
       places: places.length,
       walkScale: mapSamples.length > 0 ? median(mapSamples) : null,
       samples: mapSamples.length,
@@ -547,15 +653,24 @@ export function bakePassages(input: BakeInput): Baked {
   const homeless = walkPlaces.flatMap((pos, index) => (seen.has(pos.continent) ? [] : [placeLabel(index, pos)]));
   if (homeless.length > 0) throw new Error(`gen-passages: ${homeless.length} places are on maps with no nav:\n${homeless.join("\n")}`);
 
+  const { mirroredEdges, mirroredSides } = mirrorFailing({ chokes, chokeEdges, placeRegion, placeChokes: rawPlaceChokes }, walks, gridWalks);
   const graph = new ChokeGraph({ chokes, chokeEdges, placeRegion, placeChokes: rawPlaceChokes });
   const unconnected: string[] = [];
   for (let i = 0; i < walks.length; i += 4) {
     const [from, to, there, back] = walks.slice(i, i + 4);
-    const broken = (there >= 0 && graph.placeRoute(from, to) == null) || (back >= 0 && graph.placeRoute(to, from) == null);
+    const blocked = (a: number, b: number, yards: number): boolean => yards >= 0 && !skipped.has(`${a}>${b}`) && graph.placeRoute(a, b) == null;
+    const broken = blocked(from, to, there) || blocked(to, from, back);
     if (broken) unconnected.push(`place ${from} -> place ${to} (map ${walkPlaces[from].continent}, regions ${placeRegion[from]} / ${placeRegion[to]}, ${there} / ${back} yd)`);
   }
   if (unconnected.length > 0) {
     throw new Error(`gen-passages: ${unconnected.length} Walks.lua pairs the passages do not connect:\n${unconnected.join("\n")}`);
+  }
+  if (unknownNoGridPath.length > 0) {
+    throw new Error(`gen-passages: ${unknownNoGridPath.length} Walks.lua walks have no navmesh path and no KnownNoGridPath entry:\n${unknownNoGridPath.join("\n")}`);
+  }
+  const stale = [...known].filter(([place]) => !knownUsed.has(place));
+  if (stale.length > 0) {
+    throw new Error(`gen-passages: stale KnownNoGridPath entries, the navmesh now reaches them:\n${stale.map(([place, reason]) => `${placeLabel(place, walkPlaces[place])}: ${reason}`).join("\n")}`);
   }
   if (samples.length === 0) throw new Error("gen-passages: no Walks.lua walk to measure walkScale on");
   const walkScale = median(samples);
@@ -563,5 +678,5 @@ export function bakePassages(input: BakeInput): Baked {
   const scaled = (yards: number): number => (yards === Infinity ? -1 : Math.round(yards * walkScale));
   for (let i = 2; i < chokeEdges.length; i += 3) chokeEdges[i] = scaled(chokeEdges[i]);
   const placeChokes = rawPlaceChokes.map((value, i) => (i % 4 >= 2 ? scaled(value) : value));
-  return { walkScale, maps, chokes, chokeEdges, placeRegion, placeChokes, stats, noGridPath };
+  return { walkScale, maps, chokes, chokeEdges, placeRegion, placeChokes, stats, noGridPath, mirroredEdges, mirroredSides };
 }
