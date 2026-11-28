@@ -2,6 +2,7 @@ declare const _G: Record<string, unknown>;
 declare const SlashCmdList: Record<string, (message: string) => void>;
 declare function GetLocale(): string;
 declare function ReloadUI(): void;
+declare function GetCursorPosition(): LuaMultiReturn<[number, number]>;
 declare const UIParent: WowFrame;
 declare function UnitPosition(unit: string): LuaMultiReturn<[number, number, number, number] | []>;
 declare function GetPlayerFacing(): number | null;
@@ -28,6 +29,10 @@ declare function UnitClass(unit: string): LuaMultiReturn<[string, string, number
 declare function UnitFactionGroup(unit: string): LuaMultiReturn<[string | null, string | null]>;
 declare function GetMaxPlayerLevel(): number;
 declare function CreateVector2D(x: number, y: number): WowVector2D;
+declare function CreateColor(r: number, g: number, b: number, a: number): WowColor;
+interface WowColor {
+  GetRGBA(): LuaMultiReturn<[number, number, number, number]>;
+}
 declare const GetQuestGreenRange: ((this: void) => number) | null;
 declare const GetQuestsCompleted: ((this: void) => Record<number, boolean>) | null;
 declare const IsPlayerSpell: ((this: void, spellId: number) => boolean | null) | null;
@@ -96,6 +101,7 @@ declare namespace C_Map {
   const ClearUserWaypoint: ((this: void) => void) | null;
   const HasUserWaypoint: ((this: void) => boolean) | null;
   const GetUserWaypoint: ((this: void) => WowUserWaypoint | null) | null;
+  const OpenWorldMap: ((this: void, uiMapId: number) => void) | null;
 }
 
 declare const C_SuperTrack: { SetSuperTrackedUserWaypoint: ((this: void, on: boolean) => void) | null } | null;
@@ -133,9 +139,14 @@ declare namespace C_QuestLog {
   function GetQuestObjectives(questId: number): WowQuestObjective[] | null;
   const IsComplete: ((this: void, questId: number) => boolean) | null;
   const GetTrivialRange: ((this: void) => number) | null;
+  const GetMaxNumQuestsCanAccept: ((this: void) => number | null) | null;
   const GetAllCompletedQuestIDs: ((this: void) => number[]) | null;
   const GetTitleForQuestID: ((this: void, questId: number) => string | null) | null;
+  const SetSelectedQuest: ((this: void, questId: number) => void) | null;
 }
+
+declare const GetQuestUiMapID: ((this: void, questId: number) => number | null) | null;
+declare const InputUtil: { IsGamepadUIEnabled: ((this: void) => boolean) | null } | null;
 
 declare namespace C_Timer {
   function NewTicker(seconds: number, callback: () => void): unknown;
@@ -155,6 +166,7 @@ interface WowRegion {
   IsShown(): boolean;
   IsVisible(): boolean;
   CreateAnimationGroup(): WowAnimationGroup;
+  SetAlpha(alpha: number): void;
 }
 
 interface WowLayered {
@@ -163,6 +175,7 @@ interface WowLayered {
 
 interface WowAnimation {
   SetDuration(seconds: number): void;
+  SetSmoothing(smoothing: "NONE" | "IN" | "OUT" | "IN_OUT"): void;
 }
 
 interface WowAnimationGroup {
@@ -172,6 +185,7 @@ interface WowAnimationGroup {
   Play(): void;
   Stop(): void;
   IsPlaying(): boolean;
+  SetScript(event: "OnFinished", handler: (() => void) | null): void;
 }
 
 interface WowLine {
@@ -187,6 +201,8 @@ interface WowTexture extends WowRegion, WowLayered {
   SetTexture(path: string | number | null): void;
   SetColorTexture(r: number, g: number, b: number, a: number): void;
   SetRotation(radians: number): void;
+  SetBlendMode(mode: "BLEND" | "ADD"): void;
+  SetGradient(orientation: "VERTICAL" | "HORIZONTAL", from: WowColor, to: WowColor): void;
 }
 
 interface WowFontString extends WowRegion, WowLayered {
@@ -209,7 +225,12 @@ interface WowFrame extends WowRegion {
   GetTop(): number | null;
   GetRight(): number | null;
   SetScript(event: "OnUpdate", handler: ((frame: WowFrame, elapsed: number) => void) | null): void;
-  SetScript(event: "OnDragStart" | "OnDragStop" | "OnClick", handler: ((frame: WowFrame) => void) | null): void;
+  SetScript(event: "OnDragStart" | "OnDragStop", handler: ((frame: WowFrame) => void) | null): void;
+  SetScript(event: "OnMouseDown" | "OnMouseUp", handler: ((frame: WowFrame, button: string) => void) | null): void;
+  SetScale(scale: number): void;
+  GetEffectiveScale(): number;
+  SetScript(event: "OnClick", handler: ((frame: WowFrame, button: string) => void) | null): void;
+  RegisterForClicks(...buttons: string[]): void;
   SetScript(event: "OnMouseWheel", handler: ((frame: WowFrame, delta: number) => void) | null): void;
   SetFrameStrata(strata: "MEDIUM" | "HIGH" | "DIALOG"): void;
   SetFrameLevel(level: number): void;
@@ -229,7 +250,6 @@ interface WowFrame extends WowRegion {
 
 interface WowSecureButton extends WowFrame {
   SetAttribute(name: string, value: string | boolean | null): void;
-  RegisterForClicks(...buttons: string[]): void;
 }
 
 interface WowCooldown extends WowRegion {
@@ -244,7 +264,7 @@ declare const GameTooltip: {
   SetOwner(owner: WowFrame, anchor: string): void;
   SetText(text: string): void;
   SetItemByID(itemId: number): void;
-  AddLine(text: string, r: number, g: number, b: number): void;
+  AddLine(text: string, r: number, g: number, b: number, wrap?: boolean): void;
   Show(): void;
   Hide(): void;
 };

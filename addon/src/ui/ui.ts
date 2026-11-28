@@ -10,7 +10,8 @@ import { createBanner, type Banner } from "./banner";
 import { createCompletionTab } from "./completionTab";
 import { wowMapDeps } from "./maps";
 import { createQuestTab } from "./questTab";
-import { COLOR, PAD, SIZE, text, UI_FEATURE } from "./theme";
+import { createSettingsPanel, type SettingsPanel } from "./settingsPanel";
+import { COLOR, PAD, SIZE, setPanelOpacity, text, UI_FEATURE } from "./theme";
 import { createWindow, type TabId, type TabView, type WindowApi } from "./window";
 
 export interface UiGame {
@@ -47,20 +48,17 @@ function noticeTab(message: string): TabView {
   };
 }
 
-function gameTabs(db: CharDb, account: AccountDb, game: UiGame, arrow: UiContext["arrow"], setTab: (tab: TabId) => void): Record<TabId, TabView> {
+function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void): Record<TabId, TabView> {
   const { engine, repo } = game;
   const maps = wowMapDeps(repo);
   return {
     quest: createQuestTab({
       db,
-      account,
       engine,
-      arrow,
       repo,
       follower: game.follower,
       areaName: (areaId) => maps.areaName(areaId),
       refreshTargets: () => engine.refreshTargets(true),
-      refreshPins: () => game.refreshPins(),
       openCompletion: () => setTab("completion"),
     }),
     access: createAccessTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
@@ -73,19 +71,37 @@ export function createUi(ctx: UiContext): Ui {
 
   const build = (): { window: WindowApi; banner: Banner; access: TabView } => {
     const db = ctx.db();
+    const account = ctx.account();
     const game = ctx.game();
+    setPanelOpacity(account.opacity / 100);
     let window: WindowApi | null = null;
+    let settings: SettingsPanel | null = null;
     const notice = noticeTab(t("questieMissing"));
     const tabs =
       game == null
         ? { quest: notice, access: notice, completion: notice }
-        : gameTabs(db, ctx.account(), game, () => ctx.arrow(), (tab) => window?.setTab(tab));
-    window = createWindow(db, tabs, () => ctx.hideAll(), () => {
-      if (game == null) return true;
-      const snap = game.engine.snapshot();
-      return snap == null ? null : snap.state.level < snap.maxLevel;
-    });
+        : gameTabs(db, game, (tab) => window?.setTab(tab));
+    window = createWindow(
+      db,
+      account,
+      tabs,
+      () => ctx.hideAll(),
+      () => {
+        if (game == null) return true;
+        const snap = game.engine.snapshot();
+        return snap == null ? null : snap.state.level < snap.maxLevel;
+      },
+      () => settings?.toggle(),
+    );
     const shown = window;
+    settings = createSettingsPanel(shown, {
+      db,
+      account,
+      arrow: () => ctx.arrow(),
+      refreshTargets: () => game?.engine.refreshTargets(true),
+      refreshPins: () => game?.refreshPins(),
+      setScale: (percent) => shown.setScale(percent),
+    });
     game?.engine.onChange(() => guard(UI_FEATURE, () => shown.syncQuestTab()));
     return { window, banner: createBanner(window.frame, () => (game == null ? null : game.follower.routesBuild())), access: tabs.access };
   };

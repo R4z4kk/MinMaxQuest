@@ -2,8 +2,9 @@ import { formatDuration } from "../core/geometry";
 import { currentLocale, t } from "../core/l10n";
 import type { QuestInfo } from "../data/questRepository";
 import type { CharDb } from "../core/storage";
-import { sameKey, targetName } from "../game/engine";
-import type { Target, TargetKind, ZoneProgress } from "../targets/completion";
+import { HOP_LABEL, sameKey, targetAction, targetName, type HopKind } from "../game/engine";
+import { objectiveLabel, type ObjectiveNames } from "../map/farmArea";
+import type { CompletionInput, Target, TargetKind, ZoneProgress } from "../targets/completion";
 import type { ZoneIndex } from "./maps";
 import { reportOnce } from "../core/report";
 import { COLOR, colorCode, GLYPH, type IconKind } from "./theme";
@@ -98,9 +99,14 @@ export function footerTexts(
   return { continent: `${continent.name} · ${countText(sum)}`, total };
 }
 
-export function logHeader(n: number): string {
-  const singular = n === 1 || (n === 0 && currentLocale() === "frFR");
-  return t(singular ? "questsInLogOne" : "questsInLogMany").replace("{n}", String(n));
+export function logCountText(n: number, max: number | null): string {
+  return max == null ? formatCount(n) : `${formatCount(n)} / ${formatCount(max)}`;
+}
+
+export interface StepView {
+  icon: IconKind;
+  title: string;
+  detail: string;
 }
 
 export function modeText(mode: Mode): string {
@@ -133,6 +139,23 @@ function rowLine(target: Target, isCurrent: boolean, getQuest: QuestGetter): Com
     tone: isCurrent ? "target" : target.trivial ? "grey" : "normal",
     questId: target.questId,
   };
+}
+
+function stepDetail(target: Target, getQuest: QuestGetter, names: ObjectiveNames, log: CompletionInput["log"] | null): string {
+  if (target.kind !== "objective" || target.obtain != null || target.questId == null) return targetAction(target);
+  return objectiveLabel(target, getQuest(target.questId), names, log);
+}
+
+export function logStep(
+  current: Target | null, hop: HopKind | null, getQuest: QuestGetter, names: ObjectiveNames, log: CompletionInput["log"] | null,
+): StepView {
+  if (current == null) return { icon: "empty", title: t("noTarget"), detail: "" };
+  const detail = current.kind === "route" ? "" : stepDetail(current, getQuest, names, log);
+  const title = targetName(current, getQuest);
+  if (hop != null) {
+    return { icon: hop === "hearth" ? "hearth" : "fly", title: t(HOP_LABEL[hop]), detail: detail === "" ? title : `${title} · ${detail}` };
+  }
+  return { icon: current.kind === "route" ? "empty" : rowIcon(current, getQuest), title, detail };
 }
 
 export function completionLines(targets: Target[], current: Target | null, getQuest: QuestGetter, slots: number): CompletionLine[] {

@@ -21,7 +21,10 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 - [ ] Fenêtre en 320 × 480 sur chaque onglet, en frFR comme en enUS.
 - [ ] Complétion : sections À rendre / Objectifs / À prendre (vides cachées), ligne de la cible surlignée avec « » et toujours visible dans une longue liste.
 - [ ] Accès : sections repliables avec fait / total, icône d'entrée (fait, en cours, intact), niveau à droite ou barre dorée quand commencée.
-- [ ] Quête : sections « Étape en cours » et « Ensuite » avec icônes, Options et Donjons repliables, une seule ouverte à la fois.
+- [ ] Quête : sections « Étape en cours » et « Ensuite » avec icônes, Donjons repliable.
+- [ ] Œil argent à côté du rouage, même taille et même rendu ; le rouage ouvre / ferme Réglages à gauche de la fenêtre (× et Échap ferment aussi).
+- [ ] Réglages : sections Itinéraire / Navigation / Affichage à gauche, réglages à droite ; chaque réglage s'applique tout de suite.
+- [ ] Poignée en bas à droite (fenêtre et Réglages) : zoome de 80 à 150 %, le coin haut gauche ne bouge pas ; Taille 90-150 % pareil ; gardé après /reload.
 - [ ] Fenêtres annexes (sélecteur de zone, confirmation de saut, bandeau de version) dans la même palette.
 
 ## Complétion
@@ -49,6 +52,8 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 
 ## Passer / épingler
 - [ ] Clic sur une ligne (Complétion, « Suivant » de Quête, étape de quête ou entrée dépliée d'Accès) → la flèche cible cette quête, nom en doré dans Quête / Accès ; re-clic → automatique ; clic sur l'étape courante (Quête) → automatique.
+- [ ] Clic droit sur une ligne (Complétion, « Suivant », étape courante) d'une quête du journal → la carte s'ouvre sur la zone de la quête, quête sélectionnée dans le journal de la carte ; l'épingle ne change pas. Hors journal, en combat ou en mode manette → une ligne de chat, rien ne s'ouvre. Ensuite, en combat, les repères Blizzard de la carte restent cliquables (pas de taint).
+- [ ] Complétion › Journal : un seul bloc en haut avec « N / max » centré (max lu du jeu, aucun message « GetMaxNumQuestsCanAccept unavailable »), l'étape en cours et son objectif (ou « Aller au maître de vol » puis la quête visée) et **Passer** à côté de l'étape. Retour en Proximité → en-tête de zone et **Passer** dans la bande, comme avant.
 - [ ] « Passer » sur une quête avec suites → dialogue avec la liste et l'XP perdue ; sans suite → passée directement.
 - [ ] `/mmq skipped` liste les quêtes passées ; `/mmq unskip <id>` / `/mmq unskip all` les réactive.
 - [ ] Journal de quêtes : petit losange à droite de chaque quête ; clic → épinglée (la flèche et la fenêtre basculent, ligne « Épinglée · × ») ; re-clic ou × → automatique. Les losanges restent alignés en faisant défiler le journal (sinon : décalage d'index à corriger).

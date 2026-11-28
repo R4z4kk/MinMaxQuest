@@ -1,7 +1,7 @@
 import { t, type L10nKey } from "../core/l10n";
 import { guard } from "../core/report";
-import type { CharDb } from "../core/storage";
-import { COLOR, FONT_TITLE, fill, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT, WINDOW_WIDTH } from "./theme";
+import { MAX_SCALE, MIN_SCALE, type AccountDb, type CharDb } from "../core/storage";
+import { COLOR, fader, FONT_TITLE, fill, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT, WINDOW_WIDTH } from "./theme";
 
 export type TabId = CharDb["tab"];
 
@@ -10,8 +10,14 @@ export interface TabView {
   refresh(): void;
 }
 
-export interface WindowApi {
+// A frame whose size follows AccountDb.scale (percent).
+export interface Scalable {
   frame: WowFrame;
+  scale(): number;
+  setScale(percent: number): void;
+}
+
+export interface WindowApi extends Scalable {
   setTab(tab: TabId): void;
   isShown(): boolean;
   setShown(shown: boolean): void;
@@ -25,7 +31,9 @@ const HEADER_HEIGHT = 26;
 export const TAB_HEIGHT = 24;
 export const CONTENT_TOP = HEADER_HEIGHT + TAB_HEIGHT;
 const GEAR_TEXTURE = "Interface\\Buttons\\UI-OptionsButton";
-const EYE_TEXTURE = "Interface\\Icons\\INV_Misc_Eye_01";
+export const EYE_TEXTURE = "Interface\\AddOns\\MinMaxQuest\\media\\eye.tga";
+const GRIP_TEXTURE = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up";
+const GRIP_SIZE = 14;
 
 export interface TabButton {
   frame: WowFrame;
@@ -53,6 +61,35 @@ export function createTabButton(parent: WowFrame, name: string, value: string, h
   };
 }
 
+// Dragging the grip down-right grows the window; the size is the zoom of the whole frame, so layouts stay intact.
+export function scaleGrip(parent: WowFrame, name: string, target: Scalable): void {
+  const grip = CreateFrame("Button", name, parent);
+  grip.SetSize(GRIP_SIZE, GRIP_SIZE);
+  grip.SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 2);
+  // Above the tab contents, which are created later.
+  grip.SetFrameLevel(parent.GetFrameLevel() + 10);
+  const icon = grip.CreateTexture(null, "OVERLAY");
+  icon.SetTexture(GRIP_TEXTURE);
+  icon.SetAllPoints(grip);
+  grip.EnableMouse(true);
+  grip.SetScript("OnMouseDown", () => {
+    guard(UI_FEATURE, () => {
+      const [x0, y0] = GetCursorPosition();
+      const start = target.scale();
+      // Cursor pixels per percent: the window is WINDOW_WIDTH wide at 100 %.
+      const pixels = (WINDOW_WIDTH * UIParent.GetEffectiveScale()) / 100;
+      grip.SetScript("OnUpdate", () => {
+        guard(UI_FEATURE, () => {
+          const [x, y] = GetCursorPosition();
+          const grown = (x - x0 + (y0 - y)) / 2 / pixels;
+          target.setScale(Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(start + grown))));
+        });
+      });
+    });
+  });
+  grip.SetScript("OnMouseUp", () => grip.SetScript("OnUpdate", null));
+}
+
 export function placeTabs(parent: WowFrame, tabs: TabButton[], width: number, y: number): void {
   const each = width / tabs.length;
   tabs.forEach((tab, i) => {
@@ -62,12 +99,32 @@ export function placeTabs(parent: WowFrame, tabs: TabButton[], width: number, y:
   });
 }
 
+function tooltip(owner: WowFrame, key: L10nKey): void {
+  owner.SetScript("OnEnter", () => {
+    guard(UI_FEATURE, () => {
+      GameTooltip.SetOwner(owner, "ANCHOR_BOTTOM");
+      GameTooltip.SetText(t(key));
+      GameTooltip.Show();
+    });
+  });
+  owner.SetScript("OnLeave", () => GameTooltip.Hide());
+}
+
 // questAvailable: false once the route is over (max level), the Quest tab is then hidden; null while unknown.
-export function createWindow(db: CharDb, tabs: Record<TabId, TabView>, hideAll: () => void, questAvailable: () => boolean | null): WindowApi {
+export function createWindow(
+  db: CharDb,
+  account: AccountDb,
+  tabs: Record<TabId, TabView>,
+  hideAll: () => void,
+  questAvailable: () => boolean | null,
+  toggleSettings: () => void,
+): WindowApi {
   const frame = CreateFrame("Frame", "MinMaxQuestWindow", UIParent);
+  frame.SetScale(account.scale / 100);
   frame.SetFrameStrata("MEDIUM");
   frame.SetClampedToScreen(true);
-  panel(frame);
+  panel(frame, WINDOW_HEIGHT);
+  const fade = fader(frame);
   if (db.window != null) frame.SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.window.x, db.window.y);
   else frame.SetPoint("TOPRIGHT", UIParent, "RIGHT", -40, 200);
   frame.SetMovable(true);
@@ -89,14 +146,15 @@ export function createWindow(db: CharDb, tabs: Record<TabId, TabView>, hideAll: 
   title.SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -5);
   title.SetText("MinMaxQuest");
 
-  const gear = CreateFrame("Button", null, frame);
+  const gear = CreateFrame("Button", "MinMaxQuestGear", frame);
   gear.SetSize(14, 14);
   gear.SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -6);
   const gearIcon = gear.CreateTexture(null, "ARTWORK");
   gearIcon.SetTexture(GEAR_TEXTURE);
   gearIcon.SetSize(14, 14);
   gearIcon.SetPoint("CENTER", gear, "CENTER", 0, 0);
-  onClick(gear, () => print(`MinMaxQuest: ${t("help")}`));
+  onClick(gear, toggleSettings);
+  tooltip(gear, "settings");
 
   const eye = CreateFrame("Button", "MinMaxQuestEye", frame);
   eye.SetSize(14, 14);
@@ -106,14 +164,7 @@ export function createWindow(db: CharDb, tabs: Record<TabId, TabView>, hideAll: 
   eyeIcon.SetSize(14, 14);
   eyeIcon.SetPoint("CENTER", eye, "CENTER", 0, 0);
   onClick(eye, hideAll);
-  eye.SetScript("OnEnter", () => {
-    guard(UI_FEATURE, () => {
-      GameTooltip.SetOwner(eye, "ANCHOR_BOTTOM");
-      GameTooltip.SetText(t("hideAll"));
-      GameTooltip.Show();
-    });
-  });
-  eye.SetScript("OnLeave", () => GameTooltip.Hide());
+  tooltip(eye, "hideAll");
   hline(frame, -HEADER_HEIGHT);
   hline(frame, -CONTENT_TOP);
 
@@ -155,17 +206,35 @@ export function createWindow(db: CharDb, tabs: Record<TabId, TabView>, hideAll: 
     view.refresh();
   };
 
+  // Keeps the top-left corner in place on screen while the zoom changes.
+  const setScale = (percent: number): void => {
+    if (percent === account.scale) return;
+    const before = account.scale;
+    const left = frame.GetLeft();
+    const top = frame.GetTop();
+    account.scale = percent;
+    frame.SetScale(percent / 100);
+    if (left == null || top == null) return;
+    const ratio = before / percent;
+    db.window = { x: left * ratio, y: top * ratio };
+    frame.ClearAllPoints();
+    frame.SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.window.x, db.window.y);
+  };
+  scaleGrip(frame, "MinMaxQuestWindowGrip", { frame, scale: () => account.scale, setScale: (percent) => setScale(percent) });
+
   frame.Hide();
   api = {
     frame,
+    scale: () => account.scale,
+    setScale: (percent) => setScale(percent),
     setTab: (tab) => setTab(tab),
-    isShown: () => frame.IsShown(),
+    isShown: () => frame.IsShown() && !fade.closing(),
     setShown(shown) {
       if (!shown) {
-        frame.Hide();
+        fade.hide();
         return;
       }
-      frame.Show();
+      fade.show();
       setTab(db.tab);
     },
     syncQuestTab() {

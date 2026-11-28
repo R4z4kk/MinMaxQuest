@@ -11,6 +11,8 @@ end
 calls = {}
 created = 0
 scripts = {}
+-- Set to true to keep fades playing; by default an animation with OnFinished finishes as soon as it plays.
+FADES_RUN = false
 local VALUES = { GetStringWidth = 40, GetLeft = 100, GetTop = 700, GetRight = 156, GetFrameLevel = 1 }
 -- Layout state is kept per object. Set CHAR_WIDTH to a number to size GetStringWidth by text length
 -- (colour codes dropped, a |T..|t icon counts as two characters); otherwise it stays 40.
@@ -34,7 +36,7 @@ local function fake(name)
       if method == "GetWidth" then return function() return rec.width end end
       if method == "GetStringWidth" and type(CHAR_WIDTH) == "number" then return function() return textWidth(rec.text) end end
       if method == "SetScript" then
-        return function(self, event, fn) scripts[name .. "." .. event] = fn end
+        return function(self, event, fn) scripts[name .. "." .. event] = fn; rec[event] = fn end
       end
       if method == "HookScript" then
         return function(self, event, fn) scripts[name .. "." .. event] = fn end
@@ -51,6 +53,7 @@ local function fake(name)
         if method == "Show" then shown = true elseif method == "Hide" then shown = false end
         if method == "Show" or method == "Hide" then rec.shown = shown end
         if method == "Play" then rec.playing = true elseif method == "Stop" then rec.playing = false end
+        if method == "Play" and rec.OnFinished ~= nil and not FADES_RUN then rec.playing = false; rec.OnFinished() end
         if method == "SetText" then rec.text = (...) or ""
         elseif method == "SetColorTexture" then rec.colored = true
         elseif method == "SetWidth" then rec.width = (...)
@@ -125,6 +128,7 @@ C_QuestLog = {
   GetQuestObjectives = function(id) return objectives[id] end,
   IsComplete = function() return false end,
   GetTrivialRange = function() return 5 end,
+  GetMaxNumQuestsCanAccept = function() return 20 end,
 }
 QuestLog_Update = function() end
 QuestLogTitle1 = fake("QuestLogTitle1")

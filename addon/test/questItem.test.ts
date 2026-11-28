@@ -17,7 +17,7 @@ function quest(sourceItemId: number | null, requiredSourceItems: number[]): Ques
     nextInChain: null,
     children: [],
     starterNpcs: [],
-    starterObjects: [],
+    starterObjects: [], starterItems: [],
     finisherNpcs: [],
     finisherObjects: [],
     objectives: [],
@@ -36,22 +36,29 @@ function deps(bags: Record<number, number>, usable: number[]): ItemDeps {
 
 describe("questItemFor", () => {
   it("picks the source item first", () => {
-    expect(questItemFor(quest(10, [20]), deps({ 10: 1, 20: 1 }, [10, 20]))).toBe(10);
+    expect(questItemFor(quest(10, [20]), "objective", deps({ 10: 1, 20: 1 }, [10, 20]))).toBe(10);
   });
 
   it("skips a source item that is not in the bags or not usable", () => {
-    expect(questItemFor(quest(10, [20]), deps({ 20: 1 }, [10, 20]))).toBe(20);
-    expect(questItemFor(quest(10, [20]), deps({ 10: 1, 20: 1 }, [20]))).toBe(20);
+    expect(questItemFor(quest(10, [20]), "objective", deps({ 20: 1 }, [10, 20]))).toBe(20);
+    expect(questItemFor(quest(10, [20]), "objective", deps({ 10: 1, 20: 1 }, [20]))).toBe(20);
   });
 
   it("takes the required items in order", () => {
-    expect(questItemFor(quest(null, [20, 30, 40]), deps({ 30: 2, 40: 1 }, [30, 40]))).toBe(30);
+    expect(questItemFor(quest(null, [20, 30, 40]), "objective", deps({ 30: 2, 40: 1 }, [30, 40]))).toBe(30);
   });
 
   it("returns null without a usable bag item or a quest", () => {
-    expect(questItemFor(quest(10, [20]), deps({ 10: 1, 20: 1 }, []))).toBeNull();
-    expect(questItemFor(quest(null, []), deps({}, []))).toBeNull();
-    expect(questItemFor(null, deps({}, []))).toBeNull();
+    expect(questItemFor(quest(10, [20]), "objective", deps({ 10: 1, 20: 1 }, []))).toBeNull();
+    expect(questItemFor(quest(null, []), "objective", deps({}, []))).toBeNull();
+    expect(questItemFor(null, "objective", deps({}, []))).toBeNull();
+  });
+
+  it("hides the item once the quest only needs turning in", () => {
+    const bags = deps({ 10: 1, 20: 1 }, [10, 20]);
+    expect(questItemFor(quest(10, [20]), "turnin", bags)).toBeNull();
+    expect(questItemFor(quest(10, [20]), "accept", bags)).toBe(10);
+    expect(questItemFor(quest(10, [20]), null, bags)).toBe(10);
   });
 });
 
@@ -60,10 +67,14 @@ describe("The Love Potion (4201)", () => {
   const lovePotion = quest(11412, []);
 
   it("holds the empty vial, the usable one, even with the filled vial in the bags", () => {
-    expect(questItemFor(lovePotion, deps({ 11412: 1, 11413: 1 }, [11412, 11413]))).toBe(11412);
+    expect(questItemFor(lovePotion, "objective", deps({ 11412: 1, 11413: 1 }, [11412, 11413]))).toBe(11412);
   });
 
   it("never offers the filled vial", () => {
-    expect(questItemFor(lovePotion, deps({ 11413: 1 }, [11413]))).toBeNull();
+    expect(questItemFor(lovePotion, "objective", deps({ 11413: 1 }, [11413]))).toBeNull();
+  });
+
+  it("drops the empty vial once the filled one completes the quest", () => {
+    expect(questItemFor(lovePotion, "turnin", deps({ 11412: 1, 11413: 1 }, [11412, 11413]))).toBeNull();
   });
 });

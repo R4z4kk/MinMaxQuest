@@ -39,7 +39,7 @@ export function farmSpawns(target: Target | null): WorldPos[] | null {
   return target.cluster.points.length >= MIN_SPAWNS ? target.cluster.points : null;
 }
 
-type ObjectiveNames = Pick<QuestRepository, "npcName" | "objectName" | "itemName">;
+export type ObjectiveNames = Pick<QuestRepository, "npcName" | "objectName" | "itemName">;
 
 export function objectiveLabel(target: Target, quest: QuestInfo | null, names: ObjectiveNames, log: CompletionInput["log"] | null): string {
   const index = target.objectiveIndex;

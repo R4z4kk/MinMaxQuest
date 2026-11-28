@@ -14,7 +14,8 @@ import {
   headerZone,
   lostText,
   modeText,
-  logHeader,
+  logCountText,
+  logStep,
   percentText,
   progressText,
   sumProgress,
@@ -254,19 +255,19 @@ describe("completion header and footer", () => {
     expect(footerTexts(totals, 12, null)).toEqual({ continent: "", total: "Total · 1,205 / 1,307" });
   });
 
-  it("labels the mode toggle and the log header", () => {
+  it("labels the mode toggle", () => {
     setLocale("enUS");
     expect(modeText("proximity")).toBe("Proximity");
     expect(modeText("zone")).toBe("Zone");
     expect(modeText("log")).toBe("Log");
-    expect(logHeader(0)).toBe("0 quests in log");
-    expect(logHeader(1)).toBe("1 quest in log");
-    expect(logHeader(4)).toBe("4 quests in log");
     setLocale("frFR");
-    expect(logHeader(0)).toBe("0 quête dans le journal");
-    expect(logHeader(1)).toBe("1 quête dans le journal");
-    expect(logHeader(4)).toBe("4 quêtes dans le journal");
     expect(modeText("log")).toBe("Journal");
+  });
+
+  it("counts the log against its max, or alone when the max is unknown", () => {
+    expect(logCountText(31, 40)).toBe("31 / 40");
+    expect(logCountText(0, 25)).toBe("0 / 25");
+    expect(logCountText(31, null)).toBe("31");
   });
 });
 
@@ -275,5 +276,37 @@ describe("colorCode", () => {
   it("encodes a theme colour as a WoW colour escape", () => {
     expect(colorCode(COLOR.sub)).toBe("|cff9d95c4");
     expect(colorCode(COLOR.accent)).toBe("|cffc9a75a");
+  });
+});
+
+describe("log step", () => {
+  const objectiveNames = { npcName: (id: number) => (id === 7 ? "Kobold Vermin" : null), objectName: () => null, itemName: () => null };
+  const kobolds = (id: number): QuestInfo | null =>
+    id === 5 ? ({ id, name: "Kobold Camp", objectives: [{ kind: "npc", id: 7, required: 10, index: 1 }] } as unknown as QuestInfo) : getQuest(id);
+  const log = new Map([[5, { complete: false, objectivesDone: new Set<number>(), counts: [{ have: 3, need: 10 }] }]]);
+  const objective = target(5, { kind: "objective", objectiveIndex: 1 });
+
+  it("shows the quest and its objective progress", () => {
+    setLocale("enUS");
+    expect(logStep(objective, null, kobolds, objectiveNames, log)).toEqual({ icon: "kill", title: "Kobold Camp", detail: "Kobold Vermin 3/10" });
+  });
+
+  it("shows the action for a pick-up or a turn-in", () => {
+    setLocale("enUS");
+    expect(logStep(target(1), null, getQuest, objectiveNames, null)).toEqual({ icon: "accept", title: "Wolves", detail: "pick up" });
+    expect(logStep(target(1, { kind: "turnin" }), null, getQuest, objectiveNames, null).detail).toBe("turn in");
+  });
+
+  it("puts a travel leg first and the target behind it", () => {
+    setLocale("enUS");
+    expect(logStep(objective, "taxi", kobolds, objectiveNames, log)).toEqual({
+      icon: "fly", title: "Go to the flight master", detail: "Kobold Camp · Kobold Vermin 3/10",
+    });
+    expect(logStep(target(1), "hearth", getQuest, objectiveNames, null)).toEqual({ icon: "hearth", title: "Use Hearthstone", detail: "Wolves · pick up" });
+  });
+
+  it("says so when there is no target", () => {
+    setLocale("frFR");
+    expect(logStep(null, null, getQuest, objectiveNames, null)).toEqual({ icon: "empty", title: "aucune cible", detail: "" });
   });
 });

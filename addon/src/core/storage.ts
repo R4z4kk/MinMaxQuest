@@ -3,6 +3,10 @@ export type LanguageSetting = "auto" | "enUS" | "frFR";
 export interface AccountDb {
   version: 1;
   locale: LanguageSetting;
+  // Window size in percent, shared by the main window and the settings panel.
+  scale: number;
+  // Panel background opacity in percent.
+  opacity: number;
 }
 
 export interface CharDb {
@@ -33,9 +37,15 @@ export interface CharDb {
   hearthPos: { continent: number; x: number; y: number } | null;
   route: { variant: string | null; startIndex: number; skippedSteps: number[] };
   dungeonReturns: number[];
+  usedSpots: { [key: string]: { continent: number; x: number; y: number }[] };
 }
 
-export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto" };
+// 94 % is the BetterBags Next panel body (BetterBags sonata/themes/next/default.lua:19).
+export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 94 };
+export const SCALES = [90, 100, 115, 130, 150];
+export const OPACITIES = [60, 75, 85, 94, 100];
+export const MIN_SCALE = 80;
+export const MAX_SCALE = 150;
 
 export const CHAR_DEFAULTS: CharDb = {
   version: 1,
@@ -60,6 +70,7 @@ export const CHAR_DEFAULTS: CharDb = {
   hearthPos: null,
   route: { variant: null, startIndex: 0, skippedSteps: [] },
   dungeonReturns: [],
+  usedSpots: {},
 };
 
 // Sample values describing the shape of fields whose default is null.
@@ -106,6 +117,16 @@ function isIndex(value: unknown): boolean {
   return typeof value === "number" && value >= 0 && Math.floor(value) === value;
 }
 
+function isSpotList(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  for (const item of value) {
+    if (typeof item !== "object" || item == null) return false;
+    const { continent, x, y } = item as Dict;
+    if (typeof continent !== "number" || typeof x !== "number" || typeof y !== "number") return false;
+  }
+  return true;
+}
+
 function isIndexList(value: unknown): boolean {
   if (!Array.isArray(value)) return false;
   for (const item of value) if (!isIndex(item)) return false;
@@ -119,6 +140,7 @@ export function loadCharDb(saved: unknown): CharDb {
   if (!isIndex(db.route.startIndex)) db.route.startIndex = 0;
   if (!isIndexList(db.route.skippedSteps)) db.route.skippedSteps = [];
   if (!isIndexList(db.dungeonReturns)) db.dungeonReturns = [];
+  for (const key of Object.keys(db.usedSpots)) if (!isSpotList(db.usedSpots[key])) delete db.usedSpots[key];
   if (db.completion.mode !== "proximity" && db.completion.mode !== "zone" && db.completion.mode !== "log") {
     db.completion.mode = CHAR_DEFAULTS.completion.mode;
   }
@@ -128,5 +150,7 @@ export function loadCharDb(saved: unknown): CharDb {
 export function loadAccountDb(saved: unknown): AccountDb {
   const db = withDefaults(saved, ACCOUNT_DEFAULTS);
   if (db.locale !== "auto" && db.locale !== "enUS" && db.locale !== "frFR") db.locale = ACCOUNT_DEFAULTS.locale;
+  if (Math.floor(db.scale) !== db.scale || db.scale < MIN_SCALE || db.scale > MAX_SCALE) db.scale = ACCOUNT_DEFAULTS.scale;
+  if (!OPACITIES.includes(db.opacity)) db.opacity = ACCOUNT_DEFAULTS.opacity;
   return db;
 }

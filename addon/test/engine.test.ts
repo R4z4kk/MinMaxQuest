@@ -3,7 +3,7 @@ import type { WorldPos } from "../src/core/geometry";
 import { setLocale } from "../src/core/l10n";
 import { loadCharDb } from "../src/core/storage";
 import type { QuestInfo } from "../src/data/questRepository";
-import { CHOKE_ADVANCE_YARDS, createEngine, sameKey, type PlayerSnapshot } from "../src/game/engine";
+import { CHOKE_ADVANCE_YARDS, createEngine, describeTarget, sameKey, type PlayerSnapshot } from "../src/game/engine";
 import { lostXp } from "../src/quests/followUps";
 import type { Target } from "../src/targets/completion";
 import type { TravelHop } from "../src/travel/graph";
@@ -14,7 +14,7 @@ function quest(id: number, over: Partial<QuestInfo> = {}): QuestInfo {
   return {
     id, name: `Q${id}`, level: 10, requiredLevel: 1, requiredMaxLevel: null, races: 0, classes: 0,
     preGroup: [], preSingle: [], exclusiveTo: [], nextInChain: null, children: [],
-    starterNpcs: [], starterObjects: [], finisherNpcs: [], finisherObjects: [],
+    starterNpcs: [], starterObjects: [], starterItems: [], finisherNpcs: [], finisherObjects: [],
     objectives: [], baseXp: 1000, hasUnsupportedRequirement: false, repeatable: false, seasonal: false, clothDonation: false, isElite: false, zoneAreaId: null,
     ...over,
   };
@@ -310,6 +310,14 @@ describe("arrowTarget", () => {
     expect(engine.arrowTarget()).toBeNull();
   });
 
+  it("shows only the quest name for an objective, other labels keep the objective number", () => {
+    const objective = target(1, { kind: "objective", objectiveIndex: 1, pos: at(10) });
+    const { engine } = setup([objective], [quest(1, { name: "Wolves" })]);
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: at(10), label: "Wolves", restYards: 0 });
+    expect(describeTarget(objective, quest(1, { name: "Wolves" }))).toBe("Wolves · objective 1");
+  });
+
   it("points at the target with the quest name and kind", () => {
     const { engine } = setup([target(1)], [quest(1, { name: "Wolves" })]);
     engine.refreshTargets(true);
@@ -342,13 +350,29 @@ describe("arrowTarget", () => {
     expect(engine.arrowTarget()).toEqual({ pos: at(0), label: "Use Hearthstone", restYards: 0 });
   });
 
+  it("aims a purchase at the nearest auctioneer instead of looping through them", () => {
+    const cluster = { center: at(15), points: [at(25), at(10), at(18)] };
+    const buy = target(1, { kind: "objective", objectiveIndex: 2, pos: at(15), cluster, obtain: { how: "buy", item: "Runecloth", count: 30 } });
+    const { engine, world } = setup([buy], [quest(1)]);
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: at(10), label: "Q1 · Buy Runecloth ×30 at the Auction House", restYards: 0 });
+    if (world.snap != null) world.snap.pos = at(11);
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(at(10));
+    if (world.snap != null) world.snap.pos = at(19);
+    world.clock = 3;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(at(18));
+  });
+
   it("cycles through the kill loop within 25 yards", () => {
     const points = [at(100), at(40)];
     const cluster = { center: at(70), points };
     const objective = target(1, { kind: "objective", objectiveIndex: 2, pos: at(70), cluster });
     const { engine, world } = setup([objective], [quest(1, { name: "Boars" })]);
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(40), label: "Boars · objective 2", restYards: 0 });
+    expect(engine.arrowTarget()).toEqual({ pos: at(40), label: "Boars", restYards: 0 });
     if (world.snap != null) world.snap.pos = at(30);
     world.clock = 0.5;
     engine.refreshTargets(false);

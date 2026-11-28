@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
+import { entryBlock } from "../src/access/blocks";
 import { entriesFor, entryQuests, visibleSteps } from "../src/access/chains";
+import { SETTINGS } from "../src/ui/settings";
 import { loggedIn, QUEST_MODE } from "./helpers/fakeGame";
 
 const UI_FAKES = `
@@ -186,7 +188,7 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
     await s.click("MinMaxQuestCompletionTablog");
     expect(await completion()).toEqual(["log", 12, true, true]);
     expect(await lit()).toEqual(["log"]);
-    expect((await s.texts()).some((line) => line.endsWith("in log"))).toBe(true);
+    expect(await s.texts()).toContain("0 / 20");
     await s.click("MinMaxQuestCompletionTabproximity");
     expect(await completion()).toEqual(["proximity", 12, true, true]);
     expect(await lit()).toEqual(["proximity"]);
@@ -203,6 +205,44 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
     await s.click("MinMaxQuestCompletionUnpin");
     expect(await s.run("return MinMaxQuestCharDB.pinnedQuestId == nil")).toBe(true);
     expect(await s.printed()).toBe("MinMaxQuest: pinned: [101] Second");
+  } finally {
+    s.close();
+  }
+});
+
+const KILL_IN_LOG = "quests[100].objectives = { { { 500 } } }; logQuests = { 100 }; objectives[100] = { { finished = false, numFulfilled = 3, numRequired = 10 } }";
+
+it("packs the log count, the current step and Skip into one header in Log mode", async () => {
+  const s = await ui(KILL_IN_LOG);
+  const skipY = async () => (await s.last("MinMaxQuestCompletionSkip|SetPoint|"))?.split("|").pop();
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    expect(await skipY()).toBe("-58");
+    await s.click("MinMaxQuestCompletionTablog");
+    const texts = await s.texts();
+    const at = texts.lastIndexOf("1 / 20");
+    expect(texts.slice(at, at + 3)).toEqual(["1 / 20", "Test Quest", "Test Quest 3/10"]);
+    expect(await skipY()).toBe("-24");
+    expect(await s.visibilityOf("MinMaxQuestCompletionSkip")).toBe("MinMaxQuestCompletionSkip|Show");
+    await s.click("MinMaxQuestCompletionTabproximity");
+    expect(await skipY()).toBe("-58");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("drops the log max and says so once when the client does not give it", async () => {
+  const s = await ui(`${KILL_IN_LOG}; C_QuestLog.GetMaxNumQuestsCanAccept = nil`);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    await s.click("MinMaxQuestCompletionTablog");
+    await s.click("MinMaxQuestCompletionTabproximity");
+    await s.click("MinMaxQuestCompletionTablog");
+    expect((await s.texts()).filter((line) => line === "1")).not.toHaveLength(0);
+    expect(await s.printed()).toBe("MinMaxQuest: C_QuestLog.GetMaxNumQuestsCanAccept unavailable: quest log max hidden");
   } finally {
     s.close();
   }
@@ -243,8 +283,14 @@ it("labels the Completion sub-tabs in both locales", async () => {
 });
 
 const ALLIANCE_RAIDS = entriesFor("A").filter((entry) => entry.group === "raid");
-const RAID_ITEM = visibleSteps(ALLIANCE_RAIDS[0], 1).find((step) => step.kind === "item")?.ref ?? 0;
+const BLOCKED_AT = ALLIANCE_RAIDS.findIndex((entry) => entryBlock(entry.id) != null);
 const ROW_POOL = 22;
+// A selectable raid whose expanded block fits the row pool.
+const RAID_AT = ALLIANCE_RAIDS.findIndex((entry) => entryBlock(entry.id) == null && visibleSteps(entry, 1).length < ROW_POOL - 4);
+const RAID = ALLIANCE_RAIDS[RAID_AT];
+const RAID_ROW = `MinMaxQuestAccessRow${2 + RAID_AT}`;
+const RAID_ITEM = visibleSteps(RAID, 1).find((step) => step.kind === "item")?.ref ?? 0;
+const RAID_QUEST = visibleSteps(RAID, 1).find((step) => step.kind === "quest" || step.kind === "pickUp")?.ref ?? 0;
 
 async function accessTab(setup = "") {
   const s = await ui(setup);
@@ -264,10 +310,10 @@ it("renders Access groups as section headers with done / total for an Alliance c
     const total = (group: string) => entriesFor("A").filter((entry) => entry.group === group).length;
     expect(headers.map((header) => header.label)).toEqual(["Raids", "Keys", "Misc"]);
     expect(headers.map((header) => header.total)).toEqual([total("raid"), total("key"), total("misc")]);
-    expect(await s.texts()).not.toContain(ALLIANCE_RAIDS[0].name.enUS);
+    expect(await s.texts()).not.toContain(RAID.name.enUS);
     await s.click("MinMaxQuestAccessRow1");
     const texts = await s.texts();
-    expect(texts).toContain(ALLIANCE_RAIDS[0].name.enUS);
+    expect(texts).toContain(RAID.name.enUS);
     const allianceNames = new Set(entriesFor("A").map((entry) => entry.name.enUS));
     for (const entry of entriesFor("H")) if (!allianceNames.has(entry.name.enUS)) expect(texts).not.toContain(entry.name.enUS);
     expect(await s.last("MinMaxQuestWindow|SetSize")).toBe("MinMaxQuestWindow|SetSize|320|480");
@@ -282,15 +328,33 @@ it("expands an access entry with its step states and collapses it again", async 
   try {
     await s.click("MinMaxQuestAccessRow1");
     await s.clearCalls();
-    await s.click("MinMaxQuestAccessRow2");
-    expect(await s.run("return MinMaxQuestCharDB.expandedChain")).toBe(ALLIANCE_RAIDS[0].id);
+    await s.click(RAID_ROW);
+    expect(await s.run("return MinMaxQuestCharDB.expandedChain")).toBe(RAID.id);
     const texts = await s.texts();
     expect(texts.some((line) => /Reach level \d+$/.test(line))).toBe(true);
-    expect(texts.some((line) => line.endsWith(`Client ${ALLIANCE_RAIDS[0].steps[1].ref}`))).toBe(true);
+    expect(texts.some((line) => line.endsWith(`Client ${RAID_QUEST}`))).toBe(true);
     expect(texts.filter((line) => line.startsWith("» "))).toHaveLength(1);
     expect(texts.some((line) => /^0\/\d+ steps$/.test(line))).toBe(true);
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     expect(await s.run("return MinMaxQuestCharDB.expandedChain == nil")).toBe(true);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("keeps a blocked Access entry unselectable and explains why in a tooltip", async () => {
+  const s = await accessTab();
+  const row = `MinMaxQuestAccessRow${2 + BLOCKED_AT}`;
+  try {
+    await s.click("MinMaxQuestAccessRow1");
+    expect(await s.texts()).toContain(ALLIANCE_RAIDS[BLOCKED_AT].name.enUS);
+    await s.click(row);
+    expect(await s.run("return MinMaxQuestCharDB.expandedChain == nil")).toBe(true);
+    expect(await pinned(s)).toBeNull();
+    await s.clearCalls();
+    await s.run(`scripts["${row}.OnEnter"]()`);
+    expect((await s.calls()).some((call) => call.startsWith("GameTooltip|AddLine|Molten Core is not open on WoW: Forever yet."))).toBe(true);
     expect(await s.printed()).toBe("");
   } finally {
     s.close();
@@ -319,14 +383,14 @@ it("scrolls the access list without creating frames", async () => {
 it("stores a tracked access entry and refreshes the targets", async () => {
   const s = await accessTab(QUEST_MODE);
   const reads = async () => (await s.run("return raceCalls")) as number;
-  const track = `MinMaxQuestAccessRow${2 + visibleSteps(ALLIANCE_RAIDS[0], 1).length + 1}Track`;
+  const track = `MinMaxQuestAccessRow${2 + RAID_AT + visibleSteps(RAID, 1).length + 1}Track`;
   try {
     await s.click("MinMaxQuestAccessRow1");
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     expect(await s.visibilityOf(track)).toBe(`${track}|Show`);
     const before = await reads();
     await s.click(track);
-    expect(await s.run("return MinMaxQuestCharDB.trackedChains[1]")).toBe(ALLIANCE_RAIDS[0].id);
+    expect(await s.run("return MinMaxQuestCharDB.trackedChains[1]")).toBe(RAID.id);
     expect(await reads()).toBe(before + 1);
     expect(await s.texts()).toContain("1 chain tracked");
     await s.click(track);
@@ -343,7 +407,7 @@ it("redraws a visible Access tab on the next tick once an item name is received"
   try {
     expect(await s.calls()).toContain("MinMaxQuestEvents|RegisterEvent|GET_ITEM_INFO_RECEIVED");
     await s.click("MinMaxQuestAccessRow1");
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     expect((await s.texts()).some((line) => line.startsWith(`#${RAID_ITEM}`))).toBe(true);
     await s.run(`itemNames[${RAID_ITEM}] = 'Ancient Rune'`);
     await s.clearCalls();
@@ -368,16 +432,17 @@ it("opens the group of a tracked entry and keeps the others collapsed", async ()
   try {
     const texts = await s.texts();
     expect(texts).toContain("Dalaran Sewer Key");
-    expect(texts).not.toContain(ALLIANCE_RAIDS[0].name.enUS);
+    expect(texts).not.toContain(RAID.name.enUS);
   } finally {
     s.close();
   }
 });
 
-it("stores the Quest tab options and opens Completion from the empty state", async () => {
+it("stores the route settings from the settings panel and opens Completion from the empty state", async () => {
   const s = await ui();
   try {
     await s.cmd("");
+    await s.click("MinMaxQuestGear");
     await s.click("MinMaxQuestRouteElites");
     await s.click("MinMaxQuestRouteDungeons");
     await s.click("MinMaxQuestAutoFly");
@@ -407,12 +472,13 @@ it("shows the Quest tab in French when French is stored on an English client", a
   }
 });
 
-it("stores the language from the Options buttons and offers a reload only when it differs", async () => {
+it("stores the language from the settings panel and offers a reload only when it differs", async () => {
   const s = await ui();
   const reloadShown = async () => (await s.visibilityOf("MinMaxQuestReload")) === "MinMaxQuestReload|Show";
   try {
     await s.cmd("");
-    await s.click("MinMaxQuestSectionOptions");
+    await s.click("MinMaxQuestGear");
+    await s.click("MinMaxQuestSettingsSectiondisplay");
     expect(await s.run("return MinMaxQuestDB.locale")).toBe("auto");
     expect(await reloadShown()).toBe(false);
     await s.click("MinMaxQuestLanguagefrFR");
@@ -444,12 +510,13 @@ it("repairs an invalid stored language", async () => {
   }
 });
 
-it("locks the arrow from the Options checkbox and from the slash commands", async () => {
+it("locks the arrow from the settings checkbox and from the slash commands", async () => {
   const s = await ui();
   const locked = () => s.run("return MinMaxQuestCharDB.arrow and MinMaxQuestCharDB.arrow.locked");
   try {
     expect(await s.run("return MinMaxQuestCharDB.arrow == nil")).toBe(true);
     await s.cmd("");
+    await s.click("MinMaxQuestGear");
     await s.click("MinMaxQuestLockArrow");
     expect(await locked()).toBe(true);
     await s.click("MinMaxQuestLockArrow");
@@ -464,6 +531,198 @@ it("locks the arrow from the Options checkbox and from the slash commands", asyn
   }
 });
 
+const SETTINGS_PANEL = "MinMaxQuestSettings";
+const PANEL_HEIGHT = 192;
+const PANEL_FOOTER = 22;
+const SIDEBAR = 96;
+
+it("opens the settings panel left of the window with the gear and closes it with the gear, the cross or Escape", async () => {
+  const s = await ui();
+  const shown = async () => (await s.visibilityOf(SETTINGS_PANEL)) === `${SETTINGS_PANEL}|Show`;
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestGear");
+    expect(await shown()).toBe(true);
+    const anchor = (await s.calls()).find((c) => c.startsWith(`${SETTINGS_PANEL}|SetPoint|`)) ?? "";
+    expect(anchor.startsWith(`${SETTINGS_PANEL}|SetPoint|TOPRIGHT|`)).toBe(true);
+    expect(anchor.endsWith("|TOPLEFT|-4|0")).toBe(true);
+    expect(await s.run(`for _, name in ipairs(UISpecialFrames) do if name == "${SETTINGS_PANEL}" then return true end end return false`)).toBe(true);
+    const texts = await s.texts();
+    for (const label of ["Settings", "Route", "Navigation", "Display", "Commands: /mmq help"]) expect(texts).toContain(label);
+    const built = await s.run("return created");
+    await s.click("MinMaxQuestGear");
+    expect(await shown()).toBe(false);
+    await s.click("MinMaxQuestGear");
+    expect(await shown()).toBe(true);
+    expect(await s.run("return created")).toBe(built);
+    await s.click(`${SETTINGS_PANEL}Close`);
+    expect(await shown()).toBe(false);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("shows the settings of the chosen section only", async () => {
+  const s = await ui();
+  const shown = async (name: string) => (await s.visibilityOf(name)) === `${name}|Show`;
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestGear");
+    for (const name of ["MinMaxQuestRouteElites", "MinMaxQuestGap0"]) expect(await shown(name)).toBe(true);
+    for (const name of ["MinMaxQuestAutoFly", "MinMaxQuestLanguageauto", "MinMaxQuestScale100"]) expect(await shown(name)).toBe(false);
+    await s.click(`${SETTINGS_PANEL}Sectionnavigation`);
+    for (const name of ["MinMaxQuestAutoFly", "MinMaxQuestNativeWaypoint", "MinMaxQuestLockArrow"]) expect(await shown(name)).toBe(true);
+    expect(await shown("MinMaxQuestRouteElites")).toBe(false);
+    await s.click(`${SETTINGS_PANEL}Sectiondisplay`);
+    for (const name of ["MinMaxQuestLanguageauto", "MinMaxQuestScale100"]) expect(await shown(name)).toBe(true);
+    expect(await shown("MinMaxQuestAutoFly")).toBe(false);
+  } finally {
+    s.close();
+  }
+});
+
+it("labels the settings panel in French", async () => {
+  const s = await ui(`GetLocale = function() return "frFR" end`);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestGear");
+    const texts = await s.texts();
+    for (const label of ["Réglages", "Itinéraire", "Navigation", "Affichage", "Taille", "Langue", "Commandes : /mmq help"]) expect(texts).toContain(label);
+  } finally {
+    s.close();
+  }
+});
+
+for (const locale of ["enUS", "frFR"] as const) {
+  it(`fits every setting right of the sections and above the footer, ${locale}`, async () => {
+    const s = await ui(`CHAR_WIDTH = 6
+      MinMaxQuestDB = { locale = "${locale}" }`);
+    try {
+      await s.cmd("");
+      await s.click("MinMaxQuestGear");
+      const calls = await s.calls();
+      const lastCall = (prefix: string) => calls.filter((c) => c.startsWith(prefix)).pop()?.split("|") ?? [];
+      const inside = (what: string, x: number, y: number, width: number, height: number) => {
+        expect([what, x >= SIDEBAR && x + width <= 320]).toEqual([what, true]);
+        expect([what, -y + height <= PANEL_HEIGHT - PANEL_FOOTER]).toEqual([what, true]);
+      };
+      for (const setting of SETTINGS) {
+        if (setting.kind === "choice") {
+          const first = lastCall(`MinMaxQuest${setting.id}${setting.choices[0].value}|SetPoint|`);
+          let x = Number(first[5]);
+          for (const choice of setting.choices) {
+            const name = `MinMaxQuest${setting.id}${choice.value}`;
+            const width = Number(lastCall(`${name}|SetWidth|`)[2]);
+            inside(name, x, Number(first[6]), width, Number(lastCall(`${name}|SetHeight|`)[2]));
+            x += width + 4;
+          }
+          continue;
+        }
+        const name = `MinMaxQuest${setting.id}`;
+        const point = lastCall(`${name}|SetPoint|`);
+        const width = Number(setting.kind === "toggle" ? lastCall(`${name}|SetSize|`)[2] : lastCall(`${name}|SetWidth|`)[2]);
+        const height = Number(setting.kind === "toggle" ? lastCall(`${name}|SetSize|`)[3] : lastCall(`${name}|SetHeight|`)[2]);
+        inside(name, Number(point[5]), Number(point[6]), width, height);
+      }
+    } finally {
+      s.close();
+    }
+  });
+}
+
+it("applies the stored size and changes it from the settings panel, keeping the window corner in place", async () => {
+  const s = await ui(`MinMaxQuestDB = { scale = 130 }`);
+  try {
+    await s.cmd("");
+    expect(await s.calls()).toContain("MinMaxQuestWindow|SetScale|1.3");
+    await s.click("MinMaxQuestGear");
+    await s.click(`${SETTINGS_PANEL}Sectiondisplay`);
+    await s.click("MinMaxQuestScale150");
+    expect(await s.run("return MinMaxQuestDB.scale")).toBe(150);
+    expect(await s.last("MinMaxQuestWindow|SetScale|")).toBe("MinMaxQuestWindow|SetScale|1.5");
+    const [x, y] = (await s.run("local w = MinMaxQuestCharDB.window; return { w.x, w.y }")) as number[];
+    expect(x).toBeCloseTo((100 * 130) / 150);
+    expect(y).toBeCloseTo((700 * 130) / 150);
+    const point = (await s.last("MinMaxQuestWindow|SetPoint|")) ?? "";
+    expect(point.split("|")[2]).toBe("TOPLEFT");
+    expect(point.split("|")[4]).toBe("BOTTOMLEFT");
+    expect(Number(point.split("|")[5])).toBeCloseTo(x);
+    expect(await s.visibilityOf("MinMaxQuestScale150")).toBe("MinMaxQuestScale150|Show");
+  } finally {
+    s.close();
+  }
+});
+
+it("paints the panels at the stored opacity and changes it from the settings panel", async () => {
+  const s = await ui(`MinMaxQuestDB = { opacity = 75 }`);
+  const bodies = async (alpha: string) => (await s.calls()).filter((c) => c === `texture|SetColorTexture|0.045|0.04|0.085|${alpha}`).length;
+  try {
+    await s.cmd("");
+    const windowPanels = await bodies("0.75");
+    expect(windowPanels).toBeGreaterThan(0);
+    await s.click("MinMaxQuestGear");
+    expect(await bodies("0.75")).toBe(windowPanels + 1);
+    await s.click(`${SETTINGS_PANEL}Sectiondisplay`);
+    await s.click("MinMaxQuestOpacity100");
+    expect(await s.run("return MinMaxQuestDB.opacity")).toBe(100);
+    expect(await bodies("1.0")).toBe(windowPanels + 1);
+    expect(await s.visibilityOf("MinMaxQuestOpacity100")).toBe("MinMaxQuestOpacity100|Show");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("fades the window out before hiding it and reopens it while it fades", async () => {
+  const s = await ui(`FADES_RUN = true`);
+  const playing = () => s.run(`local n = 0; for _, r in ipairs(layout) do if r.name == "animgroup" and r.parent == "MinMaxQuestWindow" and r.playing then n = n + 1 end end; return n`);
+  try {
+    await s.cmd("");
+    expect(await s.last("MinMaxQuestWindow|SetAlpha|")).toBe("MinMaxQuestWindow|SetAlpha|0");
+    expect(await playing()).toBe(1);
+    await s.cmd("");
+    expect(await s.visibility()).toBe("MinMaxQuestWindow|Show");
+    expect(await s.last("MinMaxQuestWindow|SetAlpha|")).toBe("MinMaxQuestWindow|SetAlpha|1");
+    await s.cmd("");
+    expect(await s.visibility()).toBe("MinMaxQuestWindow|Show");
+    expect(await s.run("return MinMaxQuestCharDB.hidden")).toBe(false);
+    expect(await playing()).toBe(0);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("resizes the window with its grip and the settings panel grip, from 80 to 150 %", async () => {
+  const s = await ui(`cursor = { 500, 500 }
+GetCursorPosition = function() return cursor[1], cursor[2] end
+UIParent.GetEffectiveScale = function() return 1 end`);
+  const scale = () => s.run("return MinMaxQuestDB.scale");
+  const drag = async (grip: string, x: number, y: number) => {
+    await s.run(`cursor = { 500, 500 }; scripts["${grip}.OnMouseDown"](nil, "LeftButton")`);
+    await s.run(`cursor = { ${x}, ${y} }; scripts["${grip}.OnUpdate"](nil, 0.01)`);
+    await s.run(`scripts["${grip}.OnMouseUp"](nil, "LeftButton")`);
+    expect(await s.run(`return scripts["${grip}.OnUpdate"] == nil`)).toBe(true);
+  };
+  try {
+    await s.cmd("");
+    await drag("MinMaxQuestWindowGrip", 532, 468);
+    expect(await scale()).toBe(110);
+    expect(await s.last("MinMaxQuestWindow|SetScale|")).toBe("MinMaxQuestWindow|SetScale|1.1");
+    await drag("MinMaxQuestWindowGrip", 3000, -3000);
+    expect(await scale()).toBe(150);
+    await drag("MinMaxQuestWindowGrip", 0, 1000);
+    expect(await scale()).toBe(80);
+    await s.click("MinMaxQuestGear");
+    await drag("MinMaxQuestSettingsGrip", 532, 468);
+    expect(await scale()).toBe(90);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
 it("draws the Lock arrow checkbox from the arrow itself", async () => {
   const s = await ui();
   try {
@@ -471,6 +730,8 @@ it("draws the Lock arrow checkbox from the arrow itself", async () => {
     await s.run("MinMaxQuestCharDB.arrow.locked = false");
     await s.clearCalls();
     await s.cmd("");
+    await s.click("MinMaxQuestGear");
+    await s.click("MinMaxQuestSettingsSectionnavigation");
     const marks = (await s.calls()).filter((c) => /^texture\|(Show|Hide)$/.test(c));
     expect(marks.pop()).toBe("texture|Show");
   } finally {
@@ -590,7 +851,7 @@ it("shows the followed route in the Quest tab", async () => {
     expect(texts).toContain("Next");
     expect(texts).toContain("Wolves Across the Border · pick up");
     expect(texts.filter((line) => line.includes(" · pick up") || line.includes("Fly to") || line.includes("flight")).length).toBeGreaterThan(1);
-    expect(footerOf(texts)).toMatch(/^Lvl 1 · step 1\/\d+ · (~\d+ h|~\d+ min|<1 min) left$/);
+    expect(footerOf(texts)).toMatch(/^Lvl 1 · step 1\/[\d,]+ · (~\d+ h|~\d+ min|<1 min) left$/);
     expect(texts).not.toContain("Routes not installed - use Completion meanwhile");
   } finally {
     s.close();
@@ -621,7 +882,7 @@ it("stores a toggled return dungeon and changes the route length", async () => {
   const s = await routeTab();
   try {
     expect(await s.texts()).toContain("Gnomeregan");
-    const total = async () => Number(footerOf(await s.texts()).match(/step \d+\/(\d+)/)?.[1]);
+    const total = async () => Number(footerOf(await s.texts()).match(/step [\d,]+\/([\d,]+)/)?.[1].replace(/,/g, ""));
     const before = await total();
     await s.click("MinMaxQuestDungeon721");
     expect(await s.run("return MinMaxQuestCharDB.dungeonReturns[1]")).toBe(721);
@@ -840,52 +1101,6 @@ it("fits eleven dungeons in the fixed window", async () => {
   }
 });
 
-it("fits every option above the footer in the fixed window while Options is open", async () => {
-  const s = await routeTab();
-  const FOOTER_TOP = 9 + 11;
-  try {
-    expect(await s.last("MinMaxQuestWindow|SetSize|")).toBe("MinMaxQuestWindow|SetSize|320|480");
-    await s.click("MinMaxQuestSectionOptions");
-    const height = 480;
-    const calls = await s.calls();
-    const lastCall = (prefix: string) => calls.filter((c) => c.startsWith(prefix)).pop()?.split("|") ?? [];
-    const inside = (x: number, y: number, width: number, boxHeight: number) => {
-      expect(x + width).toBeLessThanOrEqual(320);
-      expect(50 - y + boxHeight).toBeLessThanOrEqual(height - FOOTER_TOP);
-    };
-    for (const name of ["MinMaxQuestRouteElites", "MinMaxQuestRouteDungeons", "MinMaxQuestAutoFly", "MinMaxQuestNativeWaypoint", "MinMaxQuestLockArrow"]) {
-      const point = lastCall(`${name}|SetPoint|`);
-      const size = lastCall(`${name}|SetSize|`);
-      inside(Number(point[5]), Number(point[6]), Number(size[2]), Number(size[3]));
-    }
-    const first = lastCall("MinMaxQuestGap0|SetPoint|");
-    const y = Number(first[6]);
-    let x = Number(first[5]);
-    for (const gap of [0, 1, 2, 3]) {
-      const width = Number(lastCall(`MinMaxQuestGap${gap}|SetWidth|`)[2]);
-      const buttonHeight = Number(lastCall(`MinMaxQuestGap${gap}|SetHeight|`)[2]);
-      inside(x, y, width, buttonHeight);
-      x += width + 4;
-    }
-    const language = lastCall("MinMaxQuestLanguageauto|SetPoint|");
-    let languageX = Number(language[5]);
-    for (const code of ["auto", "enUS", "frFR"]) {
-      const width = Number(lastCall(`MinMaxQuestLanguage${code}|SetWidth|`)[2]);
-      const buttonHeight = Number(lastCall(`MinMaxQuestLanguage${code}|SetHeight|`)[2]);
-      inside(languageX, Number(language[6]), width, buttonHeight);
-      languageX += width + 4;
-    }
-    const reload = lastCall("MinMaxQuestReload|SetPoint|");
-    const reloadWidth = Number(lastCall("MinMaxQuestReload|SetWidth|")[2]);
-    inside(320 + Number(reload[5]) - reloadWidth, Number(reload[6]), reloadWidth, 16);
-    expect(320 + Number(reload[5]) - reloadWidth).toBeGreaterThan(0);
-    await s.click("MinMaxQuestSectionOptions");
-    expect((await s.calls()).some((c) => c.startsWith("MinMaxQuestWindow|SetHeight|"))).toBe(false);
-  } finally {
-    s.close();
-  }
-});
-
 it("shows the current and next steps as sections with icons", async () => {
   const s = await routeTab();
   try {
@@ -894,12 +1109,10 @@ it("shows the current and next steps as sections with icons", async () => {
     expect(texts).toContain("Current step");
     expect(texts).toContain("Next");
     expect(calls).toContain("texture|SetTexture|Interface\\GossipFrame\\AvailableQuestIcon");
-    const names = ["MinMaxQuestSectionOptions", "MinMaxQuestSectionDungeons"];
-    for (const name of names) expect(calls.some((c) => c.startsWith(`${name}|SetSize|300|`))).toBe(true);
-    await s.click("MinMaxQuestSectionOptions");
-    expect(await s.visibilityOf("MinMaxQuestRouteElites")).toBe("MinMaxQuestRouteElites|Show");
+    expect(calls.some((c) => c.startsWith("MinMaxQuestSectionDungeons|SetSize|300|"))).toBe(true);
+    expect(calls.some((c) => c.startsWith("MinMaxQuestSectionOptions"))).toBe(false);
+    expect(await s.visibilityOf("MinMaxQuestDungeon721")).toBe("MinMaxQuestDungeon721|Hide");
     await s.click("MinMaxQuestSectionDungeons");
-    expect(await s.visibilityOf("MinMaxQuestRouteElites")).toBe("MinMaxQuestRouteElites|Hide");
     expect(await s.visibilityOf("MinMaxQuestDungeon721")).toBe("MinMaxQuestDungeon721|Show");
   } finally {
     s.close();
@@ -907,7 +1120,7 @@ it("shows the current and next steps as sections with icons", async () => {
 });
 
 for (const locale of ["enUS", "frFR"] as const) {
-  it(`fits the Quest tab in 320 x 480 with one section open at a time, ${locale}`, async () => {
+  it(`fits the Quest tab and its open Dungeons section in 320 x 480, ${locale}`, async () => {
     const s = await routeTab(`CHAR_WIDTH = 6
       MinMaxQuestDB = { locale = "${locale}" }
       local text = MinMaxQuestRoutes.Alliance.returnBlocks[721]
@@ -916,7 +1129,6 @@ for (const locale of ["enUS", "frFR"] as const) {
       MinMaxQuestRoutes.Alliance.returnBlocks = blocks`);
     const FOOTER_TOP = 9 + 11;
     const dungeons = Array.from({ length: 11 }, (_, i) => `MinMaxQuestDungeon${5001 + i}`);
-    const options = ["MinMaxQuestRouteElites", "MinMaxQuestRouteDungeons", "MinMaxQuestAutoFly", "MinMaxQuestNativeWaypoint", "MinMaxQuestLockArrow"];
     try {
       const shown = async (name: string) => (await s.visibilityOf(name)) === `${name}|Show`;
       const inside = async (what: string, x: number, y: number, width: number, height: number) => {
@@ -935,20 +1147,11 @@ for (const locale of ["enUS", "frFR"] as const) {
       };
       await s.click("MinMaxQuestSectionDungeons");
       expect(await shown("MinMaxQuestDungeon5001")).toBe(true);
-      await fits(dungeons);
-      await s.click("MinMaxQuestSectionOptions");
-      expect(await shown("MinMaxQuestRouteElites")).toBe(true);
-      expect(await shown("MinMaxQuestDungeon5001")).toBe(false);
-      const lastCall = await fits(options);
-      const language = lastCall("MinMaxQuestLanguageauto|SetPoint|");
-      await inside("language row", Number(language[5]), Number(language[6]), 300, 16);
+      const lastCall = await fits(dungeons);
       const header = lastCall("MinMaxQuestSectionDungeons|SetPoint|");
-      expect(Number(header[6])).toBeLessThan(Number(language[6]));
       await inside("dungeons header", Number(header[5]), Number(header[6]), 300, 18);
       await s.click("MinMaxQuestSectionDungeons");
-      expect(await shown("MinMaxQuestRouteElites")).toBe(false);
-      expect(await shown("MinMaxQuestDungeon5001")).toBe(true);
-      await fits(dungeons);
+      expect(await shown("MinMaxQuestDungeon5001")).toBe(false);
     } finally {
       s.close();
     }
@@ -986,8 +1189,8 @@ return { zone.shown and 1 or 0, zl, zr, hl, hr, textWidth(header.text), header.w
 `;
 
 const HEADERS = {
-  enUS: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "2 quests in log" },
-  frFR: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "2 quêtes dans le journal" },
+  enUS: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "no target" },
+  frFR: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "aucune cible" },
 } as const;
 
 for (const locale of ["enUS", "frFR"] as const) {
@@ -1221,6 +1424,7 @@ it("hides everything with the eye button, keeps it hidden after a reload and /mm
   try {
     await s.cmd("");
     expect(await s.calls()).toContain("MinMaxQuestEye|SetSize|14|14");
+    expect(await s.calls()).toContain("texture|SetTexture|Interface\\AddOns\\MinMaxQuest\\media\\eye.tga");
     await s.click("MinMaxQuestEye");
     expect(await s.visibility()).toBe(`${WINDOW}|Hide`);
     expect(await s.visibilityOf(ARROW)).toBe(`${ARROW}|Hide`);
@@ -1343,10 +1547,10 @@ it("pins the focus quest when an Access entry expands and unpins it on collapse"
   try {
     await s.click("MinMaxQuestAccessRow1");
     expect(await pinned(s)).toBeNull();
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     const focus = await pinned(s);
-    expect(ALLIANCE_RAIDS[0].steps.filter((step) => step.kind === "quest" || step.kind === "pickUp").map((step) => step.ref)).toContain(focus);
-    await s.click("MinMaxQuestAccessRow2");
+    expect(RAID.steps.filter((step) => step.kind === "quest" || step.kind === "pickUp").map((step) => step.ref)).toContain(focus);
+    await s.click(RAID_ROW);
     expect(await pinned(s)).toBeNull();
     expect(await s.printed()).toBe("");
   } finally {
@@ -1358,12 +1562,12 @@ it("toggles the pin of a quest step line in the Access tab", async () => {
   const s = await accessTab(`C_QuestLog.GetTitleForQuestID = function(id) return "Client " .. id end`);
   try {
     await s.click("MinMaxQuestAccessRow1");
-    await s.click("MinMaxQuestAccessRow2");
+    await s.click(RAID_ROW);
     await s.run("MinMaxQuestCharDB.pinnedQuestId = nil");
-    const questAt = visibleSteps(ALLIANCE_RAIDS[0], 1).findIndex((step) => step.kind === "quest" || step.kind === "pickUp");
-    const row = `MinMaxQuestAccessRow${3 + questAt}`;
+    const questAt = visibleSteps(RAID, 1).findIndex((step) => step.kind === "quest" || step.kind === "pickUp");
+    const row = `MinMaxQuestAccessRow${3 + RAID_AT + questAt}`;
     await s.click(row);
-    expect(await pinned(s)).toBe(visibleSteps(ALLIANCE_RAIDS[0], 1)[questAt].ref);
+    expect(await pinned(s)).toBe(visibleSteps(RAID, 1)[questAt].ref);
     await s.click(row);
     expect(await pinned(s)).toBeNull();
   } finally {
@@ -1393,6 +1597,127 @@ it("pins the quest of a Next row, unpins on a second click and from the current 
     await s.click("MinMaxQuestCurrentRow");
     expect(await pinned(s)).toBeNull();
     expect(await s.printed()).not.toMatch(/attempt|error/i);
+  } finally {
+    s.close();
+  }
+});
+
+const QUEST_LOG_FAKES = `
+quests[100].finishedBy = { { 500 } }
+objectives[100] = { { finished = true } }
+logQuests = { 100 }
+gamepad = false
+InputUtil = { IsGamepadUIEnabled = function() return gamepad end }
+opened = {}
+C_QuestLog.SetSelectedQuest = function(id) table.insert(opened, "select|" .. id) end
+C_Map.OpenWorldMap = function(map) table.insert(opened, "map|" .. map) end
+GetQuestUiMapID = function(id) if id == 100 then return 1440 end return 0 end
+`;
+
+async function completionTab(setup = "") {
+  const s = await ui(QUEST_LOG_FAKES + setup);
+  await s.cmd("");
+  await s.click("MinMaxQuestTabcompletion");
+  const rightClick = (name: string) => s.run(`scripts["${name}.OnClick"](nil, "RightButton")`);
+  const opened = async () => (await s.run(`local s = table.concat(opened, ";"); opened = {}; return s`)) as string;
+  const lineQuest = () => s.run("return MinMaxQuestCharDB.pinnedQuestId") as Promise<number | null>;
+  // The first line holding a quest, found by pinning it, then unpinned again.
+  const questLine = async (): Promise<{ row: string; questId: number }> => {
+    for (let i = 1; i <= 6; i++) {
+      const row = `MinMaxQuestCompletionLine${i}`;
+      await s.click(row);
+      const questId = await lineQuest();
+      if (questId != null) {
+        await s.run("MinMaxQuestCharDB.pinnedQuestId = nil");
+        return { row, questId };
+      }
+    }
+    throw new Error("no quest line");
+  };
+  return { ...s, rightClick, opened, lineQuest, questLine };
+}
+
+it("listens to both mouse buttons on quest rows", async () => {
+  const s = await routeTab();
+  try {
+    await s.click("MinMaxQuestTabcompletion");
+    const calls = await s.calls();
+    for (const row of ["MinMaxQuestCompletionLine1", "MinMaxQuestNextRow1", "MinMaxQuestCurrentRow"]) {
+      expect(calls).toContain(`${row}|RegisterForClicks|LeftButtonUp|RightButtonUp`);
+    }
+  } finally {
+    s.close();
+  }
+});
+
+it("opens the map's quest log on a Completion line's quest with a right click and still pins with a left click", async () => {
+  const s = await completionTab();
+  try {
+    await s.rightClick("MinMaxQuestCompletionLine1");
+    expect(await s.opened()).toBe("");
+    const { row, questId } = await s.questLine();
+    expect([100, 101]).toContain(questId);
+    await s.rightClick(row);
+    expect(await s.opened()).toBe(`select|${questId};map|${questId === 100 ? 1440 : 1429}`);
+    expect(await s.lineQuest()).toBeNull();
+    await s.click(row);
+    expect(await s.lineQuest()).toBe(questId);
+    await s.run("GetQuestUiMapID = function() return 0 end");
+    await s.rightClick(row);
+    expect(await s.opened()).toBe(`select|${questId};map|1429`);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("prints a chat line instead of opening the quest log for a quest outside the log, in combat or in controller mode", async () => {
+  const s = await completionTab();
+  try {
+    const { row } = await s.questLine();
+    await s.run("inCombat = true");
+    await s.rightClick(row);
+    expect(await s.printed()).toBe("MinMaxQuest: can't open the quest log in combat");
+    await s.run("inCombat = false; gamepad = true");
+    await s.rightClick(row);
+    expect(await s.printed()).toBe("MinMaxQuest: open the quest log with your controller");
+    await s.run("gamepad = false; logQuests = {}");
+    await s.event(`"QUEST_LOG_UPDATE"`);
+    await s.tick();
+    const outside = await s.questLine();
+    await s.rightClick(outside.row);
+    expect(await s.printed()).toMatch(/^MinMaxQuest: (Test Quest|Second) is not in your quest log$/);
+    expect(await s.opened()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("reports a client without the quest log APIs instead of failing", async () => {
+  const s = await completionTab("C_QuestLog.SetSelectedQuest = nil; C_Map.OpenWorldMap = nil");
+  try {
+    const { row } = await s.questLine();
+    await s.rightClick(row);
+    expect(await s.printed()).toBe("MinMaxQuest: this client can't open the quest log on a quest");
+    await s.click(row);
+    expect([100, 101]).toContain(await s.lineQuest());
+  } finally {
+    s.close();
+  }
+});
+
+it("opens the quest log from a Next row with a right click without pinning", async () => {
+  const s = await routeTab();
+  try {
+    await s.printed();
+    let said = "";
+    for (const row of ["MinMaxQuestNextRow1", "MinMaxQuestNextRow2", "MinMaxQuestNextRow3"]) {
+      await s.run(`scripts["${row}.OnClick"](nil, "RightButton")`);
+      said = await s.printed();
+      if (said !== "") break;
+    }
+    expect(said).toMatch(/^MinMaxQuest: .+ is not in your quest log$/);
+    expect(await pinned(s)).toBeNull();
   } finally {
     s.close();
   }

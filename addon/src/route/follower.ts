@@ -1,3 +1,5 @@
+import { CONSTANTS } from "../core/constants";
+import { entryBlock } from "../access/blocks";
 import { entryQuests, findEntry, forFaction } from "../access/chains";
 import { distance, type WorldPos } from "../core/geometry";
 import { currentLocale, t } from "../core/l10n";
@@ -5,11 +7,13 @@ import { reportOnce } from "../core/report";
 import type { CharDb } from "../core/storage";
 import type { QuestInfo } from "../data/questRepository";
 import { describeTarget, questLabel, type PlayerSnapshot } from "../game/engine";
-import { isFriendlyTo } from "../game/positions";
+import { isFriendlyTo, type StarterLoot } from "../game/positions";
+import { travelSpeed } from "../game/routing";
 import type { ObtainPlan, PlanFor } from "../game/professions";
 import { isAvailable } from "../quests/availability";
 import { clusterKey, targetObtain, type CompletionInput, type Target, type TargetKind } from "../targets/completion";
 import { nearbyClusters, nearestCluster, pickCluster, type SpawnCluster } from "../targets/spawns";
+import { unusedClusters, usedSpotKey } from "../targets/usedSpots";
 import type { TaxiLeg } from "../travel/graph";
 import { follow, type FollowView } from "./follow";
 import type { EmittedStep, StepType } from "./format";
@@ -32,6 +36,7 @@ export interface FollowerDeps {
   taxiNodes: { id: number; name: string; pos: WorldPos; faction: "A" | "H" | "AH" }[];
   // Profession items are retargeted in game: the routes are built without the player's skills.
   planFor?: PlanFor;
+  starterLoot?: StarterLoot;
 }
 
 export interface RouteView extends FollowView {
@@ -162,7 +167,7 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
         reportOnce(`routeChain:${id}`, t("routeChainUnknown").replace("{id}", id));
         continue;
       }
-      if (!forFaction(entry, faction)) continue;
+      if (!forFaction(entry, faction) || entryBlock(entry.id) != null) continue;
       const { block, unplaceable } = chainBlock(entryQuests(entry, raceMask), quest, deps.place, present);
       if (unplaceable > 0) {
         reportOnce(`routeChain:${id}`, t("routeChainUnplaceable").replace("{name}", entry.name[currentLocale()]).replace("{n}", String(unplaceable)));
@@ -268,8 +273,12 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
 
   const clusterCache = new Map<string, SpawnCluster[]>();
 
-  const clustersOf = (quest: QuestInfo, objectiveIndex: number, plan: ObtainPlan | null, from: WorldPos | null): SpawnCluster[] =>
-    nearbyClusters(clusterCache, clusterKey(quest.id, objectiveIndex, plan), from, () => deps.positionsFor(quest, "objective", objectiveIndex));
+  const clustersOf = (quest: QuestInfo, objectiveIndex: number, plan: ObtainPlan | null, snap: PlayerSnapshot): SpawnCluster[] =>
+    unusedClusters(
+      nearbyClusters(clusterCache, clusterKey(quest.id, objectiveIndex, plan), snap.pos, () => deps.positionsFor(quest, "objective", objectiveIndex)),
+      db.usedSpots[usedSpotKey(quest.id, objectiveIndex)] ?? null,
+      snap.log.get(quest.id)?.counts?.[objectiveIndex - 1]?.need ?? null,
+    );
 
   const toTarget = (i: number, timeTo: (p: WorldPos) => number, snap: PlayerSnapshot): Target | null => {
     const s = steps[i];
@@ -288,13 +297,19 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
     let pos: WorldPos | null = stepPos;
     let cluster: SpawnCluster | null = null;
     if (quest != null && index != null) {
-      const clusters = clustersOf(quest, index, plan, snap.pos);
+      const clusters = clustersOf(quest, index, plan, snap);
       cluster = plan == null ? nearestCluster(clusters, stepPos) : pickCluster(clusters, timeTo);
       if (obtain != null && obtain.how === "buy" && (cluster == null || timeTo(cluster.center) === Infinity)) {
         reportOnce(`noAuctioneer:${obtain.item}`, t("noAuctioneer").replace("{item}", obtain.item));
         obtain = null;
         cluster = null;
       } else if (plan != null) pos = cluster?.center ?? (obtain != null ? null : stepPos);
+    }
+    const loot = kind === "accept" && quest != null ? (deps.starterLoot?.(quest, s.npcId ?? null) ?? null) : null;
+    if (quest != null && loot != null) {
+      const clusters = nearbyClusters(clusterCache, `${quest.id}:starter`, snap.pos, () => loot.points);
+      cluster = nearestCluster(clusters, stepPos);
+      pos = cluster?.center ?? stepPos;
     }
     const seconds = pos == null ? 0 : timeTo(pos);
     const target: Target = {
@@ -313,6 +328,7 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
       route: { index: i, type: s.type, label: kind === "route" ? stepText(s) : "" },
     };
     if (obtain != null) target.obtain = obtain;
+    if (loot != null) target.loot = loot.item;
     return target;
   };
 
@@ -352,12 +368,15 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
     const realizable = (i: number): boolean => {
       const s = steps[i];
       if (s.questId == null) return s.type !== "accept" && s.type !== "complete" && s.type !== "turnin";
-      if (s.type === "complete" || s.type === "turnin") return snap.log.has(s.questId);
+      if (s.type === "complete") return snap.log.has(s.questId);
+      if (s.type === "turnin") return snap.log.get(s.questId)?.complete === true;
       if (s.type !== "accept") return true;
       const q = deps.quest(s.questId);
       return q != null && isAvailable(q, snap.state) && snap.state.inLog.size < QUEST_LOG_SIZE;
     };
-    const view = follow(steps, next, ctx, timeTo, realizable, snap.maxLevel, quest, snap.state, startIndex, skipped);
+    const speed = travelSpeed(snap.state.level);
+    const between = (a: WorldPos, b: WorldPos): number => (distance(a, b) * CONSTANTS.detourFactor.value) / speed;
+    const view = follow(steps, next, ctx, timeTo, between, realizable, snap.maxLevel, quest, snap.state, startIndex, skipped);
     followed = view;
     const out: Target[] = [];
     const shown = new Map<number, Target>();

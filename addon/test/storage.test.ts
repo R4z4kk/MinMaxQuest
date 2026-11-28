@@ -111,6 +111,12 @@ describe("route state", () => {
     expect(loadCharDb({ route: { startIndex: 2.5, skippedSteps: "x" } }).route).toEqual({ variant: null, startIndex: 0, skippedSteps: [] });
     expect(loadCharDb({ dungeonReturns: { a: 1 } }).dungeonReturns).toEqual([]);
   });
+  it("keeps valid used spots and drops malformed ones", () => {
+    const spot = { continent: 0, x: 1, y: 2 };
+    expect(loadCharDb(null).usedSpots).toEqual({});
+    expect(loadCharDb({ usedSpots: { "6041:1": [spot], "1:1": [{ x: 1 }], "2:1": "x" } }).usedSpots).toEqual({ "6041:1": [spot] });
+    expect(loadCharDb({ usedSpots: 5 }).usedSpots).toEqual({});
+  });
 });
 
 describe("loadAccountDb", () => {
@@ -125,5 +131,13 @@ describe("loadAccountDb", () => {
   it("repairs an invalid language", () => {
     expect(loadAccountDb({ locale: "deDE" }).locale).toBe("auto");
     expect(loadAccountDb({ locale: 3 }).locale).toBe("auto");
+  });
+  it("keeps a window size from 80 to 150 % and repairs any other", () => {
+    expect(loadAccountDb(null).scale).toBe(100);
+    for (const scale of [80, 115, 150]) expect(loadAccountDb({ scale }).scale).toBe(scale);
+    for (const scale of [79, 151, 99.5, "x"]) expect(loadAccountDb({ scale }).scale).toBe(100);
+    expect(loadAccountDb(null).opacity).toBe(94);
+    for (const opacity of [60, 75, 85, 100]) expect(loadAccountDb({ opacity }).opacity).toBe(opacity);
+    for (const opacity of [0, 50, 94.5, 101, "x"]) expect(loadAccountDb({ opacity }).opacity).toBe(94);
   });
 });

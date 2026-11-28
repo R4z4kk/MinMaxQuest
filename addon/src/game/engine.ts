@@ -8,6 +8,7 @@ import type { PlayerQuestState } from "../quests/availability";
 import { followUps, lostXp } from "../quests/followUps";
 import { zoneProgress, type CompletionInput, type Target, type ZoneProgress } from "../targets/completion";
 import { killLoop, nextLoopIndex } from "../targets/spawns";
+import { recordUsedSpots } from "../targets/usedSpots";
 import type { TravelHop } from "../travel/graph";
 
 export const REFRESH_INTERVAL_SEC = 2;
@@ -16,7 +17,9 @@ export const IDLE_YARDS = 10;
 export const CHOKE_ADVANCE_YARDS = 15;
 const FLOAT_NOISE_YARDS = 1e-6;
 
-const HOP_LABEL: Record<"taxi" | "boat" | "portal" | "hearth", L10nKey> = {
+export type HopKind = "taxi" | "boat" | "portal" | "hearth";
+
+export const HOP_LABEL: Record<HopKind, L10nKey> = {
   taxi: "goFlightMaster",
   boat: "goBoat",
   portal: "takePortal",
@@ -68,6 +71,8 @@ export interface Engine {
   refreshTargets(force: boolean): void;
   pin(questId: number | null): void;
   current(): Target | null;
+  // Travel leg taken before the current target, null when walking.
+  hopKind(): HopKind | null;
   targets(): Target[];
   arrowTarget(): ArrowTarget | null;
   waypoint(): WorldPos | null;
@@ -84,10 +89,24 @@ export interface Engine {
 
 const OBTAIN_LABEL: Record<"buy" | "craft" | "fish", L10nKey> = { buy: "obtainBuy", craft: "obtainCraft", fish: "obtainFish" };
 
+function nearestPoint(points: WorldPos[], from: WorldPos, fallback: WorldPos): WorldPos {
+  let best = fallback;
+  let bestDist = Infinity;
+  for (const p of points) {
+    const d = distance(from, p);
+    if (d < bestDist) {
+      best = p;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
 export function targetAction(target: Target): string {
   if (target.kind === "route") return target.route?.label ?? "";
   const obtain = target.obtain;
   if (obtain != null) return t(OBTAIN_LABEL[obtain.how]).replace("{item}", obtain.item).replace("{n}", String(obtain.count));
+  if (target.loot != null) return t("targetLootStarter").replace("{item}", target.loot);
   if (target.kind === "accept") return t("targetAccept");
   if (target.kind === "turnin") return t("targetTurnin");
   return `${t("targetObjective")} ${target.objectiveIndex ?? ""}`;
@@ -100,6 +119,11 @@ export function questLabel(questId: number, quest: QuestInfo | null): string {
 export function describeTarget(target: Target, quest: QuestInfo | null): string {
   if (target.questId == null) return targetAction(target);
   return `${questLabel(target.questId, quest)} · ${targetAction(target)}`;
+}
+
+export function arrowLabel(target: Target, quest: QuestInfo | null): string {
+  const plainObjective = target.kind === "objective" && target.obtain == null && target.loot == null;
+  return plainObjective && target.questId != null ? questLabel(target.questId, quest) : describeTarget(target, quest);
 }
 
 export function targetName(target: Target, get: (id: number) => QuestInfo | null): string {
@@ -215,7 +239,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       else if (hop != null && hop.kind !== "walk") showArrow(hop.pos, t(HOP_LABEL[hop.kind]), pos);
       return;
     }
-    label = describeTarget(target, targetQuest(target, (id) => deps.getQuest(id)));
+    label = arrowLabel(target, targetQuest(target, (id) => deps.getQuest(id)));
     const at = target.pos;
     if (at == null) {
       loop = null;
@@ -223,10 +247,10 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       showArrow(null, label, pos);
       return;
     }
-    if (target.cluster == null) {
+    if (target.cluster == null || target.obtain?.how === "buy") {
       loop = null;
       loopKey = "";
-      showArrow(at, label, pos);
+      showArrow(target.cluster == null || pos == null ? at : nearestPoint(target.cluster.points, pos, at), label, pos);
       return;
     }
     const center = target.cluster.center;
@@ -286,6 +310,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   const fullRefresh = (): boolean => {
     const snap = deps.readPlayer();
     if (snap == null) return false;
+    recordUsedSpots(db.usedSpots, snapshot?.log ?? null, snap.log, snap.pos);
     snapshot = snap;
     const pinned = db.pinnedQuestId;
     if (pinned != null && snap.state.completed.has(pinned)) db.pinnedQuestId = null;
@@ -334,6 +359,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       if (!refreshTargets(true)) notifyListeners();
     },
     current: () => currentTarget,
+    hopKind: () => (hop == null || hop.kind === "walk" ? null : hop.kind),
     targets: () => list,
     arrowTarget: () => arrow,
     waypoint: () => (loop != null && loop.length > 0 ? loop[loopIndex] : null),

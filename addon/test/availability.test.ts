@@ -6,7 +6,7 @@ function quest(overrides: Partial<QuestInfo> = {}): QuestInfo {
   return {
     id: 100, name: "Q", level: 10, requiredLevel: 8, requiredMaxLevel: null, races: 0, classes: 0,
     preGroup: [], preSingle: [], exclusiveTo: [], nextInChain: null, children: [],
-    starterNpcs: [], starterObjects: [], finisherNpcs: [], finisherObjects: [],
+    starterNpcs: [], starterObjects: [], starterItems: [], finisherNpcs: [], finisherObjects: [],
     objectives: [], baseXp: 0, hasUnsupportedRequirement: false, repeatable: false, seasonal: false, clothDonation: false, isElite: false, zoneAreaId: null,
     ...overrides,
   };
@@ -20,6 +20,10 @@ describe("isAvailable", () => {
   it("accepts a quest with all requirements met", () => {
     const q = quest({ preGroup: [1, 2], preSingle: [3, 4], exclusiveTo: [5] });
     expect(isAvailable(q, player({ completed: new Set([1, 2, 4]) }))).toBe(true);
+  });
+
+  it("rejects a quest an access block holds", () => {
+    expect(isAvailable(quest({ id: 7848, requiredLevel: 55 }), player({ level: 60 }))).toBe(false);
   });
 
   it("rejects repeatable and event quests", () => {

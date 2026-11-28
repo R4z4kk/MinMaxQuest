@@ -1,18 +1,19 @@
 import { t } from "../core/l10n";
-import { guard } from "../core/report";
+import { guard, reportOnce } from "../core/report";
 import type { CharDb } from "../core/storage";
 import type { QuestInfo, QuestRepository } from "../data/questRepository";
 import { questLabel, type Engine } from "../game/engine";
+import { openQuestLog } from "../questlog/openQuestLog";
 import { zoneTotals, type ZoneProgress } from "../targets/completion";
 import { createZoneIndex, zoneEntries, type MapDeps, type ZoneIndex } from "./maps";
 import { confirmSkip } from "./skipDialog";
 import {
-  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, hline, onClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
+  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, hline, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
   WINDOW_WIDTH, type KindIcon, type SectionHeader,
 } from "./theme";
 import { CONTENT_TOP, createTabButton, placeTabs, TAB_HEIGHT, type TabButton, type TabView } from "./window";
 import {
-  completionLines, footerTexts, formatCount, headerZone, logHeader, modeText, MODES, percentText, progressText, zoneLabel,
+  completionLines, footerTexts, formatCount, headerZone, logCountText, logStep, modeText, MODES, percentText, progressText, zoneLabel,
   type CompletionLine, type Mode,
 } from "./viewModel";
 import { createZonePicker } from "./zonePicker";
@@ -30,6 +31,12 @@ const INNER = WINDOW_WIDTH - 2 * PAD;
 const ZONE_HEADER_WIDTH = INNER - 180;
 const BODY_HEIGHT = WINDOW_HEIGHT - CONTENT_TOP - TAB_HEIGHT;
 const ACTIONS_Y = -58;
+const HEADER_LINE_Y = -52;
+const LOG_COUNT_Y = -6;
+const STEP_Y = -24;
+const DETAIL_Y = -42;
+const STEP_TEXT_X = PAD + 22;
+const SKIP_ROOM = 50;
 const LIST_TOP = -84;
 const FILTER_Y = -BODY_HEIGHT + 46;
 const SLOTS = Math.floor((LIST_TOP - FILTER_Y - 4) / LINE_HEIGHT);
@@ -54,13 +61,28 @@ function at(fontString: WowFontString, parent: WowFrame, y: number, right = fals
   return fontString;
 }
 
-function showIf(frame: WowFrame | WowFontString, on: boolean): void {
+function showIf(frame: WowRegion, on: boolean): void {
   if (on) frame.Show();
   else frame.Hide();
 }
 
+// Same call as Questie_Forever (Interface 16001) TrackerHeaderFrame.lua; no denominator rather than a guessed one.
+export function questLogMax(): number | null {
+  const read = C_QuestLog.GetMaxNumQuestsCanAccept;
+  const max = read == null ? null : read();
+  if (max == null || !(max > 0)) {
+    reportOnce("questLogMax", "C_QuestLog.GetMaxNumQuestsCanAccept unavailable: quest log max hidden");
+    return null;
+  }
+  return max;
+}
+
 export function togglePin(engine: Engine, db: CharDb, questId: number): void {
   engine.pin(db.pinnedQuestId === questId ? null : questId);
+}
+
+export function openInLog(engine: Engine, repo: QuestRepository, questId: number): void {
+  openQuestLog(questId, engine.snapshot()?.state.inLog.has(questId) ?? false, questLabel(questId, repo.get(questId)));
 }
 
 function paintLine(line: Line, data: CompletionLine | null): void {
@@ -187,8 +209,7 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     pinned.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, ACTIONS_Y);
     const skip = button(parent, "MinMaxQuestCompletionSkip", t("skip"), onSkip);
     skip.setPrimary(true);
-    skip.frame.SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, ACTIONS_Y);
-    hline(parent, -52);
+    const headerLine = hline(parent, HEADER_LINE_Y);
     hline(parent, ACTIONS_Y - 20);
     const empty = at(text(parent, SIZE.body, COLOR.sub), parent, LIST_TOP);
     const lines: Line[] = [];
@@ -213,11 +234,17 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
       line.level.SetPoint("TOPLEFT", parent, "TOPLEFT", LEVEL_X, y - 2);
       line.name.SetPoint("TOPLEFT", parent, "TOPLEFT", NAME_X, y - 2);
       line.name.SetWidth(INNER - (NAME_X - PAD) - TIME_WIDTH);
-      onClick(hit, () => {
-        if (line.questId == null) return;
-        togglePin(engine, db, line.questId);
-        draw();
-      });
+      onRowClick(
+        hit,
+        () => {
+          if (line.questId == null) return;
+          togglePin(engine, db, line.questId);
+          draw();
+        },
+        () => {
+          if (line.questId != null) openInLog(engine, repo, line.questId);
+        },
+      );
       paintLine(line, null);
       lines.push(line);
     }
@@ -235,10 +262,16 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     elite.frame.SetPoint("LEFT", grey.frame, "RIGHT", 10, 0);
     hline(parent, filterY - 14);
     const w = {
+      parent,
       zoneName: at(text(parent, SIZE.body, COLOR.text), parent, -9),
       zoneCount: at(text(parent, SIZE.small, COLOR.sub), parent, -27),
       zonePercent: at(text(parent, SIZE.small, COLOR.sub, "RIGHT"), parent, -27, true),
       zoneBar: bar(parent, INNER, PAD, -42),
+      headerLine,
+      logCount: text(parent, SIZE.small, COLOR.accent),
+      stepIcon: createKindIcon(parent),
+      stepTitle: text(parent, SIZE.body, COLOR.text),
+      stepDetail: text(parent, SIZE.small, COLOR.sub),
       modeTabs,
       zoneButton,
       pinned,
@@ -250,6 +283,12 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
       continent: at(text(parent, SIZE.small, COLOR.sub), parent, filterY - 22),
       total: at(text(parent, SIZE.small, COLOR.accent, "RIGHT"), parent, filterY - 22, true),
     };
+    w.logCount.SetPoint("TOP", parent, "TOP", 0, LOG_COUNT_Y);
+    w.stepIcon.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, STEP_Y);
+    w.stepTitle.SetPoint("TOPLEFT", parent, "TOPLEFT", STEP_TEXT_X, STEP_Y - 2);
+    w.stepTitle.SetWidth(INNER - (STEP_TEXT_X - PAD) - SKIP_ROOM);
+    w.stepDetail.SetPoint("TOPLEFT", parent, "TOPLEFT", STEP_TEXT_X, DETAIL_Y);
+    w.stepDetail.SetWidth(INNER - (STEP_TEXT_X - PAD));
     return w;
   };
 
@@ -263,10 +302,12 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     const inLog = options.mode === "log";
     const inZone = options.mode === "zone";
     if (inLog) {
-      w.zoneName.SetText(logHeader(engine.snapshot()?.state.inLog.size ?? 0));
-      w.zoneCount.SetText("");
-      w.zonePercent.SetText("");
-      w.zoneBar.setFraction(0);
+      const snap = engine.snapshot();
+      w.logCount.SetText(logCountText(snap?.state.inLog.size ?? 0, questLogMax()));
+      const step = logStep(engine.current(), engine.hopKind(), (id) => repo.get(id), repo, snap?.log ?? null);
+      w.stepIcon.set(step.icon);
+      w.stepTitle.SetText(step.title);
+      w.stepDetail.SetText(step.detail);
     } else {
       w.zoneName.SetText(zoneLabel(index, zoneId));
       w.zoneCount.SetText(progressText(zone));
@@ -279,6 +320,11 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     if (options.mode !== laidOutMode) {
       laidOutMode = options.mode;
       w.zoneName.SetWidth(inZone ? ZONE_HEADER_WIDTH : INNER);
+      for (const region of [w.zoneName, w.zoneCount, w.zonePercent, w.headerLine]) showIf(region, !inLog);
+      w.zoneBar.setShown(!inLog);
+      for (const region of [w.logCount, w.stepIcon.frame, w.stepTitle, w.stepDetail]) showIf(region, inLog);
+      w.skip.frame.ClearAllPoints();
+      w.skip.frame.SetPoint("TOPRIGHT", w.parent, "TOPRIGHT", -PAD, inLog ? STEP_Y : ACTIONS_Y);
     }
     MODES.forEach((mode, i) => w.modeTabs[i].setActive(mode === options.mode));
     if (db.pinnedQuestId != null) w.pinned.frame.Show();

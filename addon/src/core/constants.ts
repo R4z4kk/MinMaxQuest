@@ -1,3 +1,4 @@
+import { ACCESS_BLOCKS } from "../access/blocks";
 import { ACCESS } from "../data/generated/access";
 import { PASSAGES } from "../data/generated/passages";
 import { PROFESSIONS } from "../data/generated/professions";
@@ -59,5 +60,5 @@ export function expiredRecords(records: Record<string, Expirable>, today: string
 }
 
 export function expiredConstants(today: string): string[] {
-  return expiredRecords({ ...CONSTANTS, XP_PER_LEVEL, TRAVEL: TRAVEL.source, ACCESS: ACCESS.source, PROFESSIONS: PROFESSIONS.source, PASSAGES: PASSAGES.source }, today);
+  return expiredRecords({ ...CONSTANTS, XP_PER_LEVEL, TRAVEL: TRAVEL.source, ACCESS: ACCESS.source, PROFESSIONS: PROFESSIONS.source, PASSAGES: PASSAGES.source, ...ACCESS_BLOCKS }, today);
 }
