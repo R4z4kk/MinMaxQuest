@@ -337,6 +337,42 @@ describe("arrowTarget", () => {
     expect(engine.arrowTarget()).toEqual({ pos: at(700), label: "Take the portal" });
   });
 
+  it("says the player is on the boat while moving at boat speed instead of sending them back to the dock", () => {
+    const { engine, world } = setup([target(1)], [quest(1)]);
+    world.hop = { kind: "boat", pos: at(0), taxiNodeId: null };
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: at(0), label: "Take the boat" });
+    if (world.snap != null) world.snap.pos = at(60);
+    world.clock = 2;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()).toEqual({ pos: null, label: "On the boat" });
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: null, label: "On the boat" });
+    if (world.snap != null) world.snap.pos = at(80);
+    world.clock = 4;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()).toEqual({ pos: at(0), label: "Take the boat" });
+  });
+
+  it("keeps pointing at the boat at mount speed, across a continent change and for other hops", () => {
+    const { engine, world } = setup([target(1)], [quest(1)]);
+    world.hop = { kind: "boat", pos: at(0), taxiNodeId: null };
+    engine.refreshTargets(true);
+    if (world.snap != null) world.snap.pos = at(28);
+    world.clock = 2;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()).toEqual({ pos: at(0), label: "Take the boat" });
+    if (world.snap != null) world.snap.pos = { continent: 1, x: 28, y: 0 };
+    world.clock = 4;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()).toEqual({ pos: at(0), label: "Take the boat" });
+    world.hop = { kind: "taxi", pos: at(500), taxiNodeId: 2 };
+    if (world.snap != null) world.snap.pos = { continent: 1, x: 100, y: 0 };
+    world.clock = 6;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()).toEqual({ pos: at(500), label: "Go to the flight master" });
+  });
+
   it("asks to use the hearthstone when the route starts with it", () => {
     const { engine, world } = setup([target(1)], [quest(1)]);
     world.hop = { kind: "hearth", pos: at(0), taxiNodeId: null };

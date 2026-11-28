@@ -20,6 +20,7 @@ export type L10nKey =
   | "skillsUnknown"
   | "goFlightMaster"
   | "goBoat"
+  | "onBoat"
   | "takePortal"
   | "noTarget"
   | "skipConfirm"
@@ -163,6 +164,7 @@ const EN: Record<L10nKey, string> = {
   skillsUnknown: "professions cannot be read on this client: profession items keep their usual sources",
   goFlightMaster: "Go to the flight master",
   goBoat: "Take the boat",
+  onBoat: "On the boat",
   takePortal: "Take the portal",
   noTarget: "no target",
   skipConfirm: "{quest}: {n} follow-up quest(s) would be lost ({xp}): type /mmq skip confirm",
@@ -307,6 +309,7 @@ const FR: Record<L10nKey, string> = {
   skillsUnknown: "métiers illisibles sur ce client : les objets de métier gardent leurs sources habituelles",
   goFlightMaster: "Aller au maître de vol",
   goBoat: "Prendre le bateau",
+  onBoat: "Sur le bateau",
   takePortal: "Prends le portail",
   noTarget: "aucune cible",
   skipConfirm: "{quest} : {n} quête(s) de suite seraient perdues ({xp}) : tapez /mmq skip confirm",
