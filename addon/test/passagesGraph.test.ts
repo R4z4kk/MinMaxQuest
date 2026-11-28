@@ -115,6 +115,7 @@ describe("travel graph with passages, real data", () => {
 
   it("reaches the Aerie Peak innkeeper from the Badlands, next to a one-way mountainside", () => {
     const ctx = context(travelSpeed(44), TRAVEL.taxiNodes.map((node) => node.id));
+    expect(passages.regionAt(AERIE_PEAK_INNKEEPER)).toBe(passages.regionAt(nodePos(43)));
     const graph = buildGraph(TRAVEL, ctx, passages);
     expect(Number.isFinite(travelTime(solveFrom(graph, BADLANDS, ctx), graph, AERIE_PEAK_INNKEEPER, ctx))).toBe(true);
   });
@@ -122,6 +123,8 @@ describe("travel graph with passages, real data", () => {
   it("leaves Darnassus for Blackfathom Deeps as the Horde trunk does at level 23", () => {
     const ctx: TravelContext = { ...context(travelSpeed(23), HORDE_KNOWN), faction: "H", hearth: { ready: false, pos: SEPULCHER_HEARTH } };
     const graph = buildGraph(TRAVEL, ctx, passages);
-    expect(Number.isFinite(travelTime(solveFrom(graph, DARNASSUS, ctx), graph, BLACKFATHOM_DEEPS, ctx))).toBe(true);
+    const plan = solveFrom(graph, DARNASSUS, ctx);
+    expect(Number.isFinite(travelTime(plan, graph, BLACKFATHOM_DEEPS, ctx))).toBe(true);
+    expect(firstHop(plan, graph, BLACKFATHOM_DEEPS, ctx)?.kind).toBe("portal");
   });
 });

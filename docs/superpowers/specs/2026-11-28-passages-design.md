@@ -103,6 +103,7 @@ Date : 2026-11-28. Demande de l'utilisateur après des essais en jeu. La flèche
   - à chaque rafraîchissement (au plus toutes les 2 s en mouvement), un seul Dijkstra part des goulots de la région du joueur vers tout le graphe ;
   - pour chaque lieu fixe proche d'une cible, le Dijkstra est calculé une fois et mis en cache sur le graphe de trajets. Ce graphe est reconstruit, jamais modifié, donc le cache ne se périme pas. **[choix Claude]**
   - On ne lance pas de Dijkstra par cible candidate.
+  - Cas rare : quand ni la marche directe ni les 3 lieux les plus proches n'atteignent la cible, même avant le filtre des détours, on essaie la marche de passages depuis chaque lieu fixe atteint du même continent (par exemple Rut'theran sous le portail de Darnassus), avec le même cache par lieu. **[choix contrôleur]**
 - **Budgets [choix Claude]**, chacun vérifié par un test :
   - données livrées ≤ 1,5 Mo de source Lua ;
   - un rafraîchissement complet ne dépasse pas le temps actuel de plus de 20 %, mesuré sur le test de performance existant ou un nouveau ;

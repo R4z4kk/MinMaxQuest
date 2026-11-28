@@ -424,7 +424,7 @@ export const TRAVEL: TravelData = {
   ],
   portals: [
     {"name":"Portal to Rut'theran Village","from":{"continent":1,"x":9947.5,"y":2630},"to":{"continent":1,"x":8785.8,"y":967}},
-    {"name":"Portal to Darnassus","from":{"continent":1,"x":8799.4,"y":969.8},"to":{"continent":1,"x":9946.3,"y":2613}},
+    {"name":"Portal to Darnassus","from":{"continent":1,"x":8799.4,"y":969.8},"to":{"continent":1,"x":9946.3,"y":2613},"faction":"A"},
   ],
   walkPlaces: [
     {"continent":0,"x":-8832.8,"y":478.6},

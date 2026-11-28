@@ -160,3 +160,18 @@ export function mergePortals(spf: SpfPortal[], imported: PortalImport, modelled:
   const sorted = [...byTrigger.entries()].sort(([a], [b]) => a - b).map(([, portal]) => portal);
   return { portals: [...sorted, ...extra], dropped };
 }
+
+// Darnassus is the Alliance capital, its guards kill the Horde (https://warcraft.wiki.gg/wiki/Darnassus): the portal up
+// from Rut'theran Village is Alliance-only. The portal down stays open to all.
+const FACTION_OVERRIDES: { name: string; faction: "A" | "H" }[] = [{ name: "Portal to Darnassus", faction: "A" }];
+
+export function applyFactionOverrides(portals: Portal[]): Portal[] {
+  for (const { name } of FACTION_OVERRIDES) {
+    const count = portals.filter((portal) => portal.name === name).length;
+    if (count !== 1) throw new Error(`gen-travel: faction override "${name}" matches ${count} portals, expected 1`);
+  }
+  return portals.map((portal) => {
+    const override = FACTION_OVERRIDES.find((entry) => entry.name === portal.name);
+    return override == null ? portal : { ...portal, faction: override.faction };
+  });
+}

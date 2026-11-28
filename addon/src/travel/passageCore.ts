@@ -93,16 +93,16 @@ export function coreRegions(chokes: number[], chokeEdges: number[]): Set<number>
     if (component[root] >= 0) continue;
     const id = sizes.length;
     let size = 0;
-    const queue = [root];
+    const stack = [root];
     component[root] = id;
-    while (queue.length > 0) {
-      const node = queue[queue.length - 1];
-      queue.pop();
+    while (stack.length > 0) {
+      const node = stack[stack.length - 1];
+      stack.pop();
       size += 1;
       for (const from of into[node]) {
         if (component[from] < 0) {
           component[from] = id;
-          queue.push(from);
+          stack.push(from);
         }
       }
     }

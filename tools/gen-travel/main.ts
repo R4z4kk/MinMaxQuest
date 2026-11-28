@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { LuaFactory } from "wasmoon";
 import { fetchCmangos, readSqlFile } from "../route-builder/ingest/cmangos";
 import { CMANGOS_CLASSIC_DB, WAGO_DB2 } from "../route-builder/sources";
-import { importPortals, mergePortals, type SpfPortal } from "./portals";
+import { applyFactionOverrides, importPortals, mergePortals, type SpfPortal } from "./portals";
 import { importWalks, type OurPlace, type SpfPair, type SpfPlace } from "./walks";
 import type { WorldPos } from "../../addon/src/core/geometry";
 import type { TravelData } from "../../addon/src/data/generated/travel";
@@ -206,7 +206,9 @@ export async function generateTravel(vendorDir: string): Promise<TravelData> {
     from: { map: num(row[2], "portal from"), x: num(row[3], "portal from"), y: num(row[4], "portal from") },
     to: { map: num(row[5], "portal to"), x: num(row[6], "portal to"), y: num(row[7], "portal to") },
   }));
-  const { portals, dropped } = mergePortals(spfPortals, imported, modelled);
+  const merged = mergePortals(spfPortals, imported, modelled);
+  const portals = applyFactionOverrides(merged.portals);
+  const dropped = merged.dropped;
   console.log(`gen-travel: ${portals.length} portals (${portals.map((portal) => portal.name).join(", ")}); dropped, map not modelled: ${dropped.join(", ")}`);
 
   const points = new Map<string, WorldPos>();

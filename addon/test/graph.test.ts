@@ -4,7 +4,7 @@ import type { WorldPos } from "../src/core/geometry";
 import type { PassagesData } from "../src/data/generated/passages";
 import { TRAVEL, type TravelData } from "../src/data/generated/travel";
 import { buildGraph, detourHop, firstHop, hearthPenaltyOf, solveFrom, taxiDestination, travelTime, type TravelContext } from "../src/travel/graph";
-import { createPassages, type Passages } from "../src/travel/passages";
+import { createPassages, passageRuns, type Passages } from "../src/travel/passages";
 
 const SPEED = 7;
 const WALK = CONSTANTS.detourFactor.value / SPEED;
@@ -422,11 +422,42 @@ describe("targets only farther slots reach", () => {
   });
 });
 
+describe("detour without the slot fallback", () => {
+  it("adds no passage run when the nearest slots are walked to", () => {
+    const places = [pos(50, 100), pos(50, 200), pos(50, 300), pos(50, 400)];
+    const travel = data({ taxiNodes: places.map((p, i) => ({ id: i + 1, name: `N${i + 1}`, pos: p, faction: "AH" as const })), walkPlaces: places });
+    const passages = createPassages(
+      { ...EMPTY_PASSAGES, maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 100, cols: 10, rows: ["0*5,1*5"] }], chokes: [0, 50, 500, 0, 1], placeRegion: [0, 0, 0, 0] },
+      places,
+    );
+    const ctx = context({ knownTaxiNodes: new Set([1, 2, 3, 4]) });
+    const graph = buildGraph(travel, ctx, passages);
+    const plan = solveFrom(graph, pos(50, 20), ctx);
+    const target = pos(50, 450);
+    expect(firstHop(plan, graph, target, ctx)?.kind).toBe("walk");
+    const before = passageRuns();
+    expect(detourHop(plan, graph, target, ctx)).toBeNull();
+    expect(passageRuns() - before).toBe(0);
+  });
+});
+
 describe("portal factions", () => {
   const portal = (faction: "A" | "H") => data({ portals: [{ name: "gated", faction, from: pos(100, 0), to: pos(3000, 0) }] });
 
   it("takes a portal of the player's faction", () => {
     expect(evaluate(portal("A"), context(), pos(0, 0), pos(3050, 0)).hop?.kind).toBe("portal");
+  });
+
+  it("keeps the Horde off the generated portal up to Darnassus, the Alliance capital", () => {
+    const rutTheran = pos(8790, 975, 1);
+    const darnassus = pos(9950, 2600, 1);
+    for (const faction of ["A", "H"] as const) {
+      const ctx = context({ faction });
+      const graph = buildGraph(TRAVEL, ctx);
+      const hop = firstHop(solveFrom(graph, rutTheran, ctx), graph, darnassus, ctx);
+      if (faction === "A") expect(hop?.kind).toBe("portal");
+      else expect(hop?.kind).not.toBe("portal");
+    }
   });
 
   it("ignores a portal of the other faction", () => {

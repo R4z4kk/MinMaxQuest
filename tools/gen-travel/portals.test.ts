@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importPortals, mergePortals, type PortalImport, type PortalSources, type SpfPortal } from "./portals";
+import { applyFactionOverrides, importPortals, mergePortals, type PortalImport, type PortalSources, type SpfPortal } from "./portals";
 
 const CREATE = [
   "CREATE TABLE `areatrigger_teleport` (",
@@ -104,5 +104,19 @@ describe("mergePortals", () => {
 
   it("refuses an unknown faction", () => {
     expect(() => mergePortals([{ ...spf[3], faction: "Scourge" }], imported, new Set([0, 1]))).toThrow(/Scourge/);
+  });
+});
+
+describe("applyFactionOverrides", () => {
+  const up = { name: "Portal to Darnassus", from: { continent: 1, x: 8799.4, y: 969.8 }, to: { continent: 1, x: 9946.3, y: 2613 } };
+  const down = { name: "Portal to Rut'theran Village", from: { continent: 1, x: 9947.5, y: 2630 }, to: { continent: 1, x: 8785.8, y: 967 } };
+
+  it("makes the portal up to Darnassus Alliance-only and leaves the way down open", () => {
+    expect(applyFactionOverrides([down, up])).toEqual([down, { ...up, faction: "A" }]);
+  });
+
+  it("throws when an override matches no portal or several", () => {
+    expect(() => applyFactionOverrides([down])).toThrow(/Portal to Darnassus.*0 portals/);
+    expect(() => applyFactionOverrides([up, up])).toThrow(/2 portals/);
   });
 });

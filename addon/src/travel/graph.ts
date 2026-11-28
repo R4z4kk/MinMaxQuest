@@ -469,6 +469,8 @@ function bestApproach(plan: TravelPlan, graph: TravelGraph, target: WorldPos, ct
   const passages = isFinitePos(target) ? graph.passages : null;
   const directPassage = passages == null || plan.originField == null ? null : plan.originField.yardsTo(target);
   const direct = directPassage != null ? directPassage : freeToFreeYards(walks, plan.originMarks, marks, straightYards(origin, target));
+  // Some walk or nearest slot gets there, detour filter aside: the slot fallback below is not needed.
+  let reachable = direct !== Infinity;
   if (!detour && direct !== Infinity) {
     graph.bestCost = direct / ctx.speed;
     bestId = DIRECT;
@@ -487,12 +489,13 @@ function bestApproach(plan: TravelPlan, graph: TravelGraph, target: WorldPos, ct
     if (passage != null) yards = passage;
     else if (place >= 0) yards = freeToPlaceYards(walks, marks, place, straight, false);
     const cost = time + yards / ctx.speed;
+    if (cost !== Infinity) reachable = true;
     if (cost < graph.bestCost && (!detour || departureOf(plan, id)?.kind !== WALK)) {
       graph.bestCost = cost;
       bestId = id;
     }
   }
-  if (graph.bestCost !== Infinity || passages == null) return bestId;
+  if (reachable || passages == null) return bestId;
 
   // Rare: only a farther reached place walks there, like a shore under a portal from an island.
   for (let slot = 0; slot < graph.slotCount - 1; slot++) {
@@ -501,7 +504,9 @@ function bestApproach(plan: TravelPlan, graph: TravelGraph, target: WorldPos, ct
     const id = graph.ids[slot];
     const time = plan.times.get(id);
     if (time == null || time >= graph.bestCost) continue;
-    const yards = passages.fromPlace(place)?.yardsTo(target);
+    const field = passages.fromPlace(place);
+    if (field == null) continue;
+    const yards = field.yardsTo(target);
     if (yards == null || yards === Infinity) continue;
     const cost = time + yards / ctx.speed;
     if (cost < graph.bestCost && (!detour || departureOf(plan, id)?.kind !== WALK)) {
