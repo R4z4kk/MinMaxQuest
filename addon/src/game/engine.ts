@@ -13,7 +13,9 @@ export const REFRESH_INTERVAL_SEC = 2;
 export const LOOP_ADVANCE_YARDS = 25;
 export const IDLE_YARDS = 10;
 
-const HOP_LABEL: Record<"taxi" | "boat" | "portal" | "hearth", L10nKey> = {
+export type HopKind = "taxi" | "boat" | "portal" | "hearth";
+
+export const HOP_LABEL: Record<HopKind, L10nKey> = {
   taxi: "goFlightMaster",
   boat: "goBoat",
   portal: "takePortal",
@@ -63,6 +65,8 @@ export interface Engine {
   refreshTargets(force: boolean): void;
   pin(questId: number | null): void;
   current(): Target | null;
+  // Travel leg taken before the current target, null when walking.
+  hopKind(): HopKind | null;
   targets(): Target[];
   arrowTarget(): ArrowTarget | null;
   waypoint(): WorldPos | null;
@@ -294,6 +298,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       if (!refreshTargets(true)) notifyListeners();
     },
     current: () => currentTarget,
+    hopKind: () => (hop == null || hop.kind === "walk" ? null : hop.kind),
     targets: () => list,
     arrowTarget: () => arrow,
     waypoint: () => (loop != null && loop.length > 0 ? loop[loopIndex] : null),
