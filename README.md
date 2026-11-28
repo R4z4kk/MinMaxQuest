@@ -68,14 +68,15 @@
 - Repeatable quests and holiday or event quests (Darkmoon Faire, Winter Veil, Lunar Festival...) are never suggested, in Completion or in the route. At max level, cloth donation quests are hidden too.
 
 ### Access tab
-- Lists what your faction has to unlock (18 entries in total, 13 for each faction) in three collapsible sections (**Raids**, **Keys**, **Misc**), each header showing done / total. Dungeons that need no key are not listed.
+- Lists what your faction has to unlock (26 entries in total: 21 for the Alliance, 20 for the Horde) in three collapsible sections (**Raids**, **Keys**, **Misc**), each header showing done / total. Dungeons that need no key are not listed.
+- **Door keys:** besides Attune's keys, the Key to Searing Gorge (Alliance), the Workshop Key (Gnomeregan), the Prison Cell Key (Blackrock Depths), the Key to the City (Stratholme), the Viewing Room Key (Scholomance), and the Crescent, Gordok Courtyard and Gordok Inner Door keys (Dire Maul), each with the mob, chest or quests that give it.
 - Each entry has an icon (done, in progress, untouched) and shows its level range, or a small gold progress bar once started. Click it to expand its steps: done steps are struck through and greyed, the current one is marked ».
 - **Click to focus:** expanding an entry focuses its first unfinished quest, collapsing it or expanding another entry releases the focus; click a quest step to focus or release it. The focused name is shown in gold.
 - **Steps:** quests (names from the game client), items, "Reach level N", Kill / Talk to / Use with the NPC or object name, reputation and profession steps.
 - **Progress:** quests turned in or in your log, items in your bags with their count, level and reputation earned. A step that can't be checked counts as done once a later step is.
 - **Track in route:** tick it to insert the entry's quests into your route at the cheapest spot, without duplicates.
 - The list scrolls with the mouse wheel. Entry names follow MinMaxQuest's language (English, French); quest, NPC, object and item names follow the game client.
-- Data comes from the [Attune](https://warcraftratings.com) addon, cross-checked and completed with QuestieDB (see Credits).
+- Data comes from the [Attune](https://warcraftratings.com) addon, cross-checked and completed with QuestieDB; door keys are checked against cmangos classic-db and the game's lock data (see Credits).
 
 ### Quest tab
 - Precomputed routes from level 1 to 60, by faction and starting zone. The arrow follows your current route step.
@@ -175,6 +176,6 @@ MinMaxQuest is free software under the **GPL-3.0** license.
 - [HereBeDragons](https://github.com/Nevcairiel/HereBeDragons) (BSD) for map pins
 - Quest data from [QuestieDB](https://github.com/Questie/QuestieDB); route objective counts and starter item drop rates from [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0)
 - Profession data (gathering nodes, skinning and fishing loot, crafts, cloth, auctioneers) built from QuestieDB, [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0) and wago.tools DB2 tables (game data (c) Blizzard Entertainment)
-- Access entries imported from [Attune](https://warcraftratings.com) by CixiDelmont (version 16001-46). Attune declares no license; its data is reused with credit
+- Access entries imported from [Attune](https://warcraftratings.com) by CixiDelmont (version 16001-46). Attune declares no license; its data is reused with credit. Door keys checked against [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0) and the wago.tools Lock table
 
 Source code and issues: https://github.com/R4z4kk/MinMaxQuest
