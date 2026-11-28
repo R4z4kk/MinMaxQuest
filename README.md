@@ -60,9 +60,10 @@
 - **Proximity** mode covers the current zone and neighbouring zones (same continent, within about 300 yards of it), sorted by real travel time. Quests without a known zone are left out; with no zone known for your position, the list stays empty.
 - **Zone** mode shows one zone, picked from a zone list (the picker only appears in this mode).
 - **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the Grey and Elite filters and the zone are ignored.
+- In **Log** mode the header is one compact block: the quest log count over its maximum, centred at the top (the maximum is read from the game; if the game doesn't give it, the count is shown alone and a chat message says so once), the current step with its objective (for example "Kobold Vermin 3/10", or "Go to the flight master" followed by the quest it leads to) and **Skip** next to the step.
 - Targets without a place (craft, fish) show "—" as their time and come last.
 - Targets are grouped in sections: **To turn in**, **Objectives** and **To pick up** (empty sections are hidden; counts are totals), each sorted by estimated travel time.
-- The row the arrow points to is highlighted with » and always stays visible, even in a long list. **Skip** and the **Pinned · ×** unpin button sit in a strip under the header.
+- The row the arrow points to is highlighted with » and always stays visible, even in a long list. **Skip** and the **Pinned · ×** unpin button sit in a strip under the header (in Log mode, **Skip** moves next to the current step).
 - **Click a row to focus that quest:** the arrow targets it until you turn it in or click the row again (or **Pinned · ×**).
 - Progress counters for the zone and in total.
 - **Grey** and **Elite** filters. Quests you can't take yet are never shown.

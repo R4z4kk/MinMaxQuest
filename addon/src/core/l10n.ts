@@ -41,8 +41,6 @@ export type L10nKey =
   | "modeProximity"
   | "modeZone"
   | "modeLog"
-  | "questsInLogOne"
-  | "questsInLogMany"
   | "questsCount"
   | "percent"
   | "showFilters"
@@ -178,8 +176,6 @@ const EN: Record<L10nKey, string> = {
   modeProximity: "Proximity",
   modeZone: "Zone",
   modeLog: "Log",
-  questsInLogOne: "{n} quest in log",
-  questsInLogMany: "{n} quests in log",
   questsCount: "{done} / {total} quests",
   percent: "{p}%",
   showFilters: "Show:",
@@ -316,8 +312,6 @@ const FR: Record<L10nKey, string> = {
   modeProximity: "Proximité",
   modeZone: "Zone",
   modeLog: "Journal",
-  questsInLogOne: "{n} quête dans le journal",
-  questsInLogMany: "{n} quêtes dans le journal",
   questsCount: "{done} / {total} quêtes",
   percent: "{p} %",
   showFilters: "Afficher :",

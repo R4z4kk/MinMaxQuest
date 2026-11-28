@@ -186,7 +186,7 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
     await s.click("MinMaxQuestCompletionTablog");
     expect(await completion()).toEqual(["log", 12, true, true]);
     expect(await lit()).toEqual(["log"]);
-    expect((await s.texts()).some((line) => line.endsWith("in log"))).toBe(true);
+    expect(await s.texts()).toContain("0 / 20");
     await s.click("MinMaxQuestCompletionTabproximity");
     expect(await completion()).toEqual(["proximity", 12, true, true]);
     expect(await lit()).toEqual(["proximity"]);
@@ -203,6 +203,44 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
     await s.click("MinMaxQuestCompletionUnpin");
     expect(await s.run("return MinMaxQuestCharDB.pinnedQuestId == nil")).toBe(true);
     expect(await s.printed()).toBe("MinMaxQuest: pinned: [101] Second");
+  } finally {
+    s.close();
+  }
+});
+
+const KILL_IN_LOG = "quests[100].objectives = { { { 500 } } }; logQuests = { 100 }; objectives[100] = { { finished = false, numFulfilled = 3, numRequired = 10 } }";
+
+it("packs the log count, the current step and Skip into one header in Log mode", async () => {
+  const s = await ui(KILL_IN_LOG);
+  const skipY = async () => (await s.last("MinMaxQuestCompletionSkip|SetPoint|"))?.split("|").pop();
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    expect(await skipY()).toBe("-58");
+    await s.click("MinMaxQuestCompletionTablog");
+    const texts = await s.texts();
+    const at = texts.lastIndexOf("1 / 20");
+    expect(texts.slice(at, at + 3)).toEqual(["1 / 20", "Test Quest", "Test Quest 3/10"]);
+    expect(await skipY()).toBe("-24");
+    expect(await s.visibilityOf("MinMaxQuestCompletionSkip")).toBe("MinMaxQuestCompletionSkip|Show");
+    await s.click("MinMaxQuestCompletionTabproximity");
+    expect(await skipY()).toBe("-58");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("drops the log max and says so once when the client does not give it", async () => {
+  const s = await ui(`${KILL_IN_LOG}; C_QuestLog.GetMaxNumQuestsCanAccept = nil`);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    await s.click("MinMaxQuestCompletionTablog");
+    await s.click("MinMaxQuestCompletionTabproximity");
+    await s.click("MinMaxQuestCompletionTablog");
+    expect((await s.texts()).filter((line) => line === "1")).not.toHaveLength(0);
+    expect(await s.printed()).toBe("MinMaxQuest: C_QuestLog.GetMaxNumQuestsCanAccept unavailable: quest log max hidden");
   } finally {
     s.close();
   }
@@ -986,8 +1024,8 @@ return { zone.shown and 1 or 0, zl, zr, hl, hr, textWidth(header.text), header.w
 `;
 
 const HEADERS = {
-  enUS: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "2 quests in log" },
-  frFR: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "2 quêtes dans le journal" },
+  enUS: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "no target" },
+  frFR: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "aucune cible" },
 } as const;
 
 for (const locale of ["enUS", "frFR"] as const) {
