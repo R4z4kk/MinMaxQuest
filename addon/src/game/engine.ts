@@ -1,4 +1,5 @@
 import type { ArrowTarget } from "../arrow/arrowFrame";
+import { CONSTANTS } from "../core/constants";
 import { distance, type WorldPos } from "../core/geometry";
 import { t, type L10nKey } from "../core/l10n";
 import type { CharDb } from "../core/storage";
@@ -158,6 +159,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   let snapshot: PlayerSnapshot | null = null;
   let lastRun: number | null = null;
   let lastRunPos: WorldPos | null = null;
+  let aboard = false;
   const profile: RefreshProfile = { first: null, last: null };
   let arrow: ArrowTarget | null = null;
   let label = "";
@@ -194,6 +196,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       loop = null;
       loopKey = "";
       if (target == null) arrow = null;
+      else if (hop?.kind === "boat" && aboard) showArrow(null, t("onBoat"));
       else if (hop != null && hop.kind !== "walk") showArrow(hop.pos, t(HOP_LABEL[hop.kind]));
       return;
     }
@@ -252,8 +255,14 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
     return true;
   };
 
+  // No client API tells a boat apart: only its speed does. Too soon or across a loading screen keeps the last verdict.
+  const measureAboard = (from: WorldPos | null, since: number | null, pos: WorldPos, now: number): void => {
+    if (from == null || since == null || now <= since || from.continent !== pos.continent) return;
+    aboard = distance(from, pos) / (now - since) >= CONSTANTS.boatMinSpeed.value;
+  };
+
   // Returns true when listeners were notified.
-  const fullRefresh = (): boolean => {
+  const fullRefresh = (since: number | null, now: number): boolean => {
     const snap = deps.readPlayer();
     if (snap == null) return false;
     recordUsedSpots(db.usedSpots, snapshot?.log ?? null, snap.log, snap.pos);
@@ -261,6 +270,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
     const pinned = db.pinnedQuestId;
     if (pinned != null && snap.state.completed.has(pinned)) db.pinnedQuestId = null;
     if (snap.pos == null) return apply(false, null);
+    measureAboard(lastRunPos, since, snap.pos, now);
     lastRunPos = snap.pos;
     const skipped = new Set(db.skippedQuests);
     const kept = (target: Target): boolean => target.questId == null || !skipped.has(target.questId);
@@ -286,9 +296,10 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
         return false;
       }
     }
+    const since = lastRun;
     lastRun = now;
     const started = deps.clockMs();
-    const notified = fullRefresh();
+    const notified = fullRefresh(since, now);
     const elapsed = deps.clockMs() - started;
     profile.last = elapsed;
     if (profile.first == null) profile.first = elapsed;
