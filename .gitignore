@@ -2,3 +2,4 @@ node_modules/
 build/
 .superpowers/
 tools/route-builder/.cache/
+tools/gen-passages/.cache/
