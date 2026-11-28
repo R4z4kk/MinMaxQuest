@@ -3,7 +3,7 @@ import type { WorldPos } from "../src/core/geometry";
 import { setLocale } from "../src/core/l10n";
 import { loadCharDb } from "../src/core/storage";
 import type { QuestInfo } from "../src/data/questRepository";
-import { createEngine, sameKey, type PlayerSnapshot } from "../src/game/engine";
+import { CHOKE_ADVANCE_YARDS, createEngine, sameKey, type PlayerSnapshot } from "../src/game/engine";
 import { lostXp } from "../src/quests/followUps";
 import type { Target } from "../src/targets/completion";
 import type { TravelHop } from "../src/travel/graph";
@@ -57,6 +57,8 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
     taxi: false,
     ms: 0,
     msStep: 0,
+    via: (() => null) as (from: WorldPos, goal: WorldPos) => { pos: WorldPos; rest: number }[] | null,
+    viaCalls: [] as { from: WorldPos; goal: WorldPos }[],
   };
   const byId = new Map(quests.map((q) => [q.id, q]));
   const db = loadCharDb(null);
@@ -79,6 +81,10 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
       onTargets: () => {},
       onTaxi: () => world.taxi,
       clockMs: () => (world.ms += world.msStep),
+      walkVia: (from, goal) => {
+        world.viaCalls.push({ from, goal });
+        return world.via(from, goal);
+      },
     },
     db,
   );
@@ -307,33 +313,33 @@ describe("arrowTarget", () => {
   it("points at the target with the quest name and kind", () => {
     const { engine } = setup([target(1)], [quest(1, { name: "Wolves" })]);
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(10), label: "Wolves · pick up" });
+    expect(engine.arrowTarget()).toEqual({ pos: at(10), label: "Wolves · pick up", restYards: 0 });
   });
 
   it("points at the flight master or the boat when the route starts with one", () => {
     const { engine, world } = setup([target(1)], [quest(1)]);
     world.hop = { kind: "taxi", pos: at(500), taxiNodeId: 2 };
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(500), label: "Go to the flight master" });
+    expect(engine.arrowTarget()).toEqual({ pos: at(500), label: "Go to the flight master", restYards: 0 });
     world.hop = { kind: "boat", pos: at(600), taxiNodeId: null };
     world.clock = 5;
     world.list = [target(1, { seconds: 9 })];
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(600), label: "Take the boat" });
+    expect(engine.arrowTarget()).toEqual({ pos: at(600), label: "Take the boat", restYards: 0 });
   });
 
   it("points at the portal when the route starts with one", () => {
     const { engine, world } = setup([target(1)], [quest(1)]);
     world.hop = { kind: "portal", pos: at(700), taxiNodeId: null };
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(700), label: "Take the portal" });
+    expect(engine.arrowTarget()).toEqual({ pos: at(700), label: "Take the portal", restYards: 0 });
   });
 
   it("asks to use the hearthstone when the route starts with it", () => {
     const { engine, world } = setup([target(1)], [quest(1)]);
     world.hop = { kind: "hearth", pos: at(0), taxiNodeId: null };
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(0), label: "Use Hearthstone" });
+    expect(engine.arrowTarget()).toEqual({ pos: at(0), label: "Use Hearthstone", restYards: 0 });
   });
 
   it("cycles through the kill loop within 25 yards", () => {
@@ -342,7 +348,7 @@ describe("arrowTarget", () => {
     const objective = target(1, { kind: "objective", objectiveIndex: 2, pos: at(70), cluster });
     const { engine, world } = setup([objective], [quest(1, { name: "Boars" })]);
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(40), label: "Boars · objective 2" });
+    expect(engine.arrowTarget()).toEqual({ pos: at(40), label: "Boars · objective 2", restYards: 0 });
     if (world.snap != null) world.snap.pos = at(30);
     world.clock = 0.5;
     engine.refreshTargets(false);
@@ -371,6 +377,119 @@ describe("arrowTarget", () => {
     world.list = [target(1)];
     engine.refreshTargets(true);
     expect(engine.arrowTarget()).toBe(first);
+  });
+});
+
+describe("arrow through chokepoints", () => {
+  const c1 = at(100, 50);
+  const c2 = at(200, 50);
+  const far = (): Target => target(1, { pos: at(300) });
+  const twoChokes = () => [{ pos: c1, rest: 300 }, { pos: c2, rest: 120 }];
+  const moveTo = (world: { snap: PlayerSnapshot | null }, pos: WorldPos) => {
+    if (world.snap != null) world.snap.pos = pos;
+  };
+
+  it("aims at the first chokepoint and shows the yards left on the whole walk", () => {
+    const { engine, world } = setup([far()], [quest(1, { name: "Wolves" })]);
+    world.via = twoChokes;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: c1, label: "Wolves · pick up", restYards: 300 });
+    expect(world.viaCalls).toEqual([{ from: at(0), goal: at(300) }]);
+  });
+
+  it("moves to the next chokepoint within 15 yd without waiting for a refresh", () => {
+    expect(CHOKE_ADVANCE_YARDS).toBe(15);
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = twoChokes;
+    engine.refreshTargets(true);
+    moveTo(world, at(100, 36));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(world.completionCalls).toBe(1);
+    expect(world.viaCalls).toHaveLength(1);
+    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
+    moveTo(world, at(200, 36));
+    world.clock = 1;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()).toMatchObject({ pos: at(300), restYards: 0 });
+  });
+
+  it("skips the chokepoints already within 15 yd on a refresh", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = twoChokes;
+    moveTo(world, at(100, 40));
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
+  });
+
+  it("does not aim back at a crossed chokepoint", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = twoChokes;
+    engine.refreshTargets(true);
+    moveTo(world, at(100, 36));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(c2);
+    world.via = () => [{ pos: c2, rest: 120 }];
+    moveTo(world, at(100, 34));
+    world.clock = 3;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
+    world.clock = 3.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
+  });
+
+  it("routes the walk to the flight master through chokepoints", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.hop = { kind: "taxi", pos: at(500), taxiNodeId: 2 };
+    world.via = () => [{ pos: c1, rest: 450 }];
+    engine.refreshTargets(true);
+    expect(world.viaCalls).toEqual([{ from: at(0), goal: at(500) }]);
+    expect(engine.arrowTarget()).toEqual({ pos: c1, label: "Go to the flight master", restYards: 450 });
+  });
+
+  it("keeps today's arrow when walkVia is null or empty", () => {
+    const { engine, world } = setup([far()], [quest(1, { name: "Wolves" })]);
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: at(300), label: "Wolves · pick up", restYards: 0 });
+    world.via = () => [];
+    world.list = [target(1, { pos: at(300), seconds: 9 })];
+    world.clock = 3;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: at(300), label: "Wolves · pick up", restYards: 0 });
+  });
+
+  it("aims at the next loop point once the loop advances and refetches the walk on the next refresh", () => {
+    const cluster = { center: at(70), points: [at(100), at(40)] };
+    const objective = target(1, { kind: "objective", objectiveIndex: 2, pos: at(70), cluster });
+    const { engine, world } = setup([objective], [quest(1)]);
+    world.via = (_from, goal) => [{ pos: at(goal.x, 60), rest: 80 }];
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toMatchObject({ pos: at(40, 60), restYards: 80 });
+    moveTo(world, at(30));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(world.viaCalls).toHaveLength(1);
+    expect(engine.arrowTarget()).toMatchObject({ pos: at(100), restYards: 0 });
+    expect(engine.waypoint()).toEqual(at(100));
+    world.clock = 3;
+    engine.refreshTargets(true);
+    expect(world.viaCalls[1]).toEqual({ from: at(30), goal: at(100) });
+    expect(engine.arrowTarget()).toMatchObject({ pos: at(100, 60), restYards: 80 });
+    expect(engine.waypoint()).toEqual(at(100));
+  });
+
+  it("redraws when only the yards left change", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = () => [{ pos: c1, rest: 300 }];
+    engine.refreshTargets(true);
+    const first = engine.arrowTarget();
+    world.via = () => [{ pos: c1, rest: 310 }];
+    world.clock = 3;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).not.toBe(first);
+    expect(engine.arrowTarget()?.restYards).toBe(310);
   });
 });
 
@@ -441,7 +560,7 @@ describe("route source", () => {
     const { engine, world } = setup([], []);
     world.route = [step(4, "Grind to level 3")];
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(400), label: "Grind to level 3" });
+    expect(engine.arrowTarget()).toEqual({ pos: at(400), label: "Grind to level 3", restYards: 0 });
   });
 
   it("tells two route steps apart", () => {
@@ -465,7 +584,7 @@ describe("positionless targets", () => {
     const { engine } = setup([target(2), craft], [quest(1), quest(2)]);
     engine.pin(1);
     expect(engine.current()?.questId).toBe(1);
-    expect(engine.arrowTarget()).toEqual({ pos: null, label: "Q1 · Craft Gromsblood ×4" });
+    expect(engine.arrowTarget()).toEqual({ pos: null, label: "Q1 · Craft Gromsblood ×4", restYards: 0 });
     engine.pin(null);
     expect(engine.current()?.questId).toBe(2);
   });

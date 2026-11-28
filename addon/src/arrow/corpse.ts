@@ -24,7 +24,7 @@ function reuse(pos: WorldPos, label: string): CorpseTarget & { kind: "corpse" } 
   if (cached != null && old != null && cached.target.label === label && old.continent === pos.continent && old.x === pos.x && old.y === pos.y) {
     return cached;
   }
-  cached = { kind: "corpse", target: { pos, label } };
+  cached = { kind: "corpse", target: { pos, label, restYards: 0 } };
   return cached;
 }
 

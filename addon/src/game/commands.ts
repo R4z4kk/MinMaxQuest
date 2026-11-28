@@ -54,7 +54,7 @@ export function createCommands(ctx: CommandContext): Commands {
       say(t("positionUnavailable"));
       return;
     }
-    api.setTarget({ pos: { continent: pos.continent, x: pos.x + NORTH_TEST_YARDS, y: pos.y }, label: "Test" });
+    api.setTarget({ pos: { continent: pos.continent, x: pos.x + NORTH_TEST_YARDS, y: pos.y }, label: "Test", restYards: 0 });
   };
 
   const questCommand = (arg: string): void => {

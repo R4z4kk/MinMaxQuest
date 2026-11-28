@@ -12,6 +12,7 @@ import type { TravelHop } from "../travel/graph";
 export const REFRESH_INTERVAL_SEC = 2;
 export const LOOP_ADVANCE_YARDS = 25;
 export const IDLE_YARDS = 10;
+export const CHOKE_ADVANCE_YARDS = 15;
 
 const HOP_LABEL: Record<"taxi" | "boat" | "portal" | "hearth", L10nKey> = {
   taxi: "goFlightMaster",
@@ -44,6 +45,8 @@ export interface EngineDeps {
   onTargets(list: Target[], current: Target | null): void;
   onTaxi(): boolean;
   clockMs(): number;
+  // Chokepoints to cross in walking order, each with the walking yards left from it to goal; null or [] walks straight.
+  walkVia(from: WorldPos, goal: WorldPos): { pos: WorldPos; rest: number }[] | null;
 }
 
 export interface RefreshProfile {
@@ -121,8 +124,9 @@ function sameTargets(a: Target[], b: Target[]): boolean {
 
 function sameArrow(a: ArrowTarget | null, b: ArrowTarget | null): boolean {
   if (a == null || b == null) return a === b;
-  if (a.pos == null || b.pos == null) return a.label === b.label && a.pos === b.pos;
-  return a.label === b.label && a.pos.continent === b.pos.continent && a.pos.x === b.pos.x && a.pos.y === b.pos.y;
+  if (a.label !== b.label || a.restYards !== b.restYards) return false;
+  if (a.pos == null || b.pos == null) return a.pos === b.pos;
+  return a.pos.continent === b.pos.continent && a.pos.x === b.pos.x && a.pos.y === b.pos.y;
 }
 
 export function createEngine(deps: EngineDeps, db: CharDb): Engine {
@@ -140,6 +144,9 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   let loop: WorldPos[] | null = null;
   let loopIndex = 0;
   let loopKey = "";
+  let goal: WorldPos | null = null;
+  let via: { pos: WorldPos; rest: number }[] = [];
+  let viaIndex = 0;
   const listeners: Listener[] = [];
 
   // Targets without a position (craft, fish) stay listed; the arrow goes to the next one unless that quest is pinned.
@@ -158,19 +165,39 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
     return null;
   };
 
-  const showArrow = (pos: WorldPos | null, text: string): void => {
-    const next = { pos, label: text };
+  const passedChokes = (pos: WorldPos, from: number): number => {
+    let next = from;
+    while (next < via.length && distance(pos, via[next].pos) <= CHOKE_ADVANCE_YARDS) next++;
+    return next;
+  };
+
+  const aimed = (text: string): ArrowTarget =>
+    viaIndex < via.length ? { pos: via[viaIndex].pos, label: text, restYards: via[viaIndex].rest } : { pos: goal, label: text, restYards: 0 };
+
+  // Fetches the walk to the goal once per refresh; ticks only advance through it.
+  const showArrow = (to: WorldPos | null, text: string, pos: WorldPos | null): void => {
+    goal = to;
+    via = (to != null && pos != null ? deps.walkVia(pos, to) : null) ?? [];
+    viaIndex = pos == null ? 0 : passedChokes(pos, 0);
+    const next = aimed(text);
     if (!sameArrow(arrow, next)) arrow = next;
   };
 
-  // Runs once per refresh; ticks only advance the loop index.
+  const clearArrow = (): void => {
+    arrow = null;
+    goal = null;
+    via = [];
+    viaIndex = 0;
+  };
+
+  // Runs once per refresh; ticks only advance the loop and chokepoint indexes.
   const retarget = (pos: WorldPos | null): void => {
     const target = currentTarget;
     if (target == null || (hop != null && hop.kind !== "walk")) {
       loop = null;
       loopKey = "";
-      if (target == null) arrow = null;
-      else if (hop != null && hop.kind !== "walk") showArrow(hop.pos, t(HOP_LABEL[hop.kind]));
+      if (target == null) clearArrow();
+      else if (hop != null && hop.kind !== "walk") showArrow(hop.pos, t(HOP_LABEL[hop.kind]), pos);
       return;
     }
     label = describeTarget(target, targetQuest(target, (id) => deps.getQuest(id)));
@@ -178,13 +205,13 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
     if (at == null) {
       loop = null;
       loopKey = "";
-      showArrow(null, label);
+      showArrow(null, label, pos);
       return;
     }
     if (target.cluster == null) {
       loop = null;
       loopKey = "";
-      showArrow(at, label);
+      showArrow(at, label, pos);
       return;
     }
     const center = target.cluster.center;
@@ -202,15 +229,27 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
     } else if (pos != null) {
       loopIndex = nextLoopIndex(loop, loopIndex, pos, LOOP_ADVANCE_YARDS);
     }
-    showArrow(loop.length > 0 ? loop[loopIndex] : at, label);
+    showArrow(loop.length > 0 ? loop[loopIndex] : at, label, pos);
   };
 
-  const advanceLoop = (pos: WorldPos | null): void => {
-    if (loop == null || loop.length === 0 || pos == null) return;
-    const next = nextLoopIndex(loop, loopIndex, pos, LOOP_ADVANCE_YARDS);
-    if (next === loopIndex) return;
-    loopIndex = next;
-    arrow = { pos: loop[next], label };
+  // A new loop point drops the walk until the next refresh fetches it.
+  const advance = (pos: WorldPos | null): void => {
+    if (pos == null || arrow == null) return;
+    if (loop != null && loop.length > 0) {
+      const next = nextLoopIndex(loop, loopIndex, pos, LOOP_ADVANCE_YARDS);
+      if (next !== loopIndex) {
+        loopIndex = next;
+        goal = loop[next];
+        via = [];
+        viaIndex = 0;
+        arrow = aimed(arrow.label);
+        return;
+      }
+    }
+    const next = passedChokes(pos, viaIndex);
+    if (next === viaIndex) return;
+    viaIndex = next;
+    arrow = aimed(arrow.label);
   };
 
   const notifyListeners = (): void => {
@@ -251,13 +290,13 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
     if (!force && deps.onTaxi()) return false;
     const now = deps.now();
     if (!force && lastRun != null && now - lastRun < REFRESH_INTERVAL_SEC) {
-      advanceLoop(deps.readPosition());
+      advance(deps.readPosition());
       return false;
     }
     if (!force && lastRunPos != null) {
       const pos = deps.readPosition();
       if (pos != null && distance(pos, lastRunPos) < IDLE_YARDS) {
-        advanceLoop(pos);
+        advance(pos);
         return false;
       }
     }

@@ -30,7 +30,7 @@ it("is atBody when dead but not yet a ghost, without looking up the corpse", () 
 
 it("targets the corpse on the player map", () => {
   const result = corpseTarget(deps({ corpseOnMap: (id) => (id === 10 ? { x: 0.5, y: 0.25 } : null) }), "Your corpse");
-  expect(result).toEqual({ kind: "corpse", target: { pos: world, label: "Your corpse" } });
+  expect(result).toEqual({ kind: "corpse", target: { pos: world, label: "Your corpse", restYards: 0 } });
 });
 
 it("falls back to the parent map", () => {

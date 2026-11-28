@@ -39,6 +39,8 @@ export interface Routing {
   detour(target: Target): { from: WorldPos; walkSeconds: number; detour: Detour | null } | null;
   taxiLeg(target: Target): TaxiLeg | null;
   taxiLegTo(pos: WorldPos): TaxiLeg | null;
+  // Chokepoints on the walk to goal (see PassageField.via); null without passages, a region or a route.
+  walkVia(from: WorldPos, goal: WorldPos): { pos: WorldPos; rest: number }[] | null;
   quests(): QuestInfo[];
 }
 
@@ -55,6 +57,14 @@ export function passagesFor(data: TravelData): Passages | null {
   if (data !== TRAVEL) return null;
   if (realPassages == null) realPassages = createPassages(PASSAGES, TRAVEL.walkPlaces);
   return realPassages;
+}
+
+function isFinitePos(pos: WorldPos): boolean {
+  return Number.isFinite(pos.x) && Number.isFinite(pos.y);
+}
+
+function samePos(a: WorldPos, b: WorldPos): boolean {
+  return a.continent === b.continent && a.x === b.x && a.y === b.y;
 }
 
 export function graphKey(ctx: TravelContext, knownTaxiNodes: number[]): string {
@@ -164,5 +174,12 @@ export function createRouting(
       return target.pos == null ? null : taxiLegTo(target.pos);
     },
     taxiLegTo: (pos) => taxiLegTo(pos),
+    walkVia(from, goal) {
+      const passages = passagesFor(data);
+      if (passages == null || !isFinitePos(from) || !isFinitePos(goal)) return null;
+      const origin = solved?.snap.pos ?? null;
+      const field = solved != null && origin != null && samePos(origin, from) ? solved.plan.originField : passages.fromPoint(from);
+      return field == null ? null : field.via(goal);
+    },
   };
 }

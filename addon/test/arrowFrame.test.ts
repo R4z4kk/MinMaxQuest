@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { createLuaWithWowStubs } from "./helpers/wowStubs";
 
@@ -227,3 +230,36 @@ it("prints usage for a bare or unknown arrow command", async () => {
     s.close();
   }
 });
+
+function compileArrowFrame(): string {
+  const dir = mkdtempSync(join(tmpdir(), "mmq-arrow-"));
+  try {
+    const tstl = join(process.cwd(), "node_modules", "typescript-to-lua", "dist", "tstl.js");
+    const entry = join(process.cwd(), "addon", "src", "arrow", "arrowFrame.ts");
+    execFileSync(process.execPath, [
+      tstl, "--luaTarget", "5.1", "--noImplicitSelf", "--target", "ESNext", "--lib", "ESNext",
+      "--module", "ESNext", "--moduleResolution", "Bundler", "--types", "lua-types/5.1", "--strict", "--skipLibCheck",
+      "--luaBundle", join(dir, "arrowFrame.lua"), "--luaBundleEntry", entry, "--rootDir", join(process.cwd(), "addon", "src"), "--outDir", dir, entry,
+    ], { stdio: "pipe" });
+    return readFileSync(join(dir, "arrowFrame.lua"), "utf8");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+it("adds restYards to the shown distance", async () => {
+  const lua = await createLuaWithWowStubs();
+  try {
+    await lua.doString(FAKES);
+    await lua.doString(`function loadArrowFrame(...) ${compileArrowFrame()}\nend`);
+    await lua.doString(`
+      local api = loadArrowFrame().createArrow({ arrow = { x = 50, y = 60, locked = true }, hidden = false })
+      api:setTarget({ pos = { continent = 1, x = 1100, y = 2000 }, label = "Test", restYards = 50 })
+      scripts["driver.OnUpdate"](nil, 1)
+    `);
+    const calls = String(await lua.doString(`return table.concat(calls, ";")`)).split(";");
+    expect(calls).toContain("font|SetText|150 m");
+  } finally {
+    lua.global.close();
+  }
+}, 60000);

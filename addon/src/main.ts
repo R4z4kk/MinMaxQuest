@@ -270,6 +270,8 @@ function start(): Game | null {
       },
       onTaxi: () => UnitOnTaxi("player") === true,
       clockMs: () => debugprofilestop(),
+      // A failing passage lookup disables itself once; the arrow then walks straight.
+      walkVia: (from, goal) => guard("passages", () => routing.walkVia(from, goal)),
     },
     charDb,
   );

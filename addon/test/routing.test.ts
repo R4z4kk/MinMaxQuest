@@ -124,6 +124,30 @@ describe("routing passages", () => {
     routing.completion(snapshot(elwynn(-9000, 300)));
     expect(passageRuns()).toBe(afterFirst + 1);
   });
+
+  it("walkVia reuses the origin field of the solve and runs one Dijkstra from elsewhere", () => {
+    const db = loadCharDb(null);
+    const routing = createRouting(repo, db, (q) => [spots[q.id - 1]], TRAVEL);
+    const origin = snapshot(elwynn(-8832, 478));
+    routing.completion(origin);
+    const before = passageRuns();
+    const from = elwynn(-8832, 478);
+    const solved = routing.walkVia(from, spots[2]);
+    expect(passageRuns()).toBe(before);
+    expect(routing.walkVia(elwynn(-8840, 470), spots[2])).not.toBeNull();
+    expect(passageRuns()).toBe(before + 1);
+    expect(solved).not.toBeNull();
+    for (const step of solved ?? []) expect(step.rest).toBeGreaterThan(0);
+  });
+
+  it("walkVia is null without passages or a finite position", () => {
+    const { routing } = setup();
+    routing.completion(snapshot(at(0)));
+    expect(routing.walkVia(at(0), at(500))).toBeNull();
+    const real = createRouting(repo, loadCharDb(null), (q) => [spots[q.id - 1]], TRAVEL);
+    expect(real.walkVia(elwynn(Number.NaN, 0), spots[0])).toBeNull();
+    expect(real.walkVia(spots[0], elwynn(Infinity, 0))).toBeNull();
+  });
 });
 
 describe("routing proximity perimeter", () => {

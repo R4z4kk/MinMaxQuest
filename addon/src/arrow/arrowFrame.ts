@@ -4,9 +4,11 @@ import { formatDistance, distance, heading, type WorldPos } from "../core/geomet
 import { isDisabled, reportOnce } from "../core/report";
 
 // pos null: a step without a place (craft, fish); only the label shows.
+// restYards: walking yards left from pos to the real goal, added to the shown distance.
 export interface ArrowTarget {
   pos: WorldPos | null;
   label: string;
+  restYards: number;
 }
 
 export interface ArrowApi {
@@ -94,7 +96,7 @@ export function createArrow(db: CharDb): ArrowApi {
       applyVisibility(placing);
       return;
     }
-    const yards = distance(player, goal);
+    const yards = distance(player, goal) + target.restYards;
     const key = yards < 1000 ? Math.round(yards) : KM_MARKER + Math.round(yards / 100);
     if (key !== lastKey) {
       lastKey = key;
