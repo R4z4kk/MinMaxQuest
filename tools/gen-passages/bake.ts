@@ -59,7 +59,7 @@ const ATTACH_YARDS = 16;
 const CHOKE_YARDS = 16;
 const ROUND = 10;
 
-// Nodes standing for one point, each with its straight yards to that point.
+// Nodes standing for one point, each with its walked yards to that point.
 interface Spot {
   nodes: number[];
   yards: number[];

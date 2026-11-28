@@ -135,7 +135,7 @@ describe("bakePassages", () => {
 
   it("throws when a place cannot reach the chokes of its region", () => {
     const grid = gridNav(plain(11, 1, () => "."), CELL);
-    const nav = oneWay(grid, (from, to) => columnOf(grid, from) === 8 && columnOf(grid, to) === 7);
+    const nav = oneWay(grid, (from, to) => columnOf(grid, from) === 7 && columnOf(grid, to) === 8);
     const regions = regionsBy(nav, (x) => (x <= 4 ? 0 : 1), [{ x: 5, y: 1, a: 0, b: 1 }]);
     expect(() =>
       bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(2, 1), at(10, 1)], walks: [0, 1, 64, 64], cellYards: 32, knownNoGridPath: [] }),
