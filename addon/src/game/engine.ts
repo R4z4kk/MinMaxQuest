@@ -115,6 +115,11 @@ export function describeTarget(target: Target, quest: QuestInfo | null): string 
   return `${questLabel(target.questId, quest)} · ${targetAction(target)}`;
 }
 
+export function arrowLabel(target: Target, quest: QuestInfo | null): string {
+  const plainObjective = target.kind === "objective" && target.obtain == null && target.loot == null;
+  return plainObjective && target.questId != null ? questLabel(target.questId, quest) : describeTarget(target, quest);
+}
+
 export function targetName(target: Target, get: (id: number) => QuestInfo | null): string {
   return target.questId == null ? targetAction(target) : questLabel(target.questId, get(target.questId));
 }
@@ -191,7 +196,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       else if (hop != null && hop.kind !== "walk") showArrow(hop.pos, t(HOP_LABEL[hop.kind]));
       return;
     }
-    label = describeTarget(target, targetQuest(target, (id) => deps.getQuest(id)));
+    label = arrowLabel(target, targetQuest(target, (id) => deps.getQuest(id)));
     const at = target.pos;
     if (at == null) {
       loop = null;

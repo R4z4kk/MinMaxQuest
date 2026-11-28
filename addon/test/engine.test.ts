@@ -3,7 +3,7 @@ import type { WorldPos } from "../src/core/geometry";
 import { setLocale } from "../src/core/l10n";
 import { loadCharDb } from "../src/core/storage";
 import type { QuestInfo } from "../src/data/questRepository";
-import { createEngine, sameKey, type PlayerSnapshot } from "../src/game/engine";
+import { createEngine, describeTarget, sameKey, type PlayerSnapshot } from "../src/game/engine";
 import { lostXp } from "../src/quests/followUps";
 import type { Target } from "../src/targets/completion";
 import type { TravelHop } from "../src/travel/graph";
@@ -304,6 +304,14 @@ describe("arrowTarget", () => {
     expect(engine.arrowTarget()).toBeNull();
   });
 
+  it("shows only the quest name for an objective, other labels keep the objective number", () => {
+    const objective = target(1, { kind: "objective", objectiveIndex: 1, pos: at(10) });
+    const { engine } = setup([objective], [quest(1, { name: "Wolves" })]);
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: at(10), label: "Wolves" });
+    expect(describeTarget(objective, quest(1, { name: "Wolves" }))).toBe("Wolves · objective 1");
+  });
+
   it("points at the target with the quest name and kind", () => {
     const { engine } = setup([target(1)], [quest(1, { name: "Wolves" })]);
     engine.refreshTargets(true);
@@ -358,7 +366,7 @@ describe("arrowTarget", () => {
     const objective = target(1, { kind: "objective", objectiveIndex: 2, pos: at(70), cluster });
     const { engine, world } = setup([objective], [quest(1, { name: "Boars" })]);
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toEqual({ pos: at(40), label: "Boars · objective 2" });
+    expect(engine.arrowTarget()).toEqual({ pos: at(40), label: "Boars" });
     if (world.snap != null) world.snap.pos = at(30);
     world.clock = 0.5;
     engine.refreshTargets(false);
