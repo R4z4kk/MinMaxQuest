@@ -52,6 +52,7 @@
 - **Profession items are never farmed from mobs:** for herbs, ores, skins, fish, cloth and crafted goods a quest needs, the arrow goes to the herb or mining nodes (or the creatures to skin) when you have the gathering profession, reads "Craft X ×N" or "Fish X ×N" and moves on to the next target when you have the crafting profession or Fishing (a pinned quest keeps it: the arrow then shows only that label), and otherwise reads "Buy X ×N at the Auction House" and points to the nearest auctioneer of your faction. With no auctioneer reachable, the step keeps its quest objective and a chat line says so once. Other trade goods (mob meat, hearts, eyes...) are farmed as before. Professions are read from your known spells; the level is not checked.
 - **Travel times:** walking or mount speed is assumed from your level: on foot below 40, mount at 40, epic mount at 60.
 - **Walking follows real paths:** walks between flight masters, docks and teleporters use walking distances precomputed on the game terrain by Shortest Path Forever, so mountains and enclosed zones (Mount Hyjal) are no longer crossed in a straight line. A walk from or to any other point is never estimated shorter than the real path between the nearest of those places, and places with no walking path between them are only reached by flight, boat or teleporter.
+- **Passes, bridges and zone entrances:** a walk to or from any other point is estimated through the chokepoints between regions of the terrain (also precomputed from Shortest Path Forever, no extra addon needed in game). The arrow aims at the next chokepoint and its distance is the whole walk left. The map waypoint stays on the real goal.
 
 ### Completion tab
 - Lists every quest you can still do, at any level, and keeps working past level 60.
@@ -152,7 +153,7 @@
 
 - WoW: Forever (Interface 16001)
 - [QuestieDB](https://github.com/Questie/QuestieDB)
-- Optional: [Shortest Path Forever](https://github.com/cjber/shortest-path-forever), for trip checks on walks
+- Optional: [Shortest Path Forever](https://github.com/cjber/shortest-path-forever), for trip checks on walks (not required: walking data ships with the addon)
 
 ## Roadmap
 

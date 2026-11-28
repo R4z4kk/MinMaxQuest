@@ -56,3 +56,4 @@ La règle de l'utilisateur est la suivante : prendre le vol si (marche jusqu'au 
 ## 3. Hors de ce lot
 - La carte de navigation complète de SPF (option C).
 - Le détour d'un vrai chemin dessiné sur la carte.
+- Le guidage virage par virage : voir la spec des passages (`2026-11-28-passages-design.md`, §8).
