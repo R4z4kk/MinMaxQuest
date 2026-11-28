@@ -18,7 +18,10 @@ const MAPS = [0, 1, 2991];
 const CELL_YARDS = 32;
 // Measured on map 0 (tools/gen-passages report): 1000 keeps Duskwood, Deadwind Pass, Swamp of Sorrows and the
 // Blasted Lands apart at a third of the 1.5 MB budget; 500 doubles the chokes with near-duplicates 8 yd apart.
-const OPTIONS: RegionOptions = { mergeRatio: 0.8, minRegionNodes: 1000 };
+// Chokes sampled along each frontier: CHOKE_SPACING_YARDS is the smallest of 128, 192, 256 and 320 yd whose output fits
+// MAX_BYTES once dominated edges are pruned (measured 2026-11-28, see data/passages/report.md).
+const CHOKE_SPACING_YARDS = 256;
+const OPTIONS: RegionOptions = { mergeRatio: 0.8, minRegionNodes: 1000, chokeSpacing: CHOKE_SPACING_YARDS };
 const MAX_BYTES = 1.5 * 1024 * 1024;
 const VALID_DAYS = 30;
 const MS_PER_DAY = 86400000;

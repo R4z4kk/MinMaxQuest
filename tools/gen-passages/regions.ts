@@ -7,6 +7,8 @@ import type { NavMap } from "./nav";
 export interface RegionOptions {
   mergeRatio: number;
   minRegionNodes: number;
+  // Yards: every frontier crossing lies within half of it from a choke of its region pair, widest crossings first.
+  chokeSpacing: number;
 }
 
 export interface Choke {
@@ -127,13 +129,39 @@ function checkOptions(options: RegionOptions): void {
   if (!Number.isInteger(options.minRegionNodes) || options.minRegionNodes < 0) {
     throw new Error(`gen-passages: minRegionNodes ${options.minRegionNodes} is not an integer >= 0`);
   }
+  if (!Number.isFinite(options.chokeSpacing) || options.chokeSpacing <= 0) throw new Error(`gen-passages: chokeSpacing ${options.chokeSpacing} is not a finite yards > 0`);
+}
+
+// Events come by decreasing clearance: each one not within radius of a kept crossing of its pair becomes a choke.
+function sampleFrontiers(events: { a: number[]; b: number[]; node: number[] }, px: Float64Array, py: Float64Array, radius: number): number[] {
+  const kept = new Map<string, number[]>();
+  const picked: number[] = [];
+  const bin = (pair: string, x: number, y: number): string => `${pair}|${Math.floor(x / radius)}|${Math.floor(y / radius)}`;
+  for (let p = 0; p < events.node.length; p++) {
+    const node = events.node[p];
+    const pair = `${Math.min(events.a[p], events.b[p])}:${Math.max(events.a[p], events.b[p])}`;
+    let covered = false;
+    for (let dx = -1; dx <= 1 && !covered; dx++) {
+      for (let dy = -1; dy <= 1 && !covered; dy++) {
+        const near = kept.get(bin(pair, px[node] + dx * radius, py[node] + dy * radius));
+        if (near != null) covered = near.some((other) => Math.hypot(px[other] - px[node], py[other] - py[node]) <= radius);
+      }
+    }
+    if (covered) continue;
+    const key = bin(pair, px[node], py[node]);
+    const list = kept.get(key);
+    if (list == null) kept.set(key, [node]);
+    else list.push(node);
+    picked.push(p);
+  }
+  return picked;
 }
 
 export function splitRegions(nav: NavMap, options: RegionOptions): Regions {
   checkOptions(options);
   const n = nav.nodeCount;
   const graph = buildGraph(nav);
-  const { start, to } = graph;
+  const { start, to, px, py } = graph;
   const clearance = clearanceOf(graph);
 
   const basin = new Int32Array(n).fill(-1);
@@ -217,10 +245,42 @@ export function splitRegions(nav: NavMap, options: RegionOptions): Regions {
     if (regionId[root] < 0) regionId[root] = regionCount++;
     regionOf[u] = regionId[root];
   }
-  const kept = frontiers(widest);
-  const chokes: Choke[] = kept.node.map((node, p) => {
-    const a = regionId[kept.a[p]];
-    const b = regionId[kept.b[p]];
+  // A choke is crossed through its node: sample the crossings walkable both ways, and keep only the widest crossing
+  // of a frontier that has none (a one-way drop).
+  const twoWay = (node: number, other: number): boolean => {
+    let both = false;
+    nav.forEachStep(node, (v) => {
+      if (both || regionOf[v] !== other) return;
+      nav.forEachStep(v, (back) => {
+        if (back === node) both = true;
+      });
+    });
+    return both;
+  };
+  const events: { a: number; b: number; node: number; both: boolean }[] = [];
+  const pairsBothWays = new Set<string>();
+  for (let p = 0; p < eventNode.length; p++) {
+    const a = regionId[find(eventA[p])];
+    const b = regionId[find(eventB[p])];
+    if (a === b) continue;
+    const both = twoWay(eventNode[p], b);
+    if (both) pairsBothWays.add(`${Math.min(a, b)}:${Math.max(a, b)}`);
+    events.push({ a, b, node: eventNode[p], both });
+  }
+  const crossings = { a: [] as number[], b: [] as number[], node: [] as number[] };
+  const oneWayKept = new Set<string>();
+  for (const event of events) {
+    const pair = `${Math.min(event.a, event.b)}:${Math.max(event.a, event.b)}`;
+    if (!event.both && (pairsBothWays.has(pair) || oneWayKept.has(pair))) continue;
+    if (!event.both) oneWayKept.add(pair);
+    crossings.a.push(event.a);
+    crossings.b.push(event.b);
+    crossings.node.push(event.node);
+  }
+  const chokes: Choke[] = sampleFrontiers(crossings, px, py, options.chokeSpacing / 2).map((p) => {
+    const a = crossings.a[p];
+    const b = crossings.b[p];
+    const node = crossings.node[p];
     return { pos: nav.nodePos(node), node, a: Math.min(a, b), b: Math.max(a, b) };
   });
   chokes.sort((x, y) => x.a - y.a || x.b - y.b);
