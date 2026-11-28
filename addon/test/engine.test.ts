@@ -336,6 +336,22 @@ describe("arrowTarget", () => {
     expect(engine.arrowTarget()).toEqual({ pos: at(0), label: "Use Hearthstone" });
   });
 
+  it("aims a purchase at the nearest auctioneer instead of looping through them", () => {
+    const cluster = { center: at(15), points: [at(25), at(10), at(18)] };
+    const buy = target(1, { kind: "objective", objectiveIndex: 2, pos: at(15), cluster, obtain: { how: "buy", item: "Runecloth", count: 30 } });
+    const { engine, world } = setup([buy], [quest(1)]);
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toEqual({ pos: at(10), label: "Q1 · Buy Runecloth ×30 at the Auction House" });
+    if (world.snap != null) world.snap.pos = at(11);
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(at(10));
+    if (world.snap != null) world.snap.pos = at(19);
+    world.clock = 3;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(at(18));
+  });
+
   it("cycles through the kill loop within 25 yards", () => {
     const points = [at(100), at(40)];
     const cluster = { center: at(70), points };

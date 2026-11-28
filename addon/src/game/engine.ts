@@ -79,6 +79,19 @@ export interface Engine {
 
 const OBTAIN_LABEL: Record<"buy" | "craft" | "fish", L10nKey> = { buy: "obtainBuy", craft: "obtainCraft", fish: "obtainFish" };
 
+function nearestPoint(points: WorldPos[], from: WorldPos, fallback: WorldPos): WorldPos {
+  let best = fallback;
+  let bestDist = Infinity;
+  for (const p of points) {
+    const d = distance(from, p);
+    if (d < bestDist) {
+      best = p;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
 export function targetAction(target: Target): string {
   if (target.kind === "route") return target.route?.label ?? "";
   const obtain = target.obtain;
@@ -182,10 +195,10 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       showArrow(null, label);
       return;
     }
-    if (target.cluster == null) {
+    if (target.cluster == null || target.obtain?.how === "buy") {
       loop = null;
       loopKey = "";
-      showArrow(at, label);
+      showArrow(target.cluster == null || pos == null ? at : nearestPoint(target.cluster.points, pos, at), label);
       return;
     }
     const center = target.cluster.center;
