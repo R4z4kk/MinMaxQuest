@@ -7,6 +7,7 @@ import type { PlayerQuestState } from "../quests/availability";
 import { followUps, lostXp } from "../quests/followUps";
 import { zoneProgress, type CompletionInput, type Target, type ZoneProgress } from "../targets/completion";
 import { killLoop, nextLoopIndex } from "../targets/spawns";
+import { recordUsedSpots } from "../targets/usedSpots";
 import type { TravelHop } from "../travel/graph";
 
 export const REFRESH_INTERVAL_SEC = 2;
@@ -255,6 +256,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   const fullRefresh = (): boolean => {
     const snap = deps.readPlayer();
     if (snap == null) return false;
+    recordUsedSpots(db.usedSpots, snapshot?.log ?? null, snap.log, snap.pos);
     snapshot = snap;
     const pinned = db.pinnedQuestId;
     if (pinned != null && snap.state.completed.has(pinned)) db.pinnedQuestId = null;

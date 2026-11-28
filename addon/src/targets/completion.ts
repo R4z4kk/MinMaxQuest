@@ -10,6 +10,7 @@ import {
   type PlayerQuestState,
 } from "../quests/availability";
 import { nearbyClusters, pickCluster, type SpawnCluster } from "./spawns";
+import { unusedClusters, usedSpotKey, type UsedSpots } from "./usedSpots";
 
 export type TargetKind = "accept" | "objective" | "turnin" | "route";
 export type QuestTargetKind = Exclude<TargetKind, "route">;
@@ -76,6 +77,7 @@ export interface CompletionInput {
   uiMapOf?: (zoneAreaId: number) => number | null;
   penaltyOf?: (p: WorldPos) => number;
   planFor?: PlanFor;
+  usedSpots?: UsedSpots;
 }
 
 export interface ZoneProgress {
@@ -178,8 +180,13 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
       for (const obj of q.objectives) {
         if (entry.objectivesDone.has(obj.index)) continue;
         const plan = input.planFor?.(q, obj.index) ?? null;
-        const clusters = nearbyClusters(input.clusters, clusterKey(q.id, obj.index, plan), input.origin ?? null, () => positionsFor(q, "objective", obj.index));
-        const obtain = targetObtain(plan, obj.kind === "item" ? obj.required : 1, entry.counts?.[obj.index - 1] ?? null);
+        const count = entry.counts?.[obj.index - 1] ?? null;
+        const clusters = unusedClusters(
+          nearbyClusters(input.clusters, clusterKey(q.id, obj.index, plan), input.origin ?? null, () => positionsFor(q, "objective", obj.index)),
+          input.usedSpots?.[usedSpotKey(q.id, obj.index)] ?? null,
+          count?.need ?? null,
+        );
+        const obtain = targetObtain(plan, obj.kind === "item" ? obj.required : 1, count);
         const cluster = pickCluster(clusters, timeTo);
         if (cluster != null) push(q, trivial, "objective", obj.index, cluster.center, cluster, clusters.length - 1, obtain);
         else if (obtain != null && obtain.how !== "buy") push(q, trivial, "objective", obj.index, null, null, 0, obtain);
