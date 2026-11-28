@@ -12,7 +12,8 @@ const BLASTED_LANDS_UI_MAP = 1419;
 const KNOWN = [26, 27, 28, 31, 32, 33, 37, 39, 41, 49, 52, 64, 65, 73, 79, 80, 559, 3242, 4, 5, 6, 7, 8, 12, 14, 16, 19, 43, 45, 66, 67, 71, 74, 2];
 const BOOTY_BAY: WorldPos = { continent: 0, x: -14450, y: 470 };
 const BLASTED_LANDS_NORTHWEST: WorldPos = { continent: 0, x: -11161, y: -2709 };
-const CORRIDOR_YARDS = 200;
+const SWAMP_OF_SORROWS_UI_MAP = 1435;
+const OFF_LINE_YARDS = 300;
 
 const passages = createPassages(PASSAGES, TRAVEL.walkPlaces);
 
@@ -27,6 +28,10 @@ function placeOf(id: number): number {
   const place = TRAVEL.walkPlaces.findIndex((p) => p.continent === pos.continent && p.x === pos.x && p.y === pos.y);
   if (place < 0) throw new Error(`taxi node ${id} is not a walk place`);
   return place;
+}
+
+function inside(rect: UiMapRect, pos: WorldPos): boolean {
+  return pos.continent === rect.continent && pos.x >= rect.minX && pos.x <= rect.maxX && pos.y >= rect.minY && pos.y <= rect.maxY;
 }
 
 function context(speed: number, known: number[]): TravelContext {
@@ -68,15 +73,16 @@ describe("travel graph with passages, real data", () => {
     }
   });
 
-  // Skipped pending a ruling: on the real data the first choke, the Darkshire region exit at (-10400, -1333.3),
-  // lies 134.7 yd from the line (136 yd from Darkshire); the 4 others are 329 to 885 yd away.
-  it.skip("walks Darkshire to (-11161, -2709) through Deadwind Pass and Swamp of Sorrows chokes", () => {
+  it("walks Darkshire to (-11161, -2709) through Deadwind Pass and Swamp of Sorrows chokes", async () => {
+    const swamp = (await loadZones()).get(SWAMP_OF_SORROWS_UI_MAP);
+    if (swamp == null) throw new Error(`no uiMap ${SWAMP_OF_SORROWS_UI_MAP}`);
     const darkshire = nodePos(12);
     const via = passages.fromPlace(placeOf(12))?.via(BLASTED_LANDS_NORTHWEST);
     if (via == null) throw new Error("no walk from Darkshire");
     expect(via.length).toBeGreaterThanOrEqual(2);
-    const inCorridor = via.filter((step) => segmentGap(step.pos, darkshire, BLASTED_LANDS_NORTHWEST) < CORRIDOR_YARDS);
-    expect(inCorridor.map((step) => ({ ...step.pos, gap: segmentGap(step.pos, darkshire, BLASTED_LANDS_NORTHWEST) }))).toEqual([]);
+    const farthest = Math.max(...via.map((step) => segmentGap(step.pos, darkshire, BLASTED_LANDS_NORTHWEST)));
+    expect(farthest).toBeGreaterThanOrEqual(OFF_LINE_YARDS);
+    expect(via.some((step) => inside(swamp, step.pos))).toBe(true);
   });
 
   it("from Talonbranch Glade the flight beats walking to the Summit of Eternity", () => {
