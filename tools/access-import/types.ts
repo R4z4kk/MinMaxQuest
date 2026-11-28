@@ -9,7 +9,7 @@ export interface AccessStep {
   kind: AccessStepKind;
   ref: number;
   follows: number[];
-  origin: "attune" | "questiedb";
+  origin: "attune" | "questiedb" | "cmangos";
   excludedRaces?: number;
   optional?: boolean;
   followsAny?: boolean;
@@ -25,6 +25,6 @@ export interface AccessEntry {
   steps: AccessStep[];
 }
 export interface AccessData {
-  source: { name: "Attune"; version: string; questieDb: string; verifiedOn: string; expiresOn: string };
+  source: { name: "Attune"; version: string; questieDb: string; cmangos: string; wagoBuild: string; verifiedOn: string; expiresOn: string };
   entries: AccessEntry[];
 }
