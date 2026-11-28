@@ -13,6 +13,7 @@ import type { ObtainPlan, PlanFor } from "../game/professions";
 import { isAvailable } from "../quests/availability";
 import { clusterKey, targetObtain, type CompletionInput, type Target, type TargetKind } from "../targets/completion";
 import { nearbyClusters, nearestCluster, pickCluster, type SpawnCluster } from "../targets/spawns";
+import { unusedClusters, usedSpotKey } from "../targets/usedSpots";
 import type { TaxiLeg } from "../travel/graph";
 import { follow, type FollowView } from "./follow";
 import type { EmittedStep, StepType } from "./format";
@@ -272,8 +273,12 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
 
   const clusterCache = new Map<string, SpawnCluster[]>();
 
-  const clustersOf = (quest: QuestInfo, objectiveIndex: number, plan: ObtainPlan | null, from: WorldPos | null): SpawnCluster[] =>
-    nearbyClusters(clusterCache, clusterKey(quest.id, objectiveIndex, plan), from, () => deps.positionsFor(quest, "objective", objectiveIndex));
+  const clustersOf = (quest: QuestInfo, objectiveIndex: number, plan: ObtainPlan | null, snap: PlayerSnapshot): SpawnCluster[] =>
+    unusedClusters(
+      nearbyClusters(clusterCache, clusterKey(quest.id, objectiveIndex, plan), snap.pos, () => deps.positionsFor(quest, "objective", objectiveIndex)),
+      db.usedSpots[usedSpotKey(quest.id, objectiveIndex)] ?? null,
+      snap.log.get(quest.id)?.counts?.[objectiveIndex - 1]?.need ?? null,
+    );
 
   const toTarget = (i: number, timeTo: (p: WorldPos) => number, snap: PlayerSnapshot): Target | null => {
     const s = steps[i];
@@ -292,7 +297,7 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
     let pos: WorldPos | null = stepPos;
     let cluster: SpawnCluster | null = null;
     if (quest != null && index != null) {
-      const clusters = clustersOf(quest, index, plan, snap.pos);
+      const clusters = clustersOf(quest, index, plan, snap);
       cluster = plan == null ? nearestCluster(clusters, stepPos) : pickCluster(clusters, timeTo);
       if (obtain != null && obtain.how === "buy" && (cluster == null || timeTo(cluster.center) === Infinity)) {
         reportOnce(`noAuctioneer:${obtain.item}`, t("noAuctioneer").replace("{item}", obtain.item));

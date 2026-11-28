@@ -111,6 +111,12 @@ describe("route state", () => {
     expect(loadCharDb({ route: { startIndex: 2.5, skippedSteps: "x" } }).route).toEqual({ variant: null, startIndex: 0, skippedSteps: [] });
     expect(loadCharDb({ dungeonReturns: { a: 1 } }).dungeonReturns).toEqual([]);
   });
+  it("keeps valid used spots and drops malformed ones", () => {
+    const spot = { continent: 0, x: 1, y: 2 };
+    expect(loadCharDb(null).usedSpots).toEqual({});
+    expect(loadCharDb({ usedSpots: { "6041:1": [spot], "1:1": [{ x: 1 }], "2:1": "x" } }).usedSpots).toEqual({ "6041:1": [spot] });
+    expect(loadCharDb({ usedSpots: 5 }).usedSpots).toEqual({});
+  });
 });
 
 describe("loadAccountDb", () => {

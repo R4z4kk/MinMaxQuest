@@ -126,6 +126,7 @@ export function createRouting(
           positionsFor,
           timeTo: (p) => travelTime(current.plan, current.graph, p, current.ctx),
           clusters,
+          usedSpots: db.usedSpots,
           origin: snap.pos,
           uiMapOf: (areaId) => {
             const uiMapId = repo.uiMapIdForArea(areaId);
