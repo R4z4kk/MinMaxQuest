@@ -11,7 +11,7 @@ import { createCompletionTab } from "./completionTab";
 import { wowMapDeps } from "./maps";
 import { createQuestTab } from "./questTab";
 import { createSettingsPanel, type SettingsPanel } from "./settingsPanel";
-import { COLOR, PAD, SIZE, text, UI_FEATURE } from "./theme";
+import { COLOR, PAD, SIZE, setPanelOpacity, text, UI_FEATURE } from "./theme";
 import { createWindow, type TabId, type TabView, type WindowApi } from "./window";
 
 export interface UiGame {
@@ -73,6 +73,7 @@ export function createUi(ctx: UiContext): Ui {
     const db = ctx.db();
     const account = ctx.account();
     const game = ctx.game();
+    setPanelOpacity(account.opacity / 100);
     let window: WindowApi | null = null;
     let settings: SettingsPanel | null = null;
     const notice = noticeTab(t("questieMissing"));

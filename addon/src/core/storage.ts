@@ -5,6 +5,8 @@ export interface AccountDb {
   locale: LanguageSetting;
   // Window size in percent, shared by the main window and the settings panel.
   scale: number;
+  // Panel background opacity in percent.
+  opacity: number;
 }
 
 export interface CharDb {
@@ -38,8 +40,10 @@ export interface CharDb {
   usedSpots: { [key: string]: { continent: number; x: number; y: number }[] };
 }
 
-export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100 };
+// 94 % is the BetterBags Next panel body (BetterBags sonata/themes/next/default.lua:19).
+export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 94 };
 export const SCALES = [90, 100, 115, 130, 150];
+export const OPACITIES = [60, 75, 85, 94, 100];
 export const MIN_SCALE = 80;
 export const MAX_SCALE = 150;
 
@@ -147,5 +151,6 @@ export function loadAccountDb(saved: unknown): AccountDb {
   const db = withDefaults(saved, ACCOUNT_DEFAULTS);
   if (db.locale !== "auto" && db.locale !== "enUS" && db.locale !== "frFR") db.locale = ACCOUNT_DEFAULTS.locale;
   if (Math.floor(db.scale) !== db.scale || db.scale < MIN_SCALE || db.scale > MAX_SCALE) db.scale = ACCOUNT_DEFAULTS.scale;
+  if (!OPACITIES.includes(db.opacity)) db.opacity = ACCOUNT_DEFAULTS.opacity;
   return db;
 }

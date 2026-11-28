@@ -29,6 +29,10 @@ declare function UnitClass(unit: string): LuaMultiReturn<[string, string, number
 declare function UnitFactionGroup(unit: string): LuaMultiReturn<[string | null, string | null]>;
 declare function GetMaxPlayerLevel(): number;
 declare function CreateVector2D(x: number, y: number): WowVector2D;
+declare function CreateColor(r: number, g: number, b: number, a: number): WowColor;
+interface WowColor {
+  GetRGBA(): LuaMultiReturn<[number, number, number, number]>;
+}
 declare const GetQuestGreenRange: ((this: void) => number) | null;
 declare const GetQuestsCompleted: ((this: void) => Record<number, boolean>) | null;
 declare const IsPlayerSpell: ((this: void, spellId: number) => boolean | null) | null;
@@ -162,6 +166,7 @@ interface WowRegion {
   IsShown(): boolean;
   IsVisible(): boolean;
   CreateAnimationGroup(): WowAnimationGroup;
+  SetAlpha(alpha: number): void;
 }
 
 interface WowLayered {
@@ -170,6 +175,7 @@ interface WowLayered {
 
 interface WowAnimation {
   SetDuration(seconds: number): void;
+  SetSmoothing(smoothing: "NONE" | "IN" | "OUT" | "IN_OUT"): void;
 }
 
 interface WowAnimationGroup {
@@ -179,6 +185,7 @@ interface WowAnimationGroup {
   Play(): void;
   Stop(): void;
   IsPlaying(): boolean;
+  SetScript(event: "OnFinished", handler: (() => void) | null): void;
 }
 
 interface WowLine {
@@ -194,6 +201,8 @@ interface WowTexture extends WowRegion, WowLayered {
   SetTexture(path: string | number | null): void;
   SetColorTexture(r: number, g: number, b: number, a: number): void;
   SetRotation(radians: number): void;
+  SetBlendMode(mode: "BLEND" | "ADD"): void;
+  SetGradient(orientation: "VERTICAL" | "HORIZONTAL", from: WowColor, to: WowColor): void;
 }
 
 interface WowFontString extends WowRegion, WowLayered {

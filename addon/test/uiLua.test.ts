@@ -532,7 +532,7 @@ it("locks the arrow from the settings checkbox and from the slash commands", asy
 });
 
 const SETTINGS_PANEL = "MinMaxQuestSettings";
-const PANEL_HEIGHT = 160;
+const PANEL_HEIGHT = 192;
 const PANEL_FOOTER = 22;
 const SIDEBAR = 96;
 
@@ -649,6 +649,46 @@ it("applies the stored size and changes it from the settings panel, keeping the 
     expect(point.split("|")[4]).toBe("BOTTOMLEFT");
     expect(Number(point.split("|")[5])).toBeCloseTo(x);
     expect(await s.visibilityOf("MinMaxQuestScale150")).toBe("MinMaxQuestScale150|Show");
+  } finally {
+    s.close();
+  }
+});
+
+it("paints the panels at the stored opacity and changes it from the settings panel", async () => {
+  const s = await ui(`MinMaxQuestDB = { opacity = 75 }`);
+  const bodies = async (alpha: string) => (await s.calls()).filter((c) => c === `texture|SetColorTexture|0.045|0.04|0.085|${alpha}`).length;
+  try {
+    await s.cmd("");
+    const windowPanels = await bodies("0.75");
+    expect(windowPanels).toBeGreaterThan(0);
+    await s.click("MinMaxQuestGear");
+    expect(await bodies("0.75")).toBe(windowPanels + 1);
+    await s.click(`${SETTINGS_PANEL}Sectiondisplay`);
+    await s.click("MinMaxQuestOpacity100");
+    expect(await s.run("return MinMaxQuestDB.opacity")).toBe(100);
+    expect(await bodies("1.0")).toBe(windowPanels + 1);
+    expect(await s.visibilityOf("MinMaxQuestOpacity100")).toBe("MinMaxQuestOpacity100|Show");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("fades the window out before hiding it and reopens it while it fades", async () => {
+  const s = await ui(`FADES_RUN = true`);
+  const playing = () => s.run(`local n = 0; for _, r in ipairs(layout) do if r.name == "animgroup" and r.parent == "MinMaxQuestWindow" and r.playing then n = n + 1 end end; return n`);
+  try {
+    await s.cmd("");
+    expect(await s.last("MinMaxQuestWindow|SetAlpha|")).toBe("MinMaxQuestWindow|SetAlpha|0");
+    expect(await playing()).toBe(1);
+    await s.cmd("");
+    expect(await s.visibility()).toBe("MinMaxQuestWindow|Show");
+    expect(await s.last("MinMaxQuestWindow|SetAlpha|")).toBe("MinMaxQuestWindow|SetAlpha|1");
+    await s.cmd("");
+    expect(await s.visibility()).toBe("MinMaxQuestWindow|Show");
+    expect(await s.run("return MinMaxQuestCharDB.hidden")).toBe(false);
+    expect(await playing()).toBe(0);
+    expect(await s.printed()).toBe("");
   } finally {
     s.close();
   }

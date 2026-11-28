@@ -1,12 +1,12 @@
 import { t } from "../core/l10n";
 import { guard } from "../core/report";
 import { SECTIONS, SETTINGS, type ActionSetting, type ChoiceSetting, type SettingSection, type SettingsContext, type ToggleSetting } from "./settings";
-import { button, BUTTON_HEIGHT, checkbox, COLOR, fill, FONT_TITLE, GLYPH, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE } from "./theme";
+import { button, BUTTON_HEIGHT, checkbox, COLOR, fader, fill, FONT_TITLE, GLYPH, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE, type Fader } from "./theme";
 import { scaleGrip, type Scalable } from "./window";
 
 const NAME = "MinMaxQuestSettings";
 const SETTINGS_WIDTH = 320;
-const SETTINGS_HEIGHT = 160;
+const SETTINGS_HEIGHT = 192;
 const HEADER = 26;
 const FOOTER = 22;
 const SIDEBAR = 96;
@@ -124,10 +124,10 @@ function sectionTab(parent: WowFrame, id: SettingSection, caption: string, index
   };
 }
 
-function frameChrome(frame: WowFrame): void {
+function frameChrome(frame: WowFrame, onClose: () => void): void {
   frame.SetSize(SETTINGS_WIDTH, SETTINGS_HEIGHT);
   frame.EnableMouse(true);
-  panel(frame);
+  panel(frame, SETTINGS_HEIGHT);
   const title = text(frame, SIZE.section, COLOR.title, "LEFT", FONT_TITLE);
   title.SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -7);
   title.SetText(t("settings"));
@@ -137,7 +137,7 @@ function frameChrome(frame: WowFrame): void {
   const cross = text(close, SIZE.title, COLOR.sub);
   cross.SetPoint("CENTER", close, "CENTER", 0, 0);
   cross.SetText(GLYPH.close);
-  onClick(close, () => frame.Hide());
+  onClick(close, onClose);
   hline(frame, -HEADER);
   hline(frame, FOOTER, "BOTTOM");
   const divider = frame.CreateTexture(null, "BORDER");
@@ -152,7 +152,7 @@ function frameChrome(frame: WowFrame): void {
 
 // One generic panel draws every entry of SETTINGS, grouped by section: sections on the left, the chosen one's settings on the right.
 export function createSettingsPanel(window: Scalable, ctx: SettingsContext): SettingsPanel {
-  let frame: WowFrame | null = null;
+  let frame: { frame: WowFrame; fade: Fader } | null = null;
   let active: SettingSection = SECTIONS[0].id;
   let rows: Row[] = [];
   let tabs: SectionTab[] = [];
@@ -166,10 +166,11 @@ export function createSettingsPanel(window: Scalable, ctx: SettingsContext): Set
     }
   };
 
-  const build = (): WowFrame => {
+  const build = (): { frame: WowFrame; fade: Fader } => {
     const created = CreateFrame("Frame", NAME, window.frame);
     created.SetPoint("TOPRIGHT", window.frame, "TOPLEFT", -GAP_TO_WINDOW, 0);
-    frameChrome(created);
+    const fade = fader(created);
+    frameChrome(created, () => fade.hide());
     tabs = SECTIONS.map((section, i) =>
       sectionTab(created, section.id, t(section.label), i, () => {
         active = section.id;
@@ -178,21 +179,22 @@ export function createSettingsPanel(window: Scalable, ctx: SettingsContext): Set
     );
     rows = buildRows(created, ctx, draw);
     scaleGrip(created, `${NAME}Grip`, window);
+    created.Hide();
     // Closes with the window instead of reopening with it.
     created.SetScript("OnHide", () => guard(UI_FEATURE, () => created.Hide()));
     UISpecialFrames.push(NAME);
-    return created;
+    return { frame: created, fade };
   };
 
   return {
     toggle() {
-      if (frame != null && frame.IsShown()) {
-        frame.Hide();
+      if (frame != null && frame.frame.IsShown() && !frame.fade.closing()) {
+        frame.fade.hide();
         return;
       }
       const current = frame ?? build();
       frame = current;
-      current.Show();
+      current.fade.show();
       draw();
     },
   };

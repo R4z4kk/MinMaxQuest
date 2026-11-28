@@ -1,6 +1,7 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
 import { currentLocale, resolveLanguage, t, type L10nKey } from "../core/l10n";
-import { SCALES, type AccountDb, type CharDb } from "../core/storage";
+import { OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
+import { setPanelOpacity } from "./theme";
 
 export interface SettingsContext {
   db: CharDb;
@@ -116,6 +117,16 @@ export const SETTINGS: Setting[] = [
     get: (ctx) => ctx.account.scale,
     set(ctx, value) {
       if (typeof value === "number") ctx.setScale(value);
+    },
+  },
+  {
+    id: "Opacity", section: "display", label: "panelOpacity", kind: "choice",
+    choices: OPACITIES.map((percent) => ({ value: percent, caption: fixed(`${percent}%`) })),
+    get: (ctx) => ctx.account.opacity,
+    set(ctx, value) {
+      if (typeof value !== "number") return;
+      ctx.account.opacity = value;
+      setPanelOpacity(value / 100);
     },
   },
   {

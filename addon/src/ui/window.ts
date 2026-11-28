@@ -1,7 +1,7 @@
 import { t, type L10nKey } from "../core/l10n";
 import { guard } from "../core/report";
 import { MAX_SCALE, MIN_SCALE, type AccountDb, type CharDb } from "../core/storage";
-import { COLOR, FONT_TITLE, fill, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT, WINDOW_WIDTH } from "./theme";
+import { COLOR, fader, FONT_TITLE, fill, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT, WINDOW_WIDTH } from "./theme";
 
 export type TabId = CharDb["tab"];
 
@@ -123,7 +123,8 @@ export function createWindow(
   frame.SetScale(account.scale / 100);
   frame.SetFrameStrata("MEDIUM");
   frame.SetClampedToScreen(true);
-  panel(frame);
+  panel(frame, WINDOW_HEIGHT);
+  const fade = fader(frame);
   if (db.window != null) frame.SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.window.x, db.window.y);
   else frame.SetPoint("TOPRIGHT", UIParent, "RIGHT", -40, 200);
   frame.SetMovable(true);
@@ -227,13 +228,13 @@ export function createWindow(
     scale: () => account.scale,
     setScale: (percent) => setScale(percent),
     setTab: (tab) => setTab(tab),
-    isShown: () => frame.IsShown(),
+    isShown: () => frame.IsShown() && !fade.closing(),
     setShown(shown) {
       if (!shown) {
-        frame.Hide();
+        fade.hide();
         return;
       }
-      frame.Show();
+      fade.show();
       setTab(db.tab);
     },
     syncQuestTab() {
