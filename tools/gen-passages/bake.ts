@@ -25,6 +25,8 @@ export interface BakeInput {
   walks: number[];
   cellYards: number;
   knownNoGridPath: KnownNoGridPath[];
+  // Drop the choke edges pruneDominatedEdges finds redundant, after rounding to the shipped yards.
+  pruneEdges: boolean;
 }
 
 export interface MapStats {
@@ -33,6 +35,7 @@ export interface MapStats {
   regions: number;
   chokes: number;
   chokeEdges: number;
+  keptEdges: number;
   places: number;
   walkScale: number | null;
   samples: number;
@@ -451,6 +454,30 @@ export class ChokeGraph {
     return { yards: best.yards, chokes };
   }
 
+  // Cheapest yards from one choke to every choke, Infinity when not connected.
+  distances(from: number): number[] {
+    const dist = new Array<number>(this.out.length).fill(Infinity);
+    const done = new Array<boolean>(this.out.length).fill(false);
+    dist[from] = 0;
+    const heap: [number, number][] = [[0, from]];
+    while (heap.length > 0) {
+      let best = 0;
+      for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[best][0]) best = i;
+      const [du, u] = heap[best];
+      heap[best] = heap[heap.length - 1];
+      heap.pop();
+      if (done[u]) continue;
+      done[u] = true;
+      for (const { to, yards } of this.out[u]) {
+        if (du + yards < dist[to]) {
+          dist[to] = du + yards;
+          heap.push([dist[to], to]);
+        }
+      }
+    }
+    return dist;
+  }
+
   placeSeeds(place: number, side: 2 | 3): Map<number, number> {
     const seeds = new Map<number, number>();
     const { placeChokes } = this.baked;
@@ -467,6 +494,47 @@ export class ChokeGraph {
     if (region[from] === region[to]) return { yards: 0, chokes: [] };
     return this.route(this.placeSeeds(from, 2), this.placeSeeds(to, 3));
   }
+}
+
+const PRUNE_EPSILON = 1e-6;
+
+// Drops a -> c when a kept a -> b -> c, b bordering a region a and c share, costs no more. Longest edges go first
+// and each test reads the edges still kept, so every shortest walk over the chokes keeps its yards and reachability.
+export function pruneDominatedEdges(chokes: number[], chokeEdges: number[]): { edges: number[]; removed: number } {
+  const count = chokes.length / 5;
+  const out: Map<number, number>[] = Array.from({ length: count }, () => new Map<number, number>());
+  for (let i = 0; i < chokeEdges.length; i += 3) {
+    const [a, c, yards] = [chokeEdges[i], chokeEdges[i + 1], chokeEdges[i + 2]];
+    if (!(a >= 0 && a < count && c >= 0 && c < count) || !(yards >= 0)) throw new Error(`gen-passages: bad choke edge ${a} -> ${c} (${yards} yd)`);
+    if (out[a].has(c)) throw new Error(`gen-passages: choke edge ${a} -> ${c} listed twice`);
+    out[a].set(c, yards);
+  }
+  const borders = (choke: number, region: number): boolean => chokes[choke * 5 + 3] === region || chokes[choke * 5 + 4] === region;
+  const order = Array.from({ length: chokeEdges.length / 3 }, (_, k) => k).sort((x, y) => chokeEdges[y * 3 + 2] - chokeEdges[x * 3 + 2] || x - y);
+  let removed = 0;
+  for (const k of order) {
+    const [a, c, yards] = [chokeEdges[k * 3], chokeEdges[k * 3 + 1], chokeEdges[k * 3 + 2]];
+    const shared = [chokes[a * 5 + 3], chokes[a * 5 + 4]].filter((region) => borders(c, region));
+    for (const [b, first] of out[a]) {
+      if (b === c || !shared.some((region) => borders(b, region))) continue;
+      const second = out[b].get(c);
+      if (second != null && first + second <= yards + PRUNE_EPSILON) {
+        out[a].delete(c);
+        removed++;
+        break;
+      }
+    }
+  }
+  const edges: number[] = [];
+  for (let i = 0; i < chokeEdges.length; i += 3) if (out[chokeEdges[i]].has(chokeEdges[i + 1])) edges.push(chokeEdges[i], chokeEdges[i + 1], chokeEdges[i + 2]);
+  return { edges, removed };
+}
+
+// Yards of the cheapest walk over the chokes from each choke to each other, Infinity when none.
+export function chokeDistances(chokes: number[], chokeEdges: number[]): number[][] {
+  const graph = new ChokeGraph({ chokes, chokeEdges, placeRegion: [], placeChokes: [] });
+  const count = chokes.length / 5;
+  return Array.from({ length: count }, (_, from) => graph.distances(from));
 }
 
 const MIRROR_PENALTY = 1e9;
@@ -669,6 +737,7 @@ export function bakePassages(input: BakeInput): Baked {
       regions: regions.regionCount,
       chokes: regions.chokes.length,
       chokeEdges: edges.size,
+      keptEdges: edges.size,
       places: places.length,
       walkScale: mapSamples.length > 0 ? median(mapSamples) : null,
       samples: mapSamples.length,
@@ -713,5 +782,10 @@ export function bakePassages(input: BakeInput): Baked {
   const scaled = (yards: number): number => (yards === Infinity ? -1 : Math.round(yards * walkScale));
   for (let i = 2; i < chokeEdges.length; i += 3) chokeEdges[i] = scaled(chokeEdges[i]);
   const placeChokes = rawPlaceChokes.map((value, i) => (i % 4 >= 2 ? scaled(value) : value));
-  return { walkScale, maps, chokes, chokeEdges, placeRegion, placeChokes, stats, noGridPath, mirroredEdges, mirroredSides };
+  const shipped = input.pruneEdges ? pruneDominatedEdges(chokes, chokeEdges).edges : chokeEdges;
+  for (const map of stats) {
+    map.keptEdges = 0;
+    for (let i = 0; i < shipped.length; i += 3) if (chokes[shipped[i] * 5] === map.continent) map.keptEdges++;
+  }
+  return { walkScale, maps, chokes, chokeEdges: shipped, placeRegion, placeChokes, stats, noGridPath, mirroredEdges, mirroredSides };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WorldPos } from "../../addon/src/core/geometry";
 import { decodeRow, encodeRow } from "../../addon/src/travel/passageRows";
-import { bakePassages } from "./bake";
+import { bakePassages, chokeDistances, pruneDominatedEdges } from "./bake";
 import { gridNav, plain } from "./gridNav";
 import type { NavMap } from "./nav";
 import type { Regions } from "./regions";
@@ -51,7 +51,7 @@ describe("bakePassages", () => {
     const regions = regionsBy(nav, () => 0, []);
     const walkPlaces = [at(1, 2), at(11, 2), at(21, 2)];
     const walks = [0, 1, 88, 88, 1, 2, 96, 96, 0, 2, 224, 224];
-    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces, walks, cellYards: 32, knownNoGridPath: [] });
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces, walks, cellYards: 32, knownNoGridPath: [], pruneEdges: true });
     expect(bake.walkScale).toBeCloseTo(1.2, 10);
     expect(bake.placeRegion).toEqual([0, 0, 0]);
   });
@@ -61,7 +61,7 @@ describe("bakePassages", () => {
     const regions = regionsBy(nav, (x) => (x < 5 ? 0 : 1), []);
     const walkPlaces = [at(1, 1), at(2, 2), at(3, 3), at(7, 1), at(1, 4), at(8, 4)];
     const walks = [0, 1, 10, 10, 3, 5, 30, 30, 2, 3, 50, -1, 5, 4, -1, 60];
-    expect(() => bakePassages({ maps: [{ nav, regions }], walkPlaces, walks, cellYards: 32, knownNoGridPath: [] })).toThrow(
+    expect(() => bakePassages({ maps: [{ nav, regions }], walkPlaces, walks, cellYards: 32, knownNoGridPath: [], pruneEdges: true })).toThrow(
       /place 2 -> place 3[\s\S]*place 5 -> place 4/,
     );
   });
@@ -70,7 +70,7 @@ describe("bakePassages", () => {
     const nav = gridNav(plain(10, 10, () => "."), CELL);
     const regions = regionsBy(nav, () => 0, []);
     const walkPlaces = [at(1, 1), { continent: 0, x: 500, y: 500 }, { continent: 0, x: -40, y: 20 }];
-    expect(() => bakePassages({ maps: [{ nav, regions }], walkPlaces, walks: [], cellYards: 32, knownNoGridPath: [] })).toThrow(/place 1 [\s\S]*place 2 /);
+    expect(() => bakePassages({ maps: [{ nav, regions }], walkPlaces, walks: [], cellYards: 32, knownNoGridPath: [], pruneEdges: true })).toThrow(/place 1 [\s\S]*place 2 /);
   });
 
   it("rows round-trip", () => {
@@ -92,7 +92,7 @@ describe("bakePassages", () => {
       { x: 21, y: 20, a: 1, b: 2 },
     ]);
     const walkPlaces = [at(5, 1), at(15, 1)];
-    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces, walks: [0, 1, 100, 100], cellYards: 32, knownNoGridPath: [] });
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces, walks: [0, 1, 100, 100], cellYards: 32, knownNoGridPath: [], pruneEdges: true });
     expect(bake.walkScale).toBeCloseTo(1.25, 10);
     const edges: number[][] = [];
     for (let i = 0; i < bake.chokeEdges.length; i += 3) edges.push(bake.chokeEdges.slice(i, i + 3));
@@ -112,7 +112,7 @@ describe("bakePassages", () => {
       { x: 2, y: 1, a: 0, b: 1 },
       { x: 21, y: 20, a: 1, b: 2 },
     ]);
-    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(5, 1), at(15, 1)], walks: [0, 1, 80, 80], cellYards: 32, knownNoGridPath: [] });
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(5, 1), at(15, 1)], walks: [0, 1, 80, 80], cellYards: 32, knownNoGridPath: [], pruneEdges: true });
     const edges: number[][] = [];
     for (let i = 0; i < bake.chokeEdges.length; i += 3) edges.push(bake.chokeEdges.slice(i, i + 3));
     expect(edges.find(([from, to]) => from === 1 && to === 0)?.[2]).toBeCloseTo((36 + Math.SQRT2) * CELL, 0);
@@ -126,7 +126,7 @@ describe("bakePassages", () => {
       return (fx === 9 && tx === 8 && ty <= 3) || (fy === 4 && ty === 3 && tx >= 6 && tx <= 8);
     });
     const regions = regionsBy(nav, (x) => (x <= 5 ? 0 : 1), [{ x: 6, y: 1, a: 0, b: 1 }]);
-    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(2, 3), at(10, 5)], walks: [0, 1, 80, 80], cellYards: 32, knownNoGridPath: [] });
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(2, 3), at(10, 5)], walks: [0, 1, 80, 80], cellYards: 32, knownNoGridPath: [], pruneEdges: true });
     expect(bake.mirroredEdges).toEqual([]);
     expect(bake.mirroredSides).toHaveLength(1);
     expect(bake.mirroredSides[0]).toMatch(/^place 1 to choke 0/);
@@ -138,7 +138,7 @@ describe("bakePassages", () => {
     const nav = oneWay(grid, (from, to) => columnOf(grid, from) === 7 && columnOf(grid, to) === 8);
     const regions = regionsBy(nav, (x) => (x <= 4 ? 0 : 1), [{ x: 5, y: 1, a: 0, b: 1 }]);
     expect(() =>
-      bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(2, 1), at(10, 1)], walks: [0, 1, 64, 64], cellYards: 32, knownNoGridPath: [] }),
+      bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(2, 1), at(10, 1)], walks: [0, 1, 64, 64], cellYards: 32, knownNoGridPath: [], pruneEdges: true }),
     ).toThrow(/do not connect[\s\S]*place 0 -> place 1/);
   });
 
@@ -148,7 +148,7 @@ describe("bakePassages", () => {
     const regions = regionsBy(nav, () => 0, []);
     const walkPlaces = [at(2, 1), at(10, 1)];
     const bake = (known: { continent: number; x: number; y: number; reason: string }[]) =>
-      bakePassages({ maps: [{ nav, regions }], walkPlaces, walks: [0, 1, 64, 64], cellYards: 32, knownNoGridPath: known });
+      bakePassages({ maps: [{ nav, regions }], walkPlaces, walks: [0, 1, 64, 64], cellYards: 32, knownNoGridPath: known, pruneEdges: true });
     expect(() => bake([])).toThrow(/no navmesh path[\s\S]*place 1 -> place 0/);
     const listed = bake([{ ...walkPlaces[0], reason: "test tower" }]);
     expect(listed.noGridPath.join("\n")).toMatch(/place 1 -> place 0.*test tower/);
@@ -159,7 +159,7 @@ describe("bakePassages", () => {
   it("gives each 32 yd cell the majority region of its ground nodes", () => {
     const nav = gridNav(plain(8, 4, () => "."), CELL);
     const regions = regionsBy(nav, (x, y) => (x <= 3 || (x === 4 && y <= 3) ? 0 : 1), []);
-    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(1, 1), at(2, 1)], walks: [0, 1, 8, 8], cellYards: 32, knownNoGridPath: [] });
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(1, 1), at(2, 1)], walks: [0, 1, 8, 8], cellYards: 32, knownNoGridPath: [], pruneEdges: true });
     const [map] = bake.maps;
     expect(map.cellYards).toBe(32);
     const cells = map.rows.map(decodeRow);
@@ -179,7 +179,7 @@ describe("bakePassages", () => {
       { x: 9, y: 2, a: 1, b: 2 },
       { x: 14, y: 2, a: 2, b: 3 },
     ]);
-    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(1, 1), at(2, 1)], walks: [0, 1, 8, 8], cellYards: 32, knownNoGridPath: [] });
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(1, 1), at(2, 1)], walks: [0, 1, 8, 8], cellYards: 32, knownNoGridPath: [], pruneEdges: true });
     const edges: number[][] = [];
     for (let i = 0; i < bake.chokeEdges.length; i += 3) edges.push(bake.chokeEdges.slice(i, i + 2));
     expect(edges).toContainEqual([2, 1]);
@@ -194,7 +194,7 @@ describe("bakePassages", () => {
       { x: 5, y: 1, a: 0, b: 1 },
       { x: 5, y: 11, a: 0, b: 1 },
     ]);
-    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(2, 1), at(2, 3)], walks: [0, 1, 16, 16], cellYards: 32, knownNoGridPath: [] });
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(2, 1), at(2, 3)], walks: [0, 1, 16, 16], cellYards: 32, knownNoGridPath: [], pruneEdges: true });
     expect(bake.walkScale).toBeCloseTo(1, 10);
     const yards = (from: number, to: number): number | null => {
       for (let i = 0; i < bake.chokeEdges.length; i += 3) if (bake.chokeEdges[i] === from && bake.chokeEdges[i + 1] === to) return bake.chokeEdges[i + 2];
@@ -202,5 +202,44 @@ describe("bakePassages", () => {
     };
     expect(yards(0, 1)).toBeLessThanOrEqual(10 * CELL);
     expect(yards(1, 0)).toBeLessThanOrEqual(10 * CELL);
+  });
+});
+
+describe("pruneDominatedEdges", () => {
+  // Chokes 0..3 border region 7; 4 shares only region 8 with choke 3.
+  const chokes = [0, 0, 0, 7, 1, 0, 10, 0, 7, 2, 0, 20, 0, 7, 3, 0, 30, 0, 7, 8, 0, 40, 0, 8, 9];
+
+  it("drops an edge another choke of its region matches or beats, keeps the rest", () => {
+    const edges = [0, 1, 10, 1, 2, 10, 0, 2, 20, 0, 3, 31, 2, 3, 10, 3, 0, 30, 3, 4, 10, 4, 3, 10];
+    const pruned = pruneDominatedEdges(chokes, edges);
+    expect(pruned.removed).toBe(2);
+    expect(pruned.edges).toEqual([0, 1, 10, 1, 2, 10, 2, 3, 10, 3, 0, 30, 3, 4, 10, 4, 3, 10]);
+    expect(chokeDistances(chokes, pruned.edges)).toEqual(chokeDistances(chokes, edges));
+  });
+
+  it("never drops both edges of a zero-yard pair", () => {
+    const edges = [0, 1, 0, 1, 0, 0, 0, 2, 5, 1, 2, 5];
+    const pruned = pruneDominatedEdges(chokes, edges);
+    expect(chokeDistances(chokes, pruned.edges)).toEqual(chokeDistances(chokes, edges));
+  });
+
+  it("leaves every shortest walk over the chokes unchanged on a random graph", () => {
+    let seed = 7;
+    const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const count = 40;
+    const many: number[] = [];
+    for (let c = 0; c < count; c++) many.push(0, random() * 500, random() * 500, Math.floor(random() * 4), 4 + Math.floor(random() * 4));
+    const edges: number[] = [];
+    for (let a = 0; a < count; a++) {
+      for (let c = 0; c < count; c++) {
+        const shared = [many[a * 5 + 3], many[a * 5 + 4]].some((region) => region === many[c * 5 + 3] || region === many[c * 5 + 4]);
+        if (a === c || !shared || random() < 0.3) continue;
+        const straight = Math.hypot(many[a * 5 + 1] - many[c * 5 + 1], many[a * 5 + 2] - many[c * 5 + 2]);
+        edges.push(a, c, Math.round(straight * (1 + random() * 0.5)));
+      }
+    }
+    const pruned = pruneDominatedEdges(many, edges);
+    expect(pruned.removed).toBeGreaterThan(0);
+    expect(chokeDistances(many, pruned.edges)).toEqual(chokeDistances(many, edges));
   });
 });
