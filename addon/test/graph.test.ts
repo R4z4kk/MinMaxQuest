@@ -391,6 +391,37 @@ describe("passages fallback", () => {
   });
 });
 
+describe("targets only farther slots reach", () => {
+  // One row of 100 yd cells along y: island top 0 | 2, then sea 1 | 3; each pair is its own landmass.
+  const origin = pos(50, 20);
+  const top = pos(50, 80);
+  const shore = pos(50, 350);
+  const target = pos(50, 850);
+  const mainland = [pos(50, 800), pos(50, 880), pos(50, 900)];
+  const places = [top, shore, ...mainland];
+  const travel = data({
+    taxiNodes: mainland.map((p, i) => ({ id: i + 1, name: `M${i + 1}`, pos: p, faction: "AH" as const })),
+    portals: [{ name: "down", from: top, to: shore }],
+    walkPlaces: places,
+  });
+  const passages = createPassages(
+    {
+      ...EMPTY_PASSAGES,
+      maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 100, cols: 10, rows: ["0*2,2,1*6,3"] }],
+      chokes: [0, 50, 250, 0, 2, 0, 50, 950, 1, 3],
+      placeRegion: [0, 1, 1, 1, 1],
+    },
+    places,
+  );
+
+  it("walks from a reached slot beyond the 3 nearest when they and the direct walk cannot", () => {
+    const ctx = context({ knownTaxiNodes: new Set([1, 2, 3]) });
+    const { time, hop } = evaluateWith(travel, ctx, origin, target, passages);
+    expect(time).toBeCloseTo(60 * WALK + CONSTANTS.portalSec.value + 500 * WALK, 6);
+    expect(hop?.kind).toBe("portal");
+  });
+});
+
 describe("portal factions", () => {
   const portal = (faction: "A" | "H") => data({ portals: [{ name: "gated", faction, from: pos(100, 0), to: pos(3000, 0) }] });
 

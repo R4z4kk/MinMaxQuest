@@ -492,6 +492,23 @@ function bestApproach(plan: TravelPlan, graph: TravelGraph, target: WorldPos, ct
       bestId = id;
     }
   }
+  if (graph.bestCost !== Infinity || passages == null) return bestId;
+
+  // Rare: only a farther reached place walks there, like a shore under a portal from an island.
+  for (let slot = 0; slot < graph.slotCount - 1; slot++) {
+    const place = graph.slotPlace[slot];
+    if (place < 0 || graph.positions[slot].continent !== target.continent) continue;
+    const id = graph.ids[slot];
+    const time = plan.times.get(id);
+    if (time == null || time >= graph.bestCost) continue;
+    const yards = passages.fromPlace(place)?.yardsTo(target);
+    if (yards == null || yards === Infinity) continue;
+    const cost = time + yards / ctx.speed;
+    if (cost < graph.bestCost && (!detour || departureOf(plan, id)?.kind !== WALK)) {
+      graph.bestCost = cost;
+      bestId = id;
+    }
+  }
   return bestId;
 }
 

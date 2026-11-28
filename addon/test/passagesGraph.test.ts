@@ -18,6 +18,11 @@ const OFF_LINE_YARDS = 300;
 // Innkeeper Thulfram, Aerie Peak (Hinterlands 14.15, 41.57), from the Badlands as the Alliance trunk walks it at level 44.
 const AERIE_PEAK_INNKEEPER: WorldPos = { continent: 0, x: 400, y: -2120 };
 const BADLANDS: WorldPos = { continent: 0, x: -6989, y: -3314 };
+// Horde trunk e0d1x0 medium, block d:719 at level 23: Darnassus to the Blackfathom Deeps entrance, out through Rut'theran.
+const DARNASSUS: WorldPos = { continent: 1, x: 10061.5385, y: 2352.2912 };
+const BLACKFATHOM_DEEPS: WorldPos = { continent: 1, x: 4127.152, y: 863.785 };
+const HORDE_KNOWN = [23, 25, 80, 29, 61, 58, 77, 10];
+const SEPULCHER_HEARTH: WorldPos = { continent: 0, x: 511.16, y: 1636.44 };
 
 const passages = createPassages(PASSAGES, TRAVEL.walkPlaces);
 
@@ -112,5 +117,11 @@ describe("travel graph with passages, real data", () => {
     const ctx = context(travelSpeed(44), TRAVEL.taxiNodes.map((node) => node.id));
     const graph = buildGraph(TRAVEL, ctx, passages);
     expect(Number.isFinite(travelTime(solveFrom(graph, BADLANDS, ctx), graph, AERIE_PEAK_INNKEEPER, ctx))).toBe(true);
+  });
+
+  it("leaves Darnassus for Blackfathom Deeps as the Horde trunk does at level 23", () => {
+    const ctx: TravelContext = { ...context(travelSpeed(23), HORDE_KNOWN), faction: "H", hearth: { ready: false, pos: SEPULCHER_HEARTH } };
+    const graph = buildGraph(TRAVEL, ctx, passages);
+    expect(Number.isFinite(travelTime(solveFrom(graph, DARNASSUS, ctx), graph, BLACKFATHOM_DEEPS, ctx))).toBe(true);
   });
 });
