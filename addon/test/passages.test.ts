@@ -66,8 +66,10 @@ describe("passages", () => {
     expect(passages.regionAt(pos(5, 25, 1))).toBeNull();
   });
 
-  it("unconnected regions cost Infinity", () => {
-    const passages = createPassages(data(), PLACES);
+  it("unconnected landmasses cost Infinity", () => {
+    // D splits into D (3) | E (4) joined by choke 2 with no edge: a landmass of its own.
+    const island = data({ maps: [{ ...data().maps[0], rows: ["-,0*3,1*4,2*4", "0*4,1*4,2*4", "0*4,1*4,2*4", "3*2,4*2,1*4,2*4"] }], chokes: [...data().chokes, 0, 35, 20, 3, 4] });
+    const passages = createPassages(island, PLACES);
     const inD = pos(35, 15);
     const fromA = passages.fromPoint(pos(14, 8));
     expect(fromA?.yardsTo(inD)).toBe(Infinity);
@@ -77,10 +79,33 @@ describe("passages", () => {
     expect(fromD?.yardsTo(pos(25, 55))).toBe(Infinity);
   });
 
-  it("keeps one-way drops one-way", () => {
-    const passages = createPassages(data({ chokeEdges: [0, 1, AB_TO_BC] }), PLACES);
-    expect(passages.fromPoint(pos(14, 8))?.yardsTo(pos(27, 113))).toBeCloseTo(walk(pos(14, 8), AB) + AB_TO_BC + walk(BC, pos(27, 113)), 9);
-    expect(passages.fromPoint(pos(27, 113))?.yardsTo(pos(14, 8))).toBe(Infinity);
+  it("one-way pockets and chokeless regions count as no region for a free point", () => {
+    // Choke 2 joins A to D; inside A it leads to choke 0 but cannot be reached from it, so D can be left, not entered.
+    const pocket = data({ chokes: [...data().chokes, 0, 30, 15, 0, 3], chokeEdges: [...data().chokeEdges, 2, 0, 20] });
+    const inD = pos(35, 15);
+    for (const passages of [createPassages(pocket, PLACES), createPassages(data(), PLACES)]) {
+      expect(passages.regionAt(inD)).toBe(3);
+      expect(passages.fromPoint(inD)).toBeNull();
+      const fromA = passages.fromPoint(pos(14, 8));
+      expect(fromA?.yardsTo(inD)).toBeNull();
+      expect(fromA?.via(inD)).toBeNull();
+      expect(passages.fromPlace(0)?.yardsTo(inD)).toBeNull();
+      expect(passages.fromPlace(2)?.yardsToPlace(2)).toBe(0);
+    }
+    const sink = createPassages(data({ chokes: [...data().chokes, 0, 30, 15, 0, 3], chokeEdges: [...data().chokeEdges, 0, 2, 20] }), PLACES);
+    expect(sink.fromPoint(inD)).toBeNull();
+    expect(sink.fromPoint(pos(14, 8))?.yardsTo(inD)).toBeNull();
+  });
+
+  it("keeps one-way drops one-way inside the core", () => {
+    // B's drop 0 -> 1 is closed into a cycle by a long way back through choke 2, joining C to A off the map.
+    const far = pos(200, 200);
+    const ring = data({ chokes: [...data().chokes, 0, far.x, far.y, 2, 0], chokeEdges: [0, 1, AB_TO_BC, 1, 2, 500, 2, 0, 500] });
+    const passages = createPassages(ring, PLACES);
+    const p = pos(14, 8);
+    const q = pos(27, 113);
+    expect(passages.fromPoint(p)?.yardsTo(q)).toBeCloseTo(walk(p, AB) + AB_TO_BC + walk(BC, q), 9);
+    expect(passages.fromPoint(q)?.yardsTo(p)).toBeCloseTo(walk(q, far) + walk(far, p), 9);
   });
 
   it("fromPlace uses placeChokes yards and is computed once", () => {

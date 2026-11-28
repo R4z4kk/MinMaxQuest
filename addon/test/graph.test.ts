@@ -383,7 +383,7 @@ describe("passages fallback", () => {
 
   it("falls back on a non-finite origin or target instead of raising", () => {
     const ctx = context();
-    const graph = buildGraph(data({}), ctx, createPassages({ ...EMPTY_PASSAGES, maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 10, cols: 1, rows: ["0"] }] }, []));
+    const graph = buildGraph(data({}), ctx, createPassages({ ...EMPTY_PASSAGES, maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 10, cols: 2, rows: ["0,1"] }], chokes: [0, 5, 10, 0, 1] }, []));
     expect(() => travelTime(solveFrom(graph, pos(NaN, 0), ctx), graph, pos(5, 5), ctx)).not.toThrow();
     const plan = solveFrom(graph, pos(5, 5), ctx);
     expect(plan.originField).not.toBeNull();

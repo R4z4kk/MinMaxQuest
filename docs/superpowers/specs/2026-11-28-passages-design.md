@@ -96,6 +96,7 @@ Date : 2026-11-28. Demande de l'utilisateur après des essais en jeu. La flèche
   - **Même région :** ligne droite × `detourFactor` (1,25), comme aujourd'hui.
   - **Régions différentes et reliées :** plus court chemin sur le graphe des goulots. Les arêtes de départ et d'arrivée sont en ligne droite × 1,25 entre le point et les goulots de sa région.
   - **Régions non reliées :** la marche est impossible, à coût infini.
+  - **Poche à sens unique :** une région hors de la plus grande composante fortement connexe des goulots de sa masse de terre (on en sort sans pouvoir y entrer, ou l'inverse), qui est un artefact de la carte de navigation, compte comme « aucune région » pour un point libre. **[choix contrôleur]**
   - **Un des points sans région :** on garde l'estimation d'aujourd'hui (`freeToPlaceYards` / `freeToFreeYards`). On ne perd rien.
 - **Entre deux lieux fixes,** on garde les temps de Walks.lua : ce sont déjà de vrais chemins, avec les routes.
 - **Coût :**

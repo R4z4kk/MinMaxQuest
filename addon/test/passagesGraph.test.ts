@@ -4,7 +4,8 @@ import { CONSTANTS } from "../src/core/constants";
 import type { WorldPos } from "../src/core/geometry";
 import { PASSAGES } from "../src/data/generated/passages";
 import { TRAVEL } from "../src/data/generated/travel";
-import { buildGraph, firstHop, solveFrom, taxiDestination, type TravelContext } from "../src/travel/graph";
+import { travelSpeed } from "../src/game/routing";
+import { buildGraph, firstHop, solveFrom, taxiDestination, travelTime, type TravelContext } from "../src/travel/graph";
 import { createPassages } from "../src/travel/passages";
 import { loadZones, zonePercentToWorld, type UiMapRect } from "../../tools/route-builder/ingest/zones";
 
@@ -14,6 +15,9 @@ const BOOTY_BAY: WorldPos = { continent: 0, x: -14450, y: 470 };
 const BLASTED_LANDS_NORTHWEST: WorldPos = { continent: 0, x: -11161, y: -2709 };
 const SWAMP_OF_SORROWS_UI_MAP = 1435;
 const OFF_LINE_YARDS = 300;
+// Innkeeper Thulfram, Aerie Peak (Hinterlands 14.15, 41.57), from the Badlands as the Alliance trunk walks it at level 44.
+const AERIE_PEAK_INNKEEPER: WorldPos = { continent: 0, x: 400, y: -2120 };
+const BADLANDS: WorldPos = { continent: 0, x: -6989, y: -3314 };
 
 const passages = createPassages(PASSAGES, TRAVEL.walkPlaces);
 
@@ -102,5 +106,11 @@ describe("travel graph with passages, real data", () => {
     const yards = passages.fromPoint(nodePos(6))?.yardsTo(nodePos(8));
     expect(yards).not.toBeNull();
     expect(Number.isFinite(yards)).toBe(true);
+  });
+
+  it("reaches the Aerie Peak innkeeper from the Badlands, next to a one-way mountainside", () => {
+    const ctx = context(travelSpeed(44), TRAVEL.taxiNodes.map((node) => node.id));
+    const graph = buildGraph(TRAVEL, ctx, passages);
+    expect(Number.isFinite(travelTime(solveFrom(graph, BADLANDS, ctx), graph, AERIE_PEAK_INNKEEPER, ctx))).toBe(true);
   });
 });

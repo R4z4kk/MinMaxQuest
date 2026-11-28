@@ -168,4 +168,22 @@ describe("bakePassages", () => {
     expect(regionAt(at(2, 2))).toBe(0);
     expect(regionAt(at(6, 2))).toBe(1);
   });
+
+  it("gives a mixed cell the core region of its landmass over a one-way pocket's majority", () => {
+    // Regions along x: 0 (1-4) | 1 (5-8) | 2 (9-13) | 3 (14-16). Inside 2 no step goes from x 11 to 12, so the pocket 3
+    // can be left, not entered. The 32 yd cell over x 13-16 has 4 ground nodes of region 2 and 12 of region 3.
+    const grid = gridNav(plain(16, 4, () => "."), CELL);
+    const nav = oneWay(grid, (from, to) => columnOf(grid, from) === 11 && columnOf(grid, to) === 12);
+    const regions = regionsBy(nav, (x) => (x <= 4 ? 0 : x <= 8 ? 1 : x <= 13 ? 2 : 3), [
+      { x: 5, y: 2, a: 0, b: 1 },
+      { x: 9, y: 2, a: 1, b: 2 },
+      { x: 14, y: 2, a: 2, b: 3 },
+    ]);
+    const bake = bakePassages({ maps: [{ nav, regions }], walkPlaces: [at(1, 1), at(2, 1)], walks: [0, 1, 8, 8], cellYards: 32, knownNoGridPath: [] });
+    const edges: number[][] = [];
+    for (let i = 0; i < bake.chokeEdges.length; i += 3) edges.push(bake.chokeEdges.slice(i, i + 2));
+    expect(edges).toContainEqual([2, 1]);
+    expect(edges).not.toContainEqual([1, 2]);
+    expect(bake.maps[0].rows.map(decodeRow)).toEqual([[0], [1], [2], [2]]);
+  });
 });

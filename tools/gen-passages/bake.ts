@@ -1,5 +1,6 @@
 import type { WorldPos } from "../../addon/src/core/geometry";
 import type { PassagesData } from "../../addon/src/data/generated/passages";
+import { coreRegions } from "../../addon/src/travel/passageCore";
 import { encodeRow } from "../../addon/src/travel/passageRows";
 import type { NavMap } from "./nav";
 import type { Regions } from "./regions";
@@ -302,7 +303,19 @@ function spotYards(spots: Spot[], dist: number[], from: number): number[] {
   });
 }
 
-function regionMap(nav: NavMap, graph: FineGraph, regions: Regions, offset: number, cellYards: number): PassagesData["maps"][number] {
+// Ground votes of one map, sorted as cell * count + local region; the map is drawn once the core regions are known.
+interface VoteGrid {
+  continent: number;
+  minX: number;
+  minY: number;
+  rows: number;
+  cols: number;
+  count: number;
+  offset: number;
+  sorted: Float64Array;
+}
+
+function cellVotes(nav: NavMap, graph: FineGraph, regions: Regions, offset: number, cellYards: number): VoteGrid {
   const { px, py } = graph;
   const n = px.length;
   if (n === 0) throw new Error(`gen-passages: map ${nav.map} has no node`);
@@ -334,23 +347,38 @@ function regionMap(nav: NavMap, graph: FineGraph, regions: Regions, offset: numb
     const cell = Math.floor((px[i] - minX) / cellYards) * cols + Math.floor((py[i] - minY) / cellYards);
     votes.push(cell * count + regions.regionOf[i]);
   }
-  const sorted = Float64Array.from(votes).sort();
+  return { continent: nav.map, minX, minY, rows, cols, count, offset, sorted: Float64Array.from(votes).sort() };
+}
+
+// Each cell takes its most voted core region when one of its ground nodes has one, else its majority region.
+function regionMap(grid: VoteGrid, core: Set<number>, cellYards: number): PassagesData["maps"][number] {
+  const { rows, cols, count, offset, sorted } = grid;
   const cells = new Array<number>(rows * cols).fill(-1);
   let bestCount = 0;
+  let bestCore = 0;
   for (let at = 0; at < sorted.length; ) {
     let end = at + 1;
     while (end < sorted.length && sorted[end] === sorted[at]) end++;
     const cell = Math.floor(sorted[at] / count);
-    if (at === 0 || Math.floor(sorted[at - 1] / count) !== cell) bestCount = 0;
-    if (end - at > bestCount) {
+    const region = offset + (sorted[at] % count);
+    if (at === 0 || Math.floor(sorted[at - 1] / count) !== cell) {
+      bestCount = 0;
+      bestCore = 0;
+    }
+    if (core.has(region)) {
+      if (end - at > bestCore) {
+        bestCore = end - at;
+        cells[cell] = region;
+      }
+    } else if (bestCore === 0 && end - at > bestCount) {
       bestCount = end - at;
-      cells[cell] = offset + (sorted[at] % count);
+      cells[cell] = region;
     }
     at = end;
   }
   const encoded: string[] = [];
   for (let r = 0; r < rows; r++) encoded.push(encodeRow(cells.slice(r * cols, (r + 1) * cols)));
-  return { continent: nav.map, minX, minY, cellYards, cols, rows: encoded };
+  return { continent: grid.continent, minX: grid.minX, minY: grid.minY, cellYards, cols, rows: encoded };
 }
 
 export class ChokeGraph {
@@ -512,6 +540,7 @@ export function bakePassages(input: BakeInput): Baked {
   if (!(cellYards > 0)) throw new Error(`gen-passages: cellYards ${cellYards} is not > 0`);
 
   const maps: PassagesData["maps"] = [];
+  const grids: VoteGrid[] = [];
   const chokes: number[] = [];
   const chokeEdges: number[] = [];
   const placeRegion = new Array<number>(walkPlaces.length).fill(-1);
@@ -632,8 +661,7 @@ export function bakePassages(input: BakeInput): Baked {
     }
     samples.push(...mapSamples);
 
-    const map = regionMap(nav, graph, regions, regionOffset, cellYards);
-    maps.push(map);
+    grids.push(cellVotes(nav, graph, regions, regionOffset, cellYards));
     stats.push({
       continent: nav.map,
       nodes: nav.nodeCount,
@@ -644,7 +672,7 @@ export function bakePassages(input: BakeInput): Baked {
       walkScale: mapSamples.length > 0 ? median(mapSamples) : null,
       samples: mapSamples.length,
       sameNodeSamples: sameNode,
-      rowBytes: map.rows.reduce((sum, row) => sum + row.length, 0),
+      rowBytes: 0,
     });
     regionOffset += regions.regionCount;
     chokeOffset += regions.chokes.length;
@@ -654,6 +682,12 @@ export function bakePassages(input: BakeInput): Baked {
   if (homeless.length > 0) throw new Error(`gen-passages: ${homeless.length} places are on maps with no nav:\n${homeless.join("\n")}`);
 
   const { mirroredEdges, mirroredSides } = mirrorFailing({ chokes, chokeEdges, placeRegion, placeChokes: rawPlaceChokes }, walks, gridWalks);
+  const core = coreRegions(chokes, chokeEdges);
+  grids.forEach((grid, k) => {
+    const map = regionMap(grid, core, cellYards);
+    maps.push(map);
+    stats[k].rowBytes = map.rows.reduce((sum, row) => sum + row.length, 0);
+  });
   const graph = new ChokeGraph({ chokes, chokeEdges, placeRegion, placeChokes: rawPlaceChokes });
   const unconnected: string[] = [];
   for (let i = 0; i < walks.length; i += 4) {

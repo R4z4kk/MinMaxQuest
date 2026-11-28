@@ -1,20 +1,22 @@
 import { CONSTANTS } from "../core/constants";
 import { distance, type WorldPos } from "../core/geometry";
 import type { PassagesData } from "../data/generated/passages";
+import { coreRegions } from "./passageCore";
 import { decodeRow } from "./passageRows";
 
 export interface PassageField {
-  // Walking yards from the field's source; null when pos has no region, Infinity when not connected.
+  // Walking yards from the field's source; null when pos has no region or sits in a one-way pocket (see coreRegions),
+  // Infinity when not connected.
   yardsTo(pos: WorldPos): number | null;
   yardsToPlace(place: number): number | null;
   // Chokepoints to cross in order, each with the walking yards left from it to pos; [] in the same region;
-  // null when pos has no region or is not connected.
+  // null when pos has no region, sits in a one-way pocket or is not connected.
   via(pos: WorldPos): { pos: WorldPos; rest: number }[] | null;
 }
 
 export interface Passages {
   regionAt(pos: WorldPos): number | null;
-  // One Dijkstra over the chokes.
+  // One Dijkstra over the chokes; null when pos has no region or sits in a one-way pocket.
   fromPoint(pos: WorldPos): PassageField | null;
   // Cached per place, for the life of this Passages.
   fromPlace(place: number): PassageField | null;
@@ -264,10 +266,15 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
   const chokeCount = net.chokePos.length;
   const placeEntries = buildPlaceEntries(data, walkPlaces.length, chokeCount);
   const placeFields = new Map<number, PassageField>();
+  const core = coreRegions(data.chokes, data.chokeEdges);
 
   const regionAt = (pos: WorldPos): number | null => {
     const map = maps.get(pos.continent);
     return map == null ? null : regionOn(map, pos);
+  };
+  const freeRegion = (pos: WorldPos): number | null => {
+    const region = regionAt(pos);
+    return region != null && core.has(region) ? region : null;
   };
   const checkPlace = (place: number): void => {
     if (!isIndex(place, walkPlaces.length)) fail("place " + place + " is not a walk place");
@@ -291,7 +298,7 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
     };
     return {
       yardsTo(pos: WorldPos): number | null {
-        const target = regionAt(pos);
+        const target = freeRegion(pos);
         if (target == null) return null;
         return target === region ? walkYards(source, pos) : arrival(pos, target).yards;
       },
@@ -308,7 +315,7 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
         return best;
       },
       via(pos: WorldPos): { pos: WorldPos; rest: number }[] | null {
-        const target = regionAt(pos);
+        const target = freeRegion(pos);
         if (target == null) return null;
         if (target === region) return [];
         const end = arrival(pos, target);
@@ -327,7 +334,7 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
       return regionAt(pos);
     },
     fromPoint(pos: WorldPos): PassageField | null {
-      const region = regionAt(pos);
+      const region = freeRegion(pos);
       if (region == null) return null;
       const dist = filled(chokeCount, Infinity);
       const seeds = net.regionChokes.get(region);
