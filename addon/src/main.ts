@@ -119,8 +119,9 @@ function syncItem(): void {
   const button = itemButton;
   if (current == null || button == null) return;
   guard("itemButton", () => {
-    const questId = current.engine.current()?.questId ?? null;
-    button.want(questItemFor(questId == null ? null : current.repo.get(questId), itemDeps));
+    const target = current.engine.current();
+    const questId = target?.questId ?? null;
+    button.want(questItemFor(questId == null ? null : current.repo.get(questId), target?.kind ?? null, itemDeps));
   });
 }
 
