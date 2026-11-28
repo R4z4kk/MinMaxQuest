@@ -36,7 +36,7 @@
 - Available in English and French. The **Language** row in the Quest tab Options (Auto, English, Français) is saved account-wide; Auto follows the game client. A **Reload** button appears when a change needs a UI reload. Quest, NPC and zone names always follow the game client language.
 
 ### Guide arrow
-- **What it points to:** quest givers, quest items, objects and mob areas, with the distance and the step label as white text under the arrow.
+- **What it points to:** quest givers, quest items, objects and mob areas, with the distance and the quest name as white text under the arrow (plus the step for pick up, turn in, buy, craft or fish).
 - **Kill and collect objectives:** it walks a loop through the spawn points around the chosen area (up to 25 within 250 yards), nearest first, and moves on to the next waypoint within 25 yards. The loop repeats until the objective is done, in the Quest and Completion tabs. The map and minimap pins follow the current waypoint. It doesn't send you to a single spot.
 - **Many spawn locations:** it targets the closest group and shows "+N other spots" for the rest.
 - **Objectives:** it follows them in quest log order, honouring QuestieDB ordering hints.
