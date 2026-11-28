@@ -31,10 +31,10 @@
 - **Gear button** (top right): opens the **Settings** panel beside the window, sections on the left and their settings on the right. Click the gear again, the ×, or press Escape to close it.
   - **Route:** include elites, include dungeons, max quest level (off, -1, -2, -3).
   - **Navigation:** auto-fly at flight masters, Blizzard map waypoint, lock arrow.
-  - **Display:** language, size, and a **Reload** button when the language change needs it.
+  - **Display:** language, size, background opacity (60, 75, 85, 94 or 100 %, 94 % by default, saved account-wide), and a **Reload** button when the language change needs it.
   - The footer reminds you of `/mmq help`.
 - **Eye button** left of the gear (a silver eye matching the gear): hides the window, the arrow, the quest item button and the map and minimap pins together, and pauses automatic flying. `/mmq` brings them back. The hidden state is saved per character.
-- Dark violet panel with a muted gold accent. The title and section headers use the game's Friz Quadrata font; the rest uses a narrow font.
+- Dark indigo panel with a soft lavender glow at the top, a thin lavender edge and a muted gold accent, matching BetterBags Next. The window and the Settings panel fade in when they open and fade out when they close. The title and section headers use the game's Friz Quadrata font; the rest uses a narrow font.
 - Sections have a header with a count and a thin line to the edge. Rows start with a small gold-bordered type icon: pick up (!), turn in (?), kill, collect, fly, hearthstone, done (check) or in progress (»).
 - The zone picker, the skip dialog and the build banner use the same palette.
 - **Right-click a quest row** (a Completion row, a Next row or the current step) to open the world map's quest log on that quest: the map opens on the quest's zone with the quest selected. A chat line explains when it can't: the quest is not in your log, you are in combat, or the controller UI is on (open the log with your controller then).

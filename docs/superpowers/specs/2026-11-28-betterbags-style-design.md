@@ -16,8 +16,8 @@ La fenêtre actuelle (fond presque noir, Arial Narrow, titres en petites capital
 
   | Élément | Valeur |
   |---|---|
-  | fond | `#1b1830`, alpha 0.93 |
-  | lignes et bordure | `#3a3360` |
+  | fond | BetterBags Next `Body` (0.045, 0.04, 0.085), alpha réglable, 0.94 par défaut ; voile lavande `Wash` (0.55, 0.45, 1.0, 0.16) en ADD sur 220 px en haut |
+  | lignes et bordure | lavande (0.78, 0.72, 1.0), alpha 0.35 |
   | titre et titres de section | `#f1e7c8` |
   | texte secondaire, compteurs, temps | `#9d95c4` |
   | lignes faites | `#8f8aa8` |

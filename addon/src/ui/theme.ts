@@ -6,9 +6,11 @@ function hex(value: number, alpha = 1): Color {
   return [Math.floor(value / 65536) / 255, (Math.floor(value / 256) % 256) / 255, (value % 256) / 255, alpha];
 }
 
+// Panel body, top wash and edge of BetterBags Next (BetterBags sonata/themes/next/default.lua:19-20, 29, 700).
 export const COLOR = {
-  bg: hex(0x1b1830, 0.75),
-  line: hex(0x3a3360),
+  bg: [0.045, 0.04, 0.085, 0.94] as Color,
+  wash: [0.55, 0.45, 1.0, 0.16] as Color,
+  line: [0.78, 0.72, 1.0, 0.35] as Color,
   title: hex(0xf1e7c8),
   done: hex(0x8f8aa8),
   rowText: hex(0xdddddd),
@@ -86,12 +88,107 @@ export function border(frame: WowFrame, c: Color): WowTexture[] {
   });
 }
 
-export function panel(frame: WowFrame): void {
+// BetterBags settings wash height (sonata/themes/next/default.lua:699).
+export const WASH_HEIGHT = 220;
+// BetterBags Next open and close times (sonata/themes/next/default.lua:250-251).
+export const FADE_IN_SEC = 0.45;
+export const FADE_OUT_SEC = 0.24;
+
+const bodies: WowTexture[] = [];
+let bodyAlpha = COLOR.bg[3];
+
+export function setPanelOpacity(alpha: number): void {
+  bodyAlpha = alpha;
+  for (const body of bodies) body.SetColorTexture(COLOR.bg[0], COLOR.bg[1], COLOR.bg[2], alpha);
+}
+
+// A lavender glow added from the top, fading out downward.
+function wash(frame: WowFrame, height: number): void {
+  if (typeof CreateColor !== "function") return;
+  const texture = frame.CreateTexture(null, "BACKGROUND");
+  try {
+    const [r, g, b, a] = COLOR.wash;
+    texture.SetDrawLayer("BACKGROUND", 1);
+    texture.SetColorTexture(1, 1, 1, 1);
+    texture.SetBlendMode("ADD");
+    texture.SetGradient("VERTICAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, a));
+    texture.SetHeight(Math.min(WASH_HEIGHT, height));
+    texture.SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0);
+    texture.SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0);
+  } catch {
+    texture.Hide();
+  }
+}
+
+// height: the panel's height, for the top wash; 0 for none.
+export function panel(frame: WowFrame, height = 0): void {
   const bg = frame.CreateTexture(null, "BACKGROUND");
-  fill(bg, COLOR.bg);
+  bg.SetColorTexture(COLOR.bg[0], COLOR.bg[1], COLOR.bg[2], bodyAlpha);
   bg.SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0);
   bg.SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0);
+  bodies.push(bg);
+  if (height > 0) wash(frame, height);
   border(frame, COLOR.line);
+}
+
+export interface Fader {
+  show(): void;
+  hide(): void;
+  closing(): boolean;
+}
+
+function fadeGroup(frame: WowFrame, from: number, to: number, seconds: number, smoothing: "IN" | "OUT", done: () => void): WowAnimationGroup | null {
+  if (typeof frame.CreateAnimationGroup !== "function") return null;
+  try {
+    const group = frame.CreateAnimationGroup();
+    const alpha = group.CreateAnimation("Alpha");
+    alpha.SetFromAlpha(from);
+    alpha.SetToAlpha(to);
+    alpha.SetDuration(seconds);
+    alpha.SetSmoothing(smoothing);
+    group.SetScript("OnFinished", () => guard(UI_FEATURE, done));
+    return group;
+  } catch {
+    return null;
+  }
+}
+
+// Fades a frame in on show and out before hiding it; shows and hides at once without the animation API or off screen.
+export function fader(frame: WowFrame): Fader {
+  const fadeIn = fadeGroup(frame, 0, 1, FADE_IN_SEC, "OUT", () => frame.SetAlpha(1));
+  const fadeOut = fadeGroup(frame, 1, 0, FADE_OUT_SEC, "IN", () => {
+    frame.Hide();
+    frame.SetAlpha(1);
+  });
+  const animated = fadeIn != null && fadeOut != null;
+  const closing = (): boolean => fadeOut != null && fadeOut.IsPlaying();
+  return {
+    closing: () => closing(),
+    show() {
+      const wasClosing = closing();
+      fadeOut?.Stop();
+      if (frame.IsShown() && !wasClosing) return;
+      fadeIn?.Stop();
+      if (!animated || wasClosing) {
+        frame.SetAlpha(1);
+        frame.Show();
+        return;
+      }
+      frame.SetAlpha(0);
+      frame.Show();
+      fadeIn?.Play();
+    },
+    hide() {
+      if (!frame.IsShown() || closing()) return;
+      fadeIn?.Stop();
+      frame.SetAlpha(1);
+      if (!animated || !frame.IsVisible()) {
+        frame.Hide();
+        return;
+      }
+      fadeOut?.Play();
+    },
+  };
 }
 
 export function hline(parent: WowFrame, y: number, edge: "TOP" | "BOTTOM" = "TOP"): WowTexture {

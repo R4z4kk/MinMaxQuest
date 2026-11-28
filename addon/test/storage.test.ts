@@ -136,5 +136,8 @@ describe("loadAccountDb", () => {
     expect(loadAccountDb(null).scale).toBe(100);
     for (const scale of [80, 115, 150]) expect(loadAccountDb({ scale }).scale).toBe(scale);
     for (const scale of [79, 151, 99.5, "x"]) expect(loadAccountDb({ scale }).scale).toBe(100);
+    expect(loadAccountDb(null).opacity).toBe(94);
+    for (const opacity of [60, 75, 85, 100]) expect(loadAccountDb({ opacity }).opacity).toBe(opacity);
+    for (const opacity of [0, 50, 94.5, 101, "x"]) expect(loadAccountDb({ opacity }).opacity).toBe(94);
   });
 });

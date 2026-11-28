@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { COLOR, createKindIcon, createSectionHeader, FONT_TITLE, SIZE, WINDOW_HEIGHT, WINDOW_WIDTH, type IconKind } from "../src/ui/theme";
+import { COLOR, createKindIcon, createSectionHeader, fader, FADE_IN_SEC, FADE_OUT_SEC, FONT_TITLE, panel, setPanelOpacity, SIZE, WASH_HEIGHT, WINDOW_HEIGHT, WINDOW_WIDTH, type IconKind } from "../src/ui/theme";
 
 interface Fake {
   name: string;
@@ -120,4 +120,134 @@ it("draws a section header with its count and a line to the edge", () => {
   expect(log).not.toContain("font|SetFont|Fonts\\ARIALN.TTF|10|");
   expect(log.some((c) => c.startsWith("texture|SetPoint|LEFT|obj|RIGHT"))).toBe(true);
   expect(log.some((c) => c.startsWith("texture|SetPoint|RIGHT|obj|RIGHT|0"))).toBe(true);
+});
+
+it("uses the BetterBags Next panel body, wash, edge and open / close times", () => {
+  expect(COLOR.bg).toEqual([0.045, 0.04, 0.085, 0.94]);
+  expect(COLOR.wash).toEqual([0.55, 0.45, 1.0, 0.16]);
+  expect(COLOR.line).toEqual([0.78, 0.72, 1.0, 0.35]);
+  expect([WASH_HEIGHT, FADE_IN_SEC, FADE_OUT_SEC]).toEqual([220, 0.45, 0.24]);
+});
+
+const colorGlobals = globalThis as unknown as { CreateColor?: (r: number, g: number, b: number, a: number) => string };
+
+it("adds the top wash as an additive gradient no taller than the panel", () => {
+  colorGlobals.CreateColor = (r, g, b, a) => `${r}/${g}/${b}/${a}`;
+  try {
+    panel(fake("frame", log).api, 160);
+    expect(log).toContain("texture|SetBlendMode|ADD");
+    expect(log).toContain("texture|SetGradient|VERTICAL|0.55/0.45/1/0|0.55/0.45/1/0.16");
+    expect(log).toContain("texture|SetHeight|160");
+  } finally {
+    delete colorGlobals.CreateColor;
+  }
+});
+
+it("draws a plain body without CreateColor or without a height", () => {
+  panel(fake("frame", log).api, 480);
+  colorGlobals.CreateColor = () => "c";
+  try {
+    panel(fake("frame", log).api);
+  } finally {
+    delete colorGlobals.CreateColor;
+  }
+  expect(log.some((c) => c.includes("SetGradient") || c.includes("SetBlendMode"))).toBe(false);
+});
+
+it("repaints every panel body with the chosen opacity", () => {
+  panel(fake("frame", log).api);
+  setPanelOpacity(0.6);
+  expect(log.filter((c) => c === "texture|SetColorTexture|0.045|0.04|0.085|0.6").length).toBeGreaterThan(0);
+  panel(fake("frame", log).api);
+  expect(log).toContain("texture|SetColorTexture|0.045|0.04|0.085|0.6");
+  setPanelOpacity(COLOR.bg[3]);
+});
+
+interface FakeGroup {
+  playing: boolean;
+  finish(): void;
+}
+
+function fadingFrame(animated = true) {
+  const calls: string[] = [];
+  const groups: FakeGroup[] = [];
+  let shown = false;
+  const frame = {
+    IsShown: () => shown,
+    IsVisible: () => shown,
+    Show: () => {
+      shown = true;
+      calls.push("Show");
+    },
+    Hide: () => {
+      shown = false;
+      calls.push("Hide");
+    },
+    SetAlpha: (alpha: number) => calls.push(`SetAlpha|${alpha}`),
+    CreateAnimationGroup: animated
+      ? () => {
+          let onFinished = () => {};
+          const group: FakeGroup = { playing: false, finish: () => {
+            group.playing = false;
+            onFinished();
+          } };
+          groups.push(group);
+          const animation = { SetFromAlpha() {}, SetToAlpha() {}, SetDuration() {}, SetSmoothing() {} };
+          return {
+            CreateAnimation: () => animation,
+            SetScript: (_: string, handler: () => void) => {
+              onFinished = handler;
+            },
+            Play: () => {
+              group.playing = true;
+            },
+            Stop: () => {
+              group.playing = false;
+            },
+            IsPlaying: () => group.playing,
+          };
+        }
+      : null,
+  } as unknown as WowFrame;
+  return { frame, calls, groups };
+}
+
+it("fades a frame in from 0 and out before hiding it", () => {
+  const { frame, calls, groups } = fadingFrame();
+  const fade = fader(frame);
+  const [fadeIn, fadeOut] = groups;
+  fade.show();
+  expect(calls).toEqual(["SetAlpha|0", "Show"]);
+  expect(fadeIn.playing).toBe(true);
+  fadeIn.finish();
+  expect(calls.pop()).toBe("SetAlpha|1");
+  fade.hide();
+  expect(fadeOut.playing).toBe(true);
+  expect(fade.closing()).toBe(true);
+  expect(frame.IsShown()).toBe(true);
+  fadeOut.finish();
+  expect(calls.slice(-2)).toEqual(["Hide", "SetAlpha|1"]);
+  expect(fade.closing()).toBe(false);
+});
+
+it("shows again at full alpha when reopened while fading out", () => {
+  const { frame, calls, groups } = fadingFrame();
+  const fade = fader(frame);
+  fade.show();
+  groups[0].finish();
+  fade.hide();
+  calls.length = 0;
+  fade.show();
+  expect(groups[1].playing).toBe(false);
+  expect(calls).toEqual(["SetAlpha|1", "Show"]);
+  expect(fade.closing()).toBe(false);
+});
+
+it("shows and hides at once without the animation API", () => {
+  const { frame, calls } = fadingFrame(false);
+  const fade = fader(frame);
+  fade.show();
+  fade.hide();
+  expect(calls).toEqual(["SetAlpha|1", "Show", "SetAlpha|1", "Hide"]);
+  expect(fade.closing()).toBe(false);
 });
