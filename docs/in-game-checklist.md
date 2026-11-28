@@ -49,6 +49,7 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 
 ## Passer / épingler
 - [ ] Clic sur une ligne (Complétion, « Suivant » de Quête, étape de quête ou entrée dépliée d'Accès) → la flèche cible cette quête, nom en doré dans Quête / Accès ; re-clic → automatique ; clic sur l'étape courante (Quête) → automatique.
+- [ ] Clic droit sur une ligne (Complétion, « Suivant », étape courante) d'une quête du journal → la carte s'ouvre sur la zone de la quête, quête sélectionnée dans le journal de la carte ; l'épingle ne change pas. Hors journal, en combat ou en mode manette → une ligne de chat, rien ne s'ouvre. Ensuite, en combat, les repères Blizzard de la carte restent cliquables (pas de taint).
 - [ ] « Passer » sur une quête avec suites → dialogue avec la liste et l'XP perdue ; sans suite → passée directement.
 - [ ] `/mmq skipped` liste les quêtes passées ; `/mmq unskip <id>` / `/mmq unskip all` les réactive.
 - [ ] Journal de quêtes : petit losange à droite de chaque quête ; clic → épinglée (la flèche et la fenêtre basculent, ligne « Épinglée · × ») ; re-clic ou × → automatique. Les losanges restent alignés en faisant défiler le journal (sinon : décalage d'index à corriger).
