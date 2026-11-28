@@ -73,6 +73,7 @@ Date : 2026-11-28. Demande de l'utilisateur après des essais en jeu. La flèche
 - **Fusion :** deux régions sont fusionnées quand leur frontière n'est pas vraiment plus étroite que les deux régions. Le seuil est mesuré et documenté par le générateur, et le rapport donne les comptes.
 - Une région trop petite est rattachée à sa voisine. Le seuil est mesuré.
 - **Goulot :** le point de la frontière le plus large, c'est-à-dire la case de la frontière la plus loin du bord. Sa position est en coordonnées du monde, `WorldPos`, comme le reste du code.
+- **Points de passage échantillonnés (revue finale) :** au lieu du seul point le plus large, la frontière porte un goulot tous les 256 m au plus : chaque franchissement est à moins de 128 m d'un goulot de la même paire, les plus larges d'abord, parmi les franchissements praticables dans les deux sens (le plus large d'un sens seulement quand la frontière n'en a aucun). L'espacement est le plus petit parmi 128, 192, 256 et 320 m qui tient dans 1,5 Mo, et il est noté dans `source.chokeSpacing`. Pour tenir, le générateur supprime ensuite toute arête a → c qu'un autre goulot b de la même région égale ou bat (d(a, b) + d(b, c) ≤ d(a, c)) : tous les plus courts chemins entre goulots restent identiques.
 
 ### Ce qui est livré (`addon/src/data/generated/passages.ts`, daté)
 - Par continent, la **carte des régions** à cases de 32 m **[choix Claude]**.

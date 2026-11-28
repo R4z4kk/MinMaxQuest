@@ -140,6 +140,7 @@ function main(): void {
       walkScale: Math.round(baked.walkScale * SCALE_DIGITS) / SCALE_DIGITS,
       mergeRatio: OPTIONS.mergeRatio,
       minRegionNodes: OPTIONS.minRegionNodes,
+      chokeSpacing: OPTIONS.chokeSpacing,
       verifiedOn,
       expiresOn: addDays(verifiedOn, VALID_DAYS),
       walkPlacesHash: walkPlacesHash(TRAVEL.walkPlaces),

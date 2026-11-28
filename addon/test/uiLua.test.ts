@@ -749,8 +749,9 @@ it("creates no frame, texture or font string when the engine redraws an open tab
     const times = async () => (await s.texts()).filter((line) => line.endsWith("min")).pop();
     const first = await times();
     await s.clearCalls();
-    for (const x of [1500, 1800]) {
-      await s.run(`player = { ${x}, 2000 }; now = now + 3`);
+    // Stays in the passage region of both quests, so "Second" is nearer by any walk estimate.
+    for (const x of [1300, 1350]) {
+      await s.run(`player = { ${x}, 2300 }; now = now + 3`);
       await s.tick();
     }
     expect(await s.texts()).toContain("» Second");

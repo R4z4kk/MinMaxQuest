@@ -37,7 +37,7 @@ function context(partial: Partial<TravelContext> = {}): TravelContext {
 }
 
 const EMPTY_PASSAGES: PassagesData = {
-  source: { name: "Shortest Path Forever navmesh", commit: "test", walkScale: 1, mergeRatio: 0.8, minRegionNodes: 1000, verifiedOn: "2026-11-28", expiresOn: "2026-12-28", walkPlacesHash: 0 },
+  source: { name: "Shortest Path Forever navmesh", commit: "test", walkScale: 1, mergeRatio: 0.8, minRegionNodes: 1000, chokeSpacing: 256, verifiedOn: "2026-11-28", expiresOn: "2026-12-28", walkPlacesHash: 0 },
   maps: [],
   chokes: [],
   chokeEdges: [],

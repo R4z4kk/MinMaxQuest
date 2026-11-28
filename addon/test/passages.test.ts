@@ -23,6 +23,7 @@ function data(partial: Partial<PassagesData> = {}): PassagesData {
       walkScale: 1,
       mergeRatio: 0.8,
       minRegionNodes: 1000,
+      chokeSpacing: 256,
       verifiedOn: "2026-11-28",
       expiresOn: "2026-12-28",
       walkPlacesHash: walkPlacesHash(PLACES),
