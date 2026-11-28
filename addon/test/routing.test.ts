@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { CONSTANTS } from "../src/core/constants";
 import type { WorldPos } from "../src/core/geometry";
 import { loadCharDb } from "../src/core/storage";
-import type { TravelData } from "../src/data/generated/travel";
+import { TRAVEL, type TravelData } from "../src/data/generated/travel";
 import type { QuestInfo, QuestRepository } from "../src/data/questRepository";
 import type { PlayerSnapshot } from "../src/game/engine";
 import { createRouting, travelSpeed } from "../src/game/routing";
+import { passageRuns } from "../src/travel/passages";
 
 const at = (x: number): WorldPos => ({ continent: 0, x, y: 0 });
 
@@ -101,6 +102,27 @@ describe("routing caches", () => {
     expect(routing.completion(snapshot(at(0)))[0].seconds).toBeCloseTo(10050 * walk, 6);
     db.knownTaxiNodes = [1, 2];
     expect(routing.completion(snapshot(at(0)))[0].seconds).toBeCloseTo(150 * walk + 60, 6);
+  });
+});
+
+describe("routing passages", () => {
+  const elwynn = (x: number, y: number): WorldPos => ({ continent: 0, x, y });
+  const spots = [elwynn(-9464, 62), elwynn(-8913, -136), elwynn(-10628, 1037)];
+
+  it("one origin field per solve and place fields cached", () => {
+    const db = loadCharDb(null);
+    db.knownTaxiNodes = [2, 4];
+    const routing = createRouting(repo, db, (q) => [spots[q.id - 1]], TRAVEL);
+    const start = passageRuns();
+    const first = snapshot(elwynn(-8832, 478));
+    expect(routing.completion(first)).toHaveLength(3);
+    const afterFirst = passageRuns();
+    expect(afterFirst - start).toBeGreaterThanOrEqual(2);
+    routing.completion(first);
+    routing.timeTo(first)?.(spots[0]);
+    expect(passageRuns()).toBe(afterFirst);
+    routing.completion(snapshot(elwynn(-9000, 300)));
+    expect(passageRuns()).toBe(afterFirst + 1);
   });
 });
 

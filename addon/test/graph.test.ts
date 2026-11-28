@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CONSTANTS } from "../src/core/constants";
 import type { WorldPos } from "../src/core/geometry";
+import type { PassagesData } from "../src/data/generated/passages";
 import { TRAVEL, type TravelData } from "../src/data/generated/travel";
 import { buildGraph, detourHop, firstHop, hearthPenaltyOf, solveFrom, taxiDestination, travelTime, type TravelContext } from "../src/travel/graph";
+import { createPassages, type Passages } from "../src/travel/passages";
 
 const SPEED = 7;
 const WALK = CONSTANTS.detourFactor.value / SPEED;
@@ -34,10 +36,30 @@ function context(partial: Partial<TravelContext> = {}): TravelContext {
   };
 }
 
-function evaluate(travel: TravelData, ctx: TravelContext, origin: WorldPos, target: WorldPos) {
-  const graph = buildGraph(travel, ctx);
+const EMPTY_PASSAGES: PassagesData = {
+  source: { name: "Shortest Path Forever navmesh", commit: "test", walkScale: 1, mergeRatio: 0.8, minRegionNodes: 1000, verifiedOn: "2026-11-28", expiresOn: "2026-12-28" },
+  maps: [],
+  chokes: [],
+  chokeEdges: [],
+  placeRegion: [],
+  placeChokes: [],
+};
+
+function noRegions(travel: TravelData): Passages {
+  return createPassages({ ...EMPTY_PASSAGES, placeRegion: travel.walkPlaces.map(() => -1) }, travel.walkPlaces);
+}
+
+function evaluateWith(travel: TravelData, ctx: TravelContext, origin: WorldPos, target: WorldPos, passages: Passages | null) {
+  const graph = buildGraph(travel, ctx, passages);
   const plan = solveFrom(graph, origin, ctx);
   return { time: travelTime(plan, graph, target, ctx), hop: firstHop(plan, graph, target, ctx) };
+}
+
+// Every expectation also holds with passages that know no region.
+function evaluate(travel: TravelData, ctx: TravelContext, origin: WorldPos, target: WorldPos) {
+  const plain = evaluateWith(travel, ctx, origin, target, null);
+  expect(evaluateWith(travel, ctx, origin, target, noRegions(travel))).toEqual(plain);
+  return plain;
 }
 
 const TAXI = data({
@@ -338,6 +360,34 @@ describe("baked walks", () => {
       expect(hop?.kind).toBe("taxi");
       expect(hop?.taxiNodeId).toBe(65);
     });
+  });
+});
+
+describe("passages fallback", () => {
+  it("without passages the times are unchanged", () => {
+    const ctx = context({ knownTaxiNodes: new Set([1, 2]) });
+    const graph = buildGraph(TAXI, ctx);
+    const empty = buildGraph(TAXI, ctx, noRegions(TAXI));
+    expect(graph.passages).toBeNull();
+    for (const origin of [pos(0, 0), pos(9000, 0)]) {
+      const plan = solveFrom(graph, origin, ctx);
+      const other = solveFrom(empty, origin, ctx);
+      expect(plan.originField).toBeNull();
+      expect(other.originField).toBeNull();
+      for (const target of [pos(10050, 0), pos(50, 0), pos(0, 0, 1)]) {
+        expect(travelTime(other, empty, target, ctx)).toBe(travelTime(plan, graph, target, ctx));
+        expect(firstHop(other, empty, target, ctx)).toEqual(firstHop(plan, graph, target, ctx));
+      }
+    }
+  });
+
+  it("falls back on a non-finite origin or target instead of raising", () => {
+    const ctx = context();
+    const graph = buildGraph(data({}), ctx, createPassages({ ...EMPTY_PASSAGES, maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 10, cols: 1, rows: ["0"] }] }, []));
+    expect(() => travelTime(solveFrom(graph, pos(NaN, 0), ctx), graph, pos(5, 5), ctx)).not.toThrow();
+    const plan = solveFrom(graph, pos(5, 5), ctx);
+    expect(plan.originField).not.toBeNull();
+    expect(travelTime(plan, graph, pos(Infinity, 0), ctx)).toBe(Infinity);
   });
 });
 

@@ -1,6 +1,7 @@
 import { CONSTANTS } from "../core/constants";
 import { distance, type WorldPos } from "../core/geometry";
 import type { TravelData } from "../data/generated/travel";
+import type { PassageField, Passages } from "./passages";
 
 export interface TravelContext {
   speed: number;
@@ -23,6 +24,8 @@ export interface TravelPlan {
   viaKind: Map<number, number>;
   nodePos: Map<number, WorldPos>;
   originMarks: Landmarks;
+  // Walks from the origin through chokepoints; null without passages or when the origin has no region.
+  originField: PassageField | null;
 }
 
 export interface TaxiLeg {
@@ -52,6 +55,7 @@ export interface TravelGraph {
   heapSize: number;
   bestCost: number;
   walks: WalkTable;
+  passages: Passages | null;
   slotPlace: number[];
   // Walking yards from the origin to each slot, filled per solve.
   originYards: number[];
@@ -132,6 +136,10 @@ function walkTableOf(data: TravelData): WalkTable {
   return table;
 }
 
+function isFinitePos(pos: WorldPos): boolean {
+  return Number.isFinite(pos.x) && Number.isFinite(pos.y);
+}
+
 function emptyMarks(): Landmarks {
   return { places: filled(MARK_COUNT, NO_PLACE), dists: filled(MARK_COUNT, Infinity), count: 0 };
 }
@@ -187,7 +195,7 @@ function freeToFreeYards(walks: WalkTable, from: Landmarks, to: Landmarks, strai
   return nearest === Infinity ? Infinity : Math.max(straight, bound);
 }
 
-export function buildGraph(data: TravelData, ctx: TravelContext): TravelGraph {
+export function buildGraph(data: TravelData, ctx: TravelContext, passages: Passages | null = null): TravelGraph {
   assertSpeed(ctx);
   const ids: number[] = [];
   const positions: WorldPos[] = [];
@@ -261,6 +269,7 @@ export function buildGraph(data: TravelData, ctx: TravelContext): TravelGraph {
     heapSize: 0,
     bestCost: Infinity,
     walks: walkTableOf(data),
+    passages,
     slotPlace,
     originYards: filled(slotCount, Infinity),
     nearest: new WeakMap<WorldPos, number[]>(),
@@ -346,10 +355,16 @@ export function solveFrom(graph: TravelGraph, origin: WorldPos, ctx: TravelConte
   const walks = graph.walks;
   const placeCount = walks.places.length;
   const originMarks = findMarks(walks.places, origin, emptyMarks());
+  const originField = graph.passages == null || !isFinitePos(origin) ? null : graph.passages.fromPoint(origin);
   for (let other = 0; other < originSlot; other++) {
     const straight = straightYards(origin, graph.positions[other]);
     const place = graph.slotPlace[other];
-    graph.originYards[other] = place >= 0 ? freeToPlaceYards(walks, originMarks, place, straight, true) : straight;
+    if (place < 0) {
+      graph.originYards[other] = straight;
+      continue;
+    }
+    const passage = originField == null ? null : originField.yardsToPlace(place);
+    graph.originYards[other] = passage != null ? passage : freeToPlaceYards(walks, originMarks, place, straight, true);
   }
 
   while (graph.heapSize > 0) {
@@ -380,6 +395,7 @@ export function solveFrom(graph: TravelGraph, origin: WorldPos, ctx: TravelConte
     viaKind: new Map<number, number>(),
     nodePos: new Map<number, WorldPos>(),
     originMarks,
+    originField,
   };
   for (let slot = 0; slot < graph.slotCount; slot++) {
     if (graph.dist[slot] === Infinity) continue;
@@ -449,7 +465,10 @@ function bestApproach(plan: TravelPlan, graph: TravelGraph, target: WorldPos, ct
     walks.marks.set(target, marks);
   }
 
-  const direct = freeToFreeYards(walks, plan.originMarks, marks, straightYards(origin, target));
+  // Passage yards when the field answers a number, Infinity included; the landmark estimate otherwise.
+  const passages = isFinitePos(target) ? graph.passages : null;
+  const directPassage = passages == null || plan.originField == null ? null : plan.originField.yardsTo(target);
+  const direct = directPassage != null ? directPassage : freeToFreeYards(walks, plan.originMarks, marks, straightYards(origin, target));
   if (!detour && direct !== Infinity) {
     graph.bestCost = direct / ctx.speed;
     bestId = DIRECT;
@@ -457,10 +476,17 @@ function bestApproach(plan: TravelPlan, graph: TravelGraph, target: WorldPos, ct
 
   for (const slot of slots) {
     const id = graph.ids[slot];
+    const time = plan.times.get(id) ?? Infinity;
+    // Walking adds yards, so a slot reached no sooner than the best cost cannot win: skip its place field.
+    if (time >= graph.bestCost) continue;
     const straight = straightYards(graph.positions[slot], target);
     const place = graph.slotPlace[slot];
-    const yards = place >= 0 ? freeToPlaceYards(walks, marks, place, straight, false) : straight;
-    const cost = (plan.times.get(id) ?? Infinity) + yards / ctx.speed;
+    const field = place >= 0 && passages != null ? passages.fromPlace(place) : null;
+    const passage = field == null ? null : field.yardsTo(target);
+    let yards = straight;
+    if (passage != null) yards = passage;
+    else if (place >= 0) yards = freeToPlaceYards(walks, marks, place, straight, false);
+    const cost = time + yards / ctx.speed;
     if (cost < graph.bestCost && (!detour || departureOf(plan, id)?.kind !== WALK)) {
       graph.bestCost = cost;
       bestId = id;

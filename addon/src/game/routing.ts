@@ -1,6 +1,7 @@
 import { CONSTANTS } from "../core/constants";
 import type { WorldPos } from "../core/geometry";
 import type { CharDb } from "../core/storage";
+import { PASSAGES } from "../data/generated/passages";
 import { TRAVEL, type TravelData } from "../data/generated/travel";
 import type { QuestInfo, QuestRepository } from "../data/questRepository";
 import { selectTargets, type CompletionInput, type Target } from "../targets/completion";
@@ -20,6 +21,7 @@ import {
   type TravelHop,
   type TravelPlan,
 } from "../travel/graph";
+import { createPassages, type Passages } from "../travel/passages";
 import type { PlayerSnapshot } from "./engine";
 import type { PlanFor } from "./professions";
 
@@ -44,6 +46,15 @@ export function travelSpeed(level: number): number {
   if (level >= CONSTANTS.epicMountLevel.value) return CONSTANTS.epicMountSpeed.value;
   if (level >= CONSTANTS.mountLevel.value) return CONSTANTS.mountSpeed.value;
   return CONSTANTS.runSpeed.value;
+}
+
+let realPassages: Passages | null = null;
+
+// The passages are baked against TRAVEL's walk places: other travel data gets none.
+export function passagesFor(data: TravelData): Passages | null {
+  if (data !== TRAVEL) return null;
+  if (realPassages == null) realPassages = createPassages(PASSAGES, TRAVEL.walkPlaces);
+  return realPassages;
 }
 
 export function graphKey(ctx: TravelContext, knownTaxiNodes: number[]): string {
@@ -91,7 +102,7 @@ export function createRouting(
     };
     const key = graphKey(ctx, db.knownTaxiNodes);
     if (graph == null || key !== builtFor) {
-      graph = buildGraph(data, ctx);
+      graph = buildGraph(data, ctx, passagesFor(data));
       builtFor = key;
     }
     solved = { plan: solveFrom(graph, snap.pos, ctx), graph, ctx, snap };

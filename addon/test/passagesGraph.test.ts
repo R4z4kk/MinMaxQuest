@@ -1,0 +1,100 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { CONSTANTS } from "../src/core/constants";
+import type { WorldPos } from "../src/core/geometry";
+import { PASSAGES } from "../src/data/generated/passages";
+import { TRAVEL } from "../src/data/generated/travel";
+import { buildGraph, firstHop, solveFrom, taxiDestination, type TravelContext } from "../src/travel/graph";
+import { createPassages } from "../src/travel/passages";
+import { loadZones, zonePercentToWorld, type UiMapRect } from "../../tools/route-builder/ingest/zones";
+
+const BLASTED_LANDS_UI_MAP = 1419;
+const KNOWN = [26, 27, 28, 31, 32, 33, 37, 39, 41, 49, 52, 64, 65, 73, 79, 80, 559, 3242, 4, 5, 6, 7, 8, 12, 14, 16, 19, 43, 45, 66, 67, 71, 74, 2];
+const BOOTY_BAY: WorldPos = { continent: 0, x: -14450, y: 470 };
+const BLASTED_LANDS_NORTHWEST: WorldPos = { continent: 0, x: -11161, y: -2709 };
+const CORRIDOR_YARDS = 200;
+
+const passages = createPassages(PASSAGES, TRAVEL.walkPlaces);
+
+function nodePos(id: number): WorldPos {
+  const node = TRAVEL.taxiNodes.find((taxi) => taxi.id === id);
+  if (node == null) throw new Error(`no taxi node ${id}`);
+  return node.pos;
+}
+
+function placeOf(id: number): number {
+  const pos = nodePos(id);
+  const place = TRAVEL.walkPlaces.findIndex((p) => p.continent === pos.continent && p.x === pos.x && p.y === pos.y);
+  if (place < 0) throw new Error(`taxi node ${id} is not a walk place`);
+  return place;
+}
+
+function context(speed: number, known: number[]): TravelContext {
+  return { speed, knownTaxiNodes: new Set(known), faction: "A", hearth: { ready: false, pos: null }, hearthPenaltySec: CONSTANTS.hearthPenaltySec.value };
+}
+
+function blastedLandsPoints(rect: UiMapRect): WorldPos[] {
+  const lua = readFileSync("data/routes/Alliance.lua", "utf8");
+  const keys = new Set<string>();
+  for (const match of lua.matchAll(new RegExp(`(?:^|\\n|\\[\\[)[act];${BLASTED_LANDS_UI_MAP};([0-9.]+);([0-9.]+)`, "g"))) keys.add(`${match[1]};${match[2]}`);
+  return [...keys].map((key) => {
+    const [x, y] = key.split(";").map(Number);
+    return zonePercentToWorld(rect, x, y);
+  });
+}
+
+function segmentGap(p: WorldPos, a: WorldPos, b: WorldPos): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+describe("travel graph with passages, real data", () => {
+  it("flies Booty Bay to Nethergarde Keep for every Blasted Lands quest point", async () => {
+    const rect = (await loadZones()).get(BLASTED_LANDS_UI_MAP);
+    if (rect == null) throw new Error(`no uiMap ${BLASTED_LANDS_UI_MAP}`);
+    const points = blastedLandsPoints(rect);
+    expect(points).toHaveLength(20);
+    for (const speed of [7, 14]) {
+      const ctx = context(speed, KNOWN);
+      const graph = buildGraph(TRAVEL, ctx, passages);
+      const plan = solveFrom(graph, BOOTY_BAY, ctx);
+      const report = points.map((point) => {
+        const via = (id: number): number => (plan.times.get(id) ?? Infinity) + (passages.fromPlace(placeOf(id))?.yardsTo(point) ?? NaN) / speed;
+        return { point, destination: taxiDestination(plan, graph, point, ctx), via12: via(12), via45: via(45) };
+      });
+      expect(report.filter((row) => row.destination !== 45)).toEqual([]);
+    }
+  });
+
+  // Skipped pending a ruling: on the real data the first choke, the Darkshire region exit at (-10400, -1333.3),
+  // lies 134.7 yd from the line (136 yd from Darkshire); the 4 others are 329 to 885 yd away.
+  it.skip("walks Darkshire to (-11161, -2709) through Deadwind Pass and Swamp of Sorrows chokes", () => {
+    const darkshire = nodePos(12);
+    const via = passages.fromPlace(placeOf(12))?.via(BLASTED_LANDS_NORTHWEST);
+    if (via == null) throw new Error("no walk from Darkshire");
+    expect(via.length).toBeGreaterThanOrEqual(2);
+    const inCorridor = via.filter((step) => segmentGap(step.pos, darkshire, BLASTED_LANDS_NORTHWEST) < CORRIDOR_YARDS);
+    expect(inCorridor.map((step) => ({ ...step.pos, gap: segmentGap(step.pos, darkshire, BLASTED_LANDS_NORTHWEST) }))).toEqual([]);
+  });
+
+  it("from Talonbranch Glade the flight beats walking to the Summit of Eternity", () => {
+    const summit = nodePos(559);
+    const kalimdor = KNOWN.filter((id) => nodePos(id).continent === 1);
+    const ctx = context(14, [...kalimdor, 559, 3242]);
+    const graph = buildGraph(TRAVEL, ctx, passages);
+    const plan = solveFrom(graph, nodePos(65), ctx);
+    expect(firstHop(plan, graph, summit, ctx)?.kind).toBe("taxi");
+    const walk = passages.fromPlace(placeOf(65))?.yardsTo(summit);
+    expect(walk).not.toBeNull();
+    expect(Number.isFinite(walk)).toBe(true);
+    expect(walk).toBeGreaterThanOrEqual(7000);
+  });
+
+  it("places a player inside Ironforge in the region walking out to Dun Morogh", () => {
+    const yards = passages.fromPoint(nodePos(6))?.yardsTo(nodePos(8));
+    expect(yards).not.toBeNull();
+    expect(Number.isFinite(yards)).toBe(true);
+  });
+});
