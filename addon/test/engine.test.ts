@@ -430,23 +430,23 @@ describe("arrow through chokepoints", () => {
     world.clock = 0.5;
     engine.refreshTargets(false);
     expect(engine.arrowTarget()?.pos).toEqual(c2);
-    world.via = () => [{ pos: c2, rest: 120 }];
+    world.via = () => [{ pos: c2, rest: 160 }];
     moveTo(world, at(100, 34));
     world.clock = 3;
     engine.refreshTargets(true);
-    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
+    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 160 });
     world.clock = 3.5;
     engine.refreshTargets(false);
-    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
+    expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 160 });
   });
 
   it("routes the walk to the flight master through chokepoints", () => {
     const { engine, world } = setup([far()], [quest(1)]);
     world.hop = { kind: "taxi", pos: at(500), taxiNodeId: 2 };
-    world.via = () => [{ pos: c1, rest: 450 }];
+    world.via = () => [{ pos: c1, rest: 600 }];
     engine.refreshTargets(true);
     expect(world.viaCalls).toEqual([{ from: at(0), goal: at(500) }]);
-    expect(engine.arrowTarget()).toEqual({ pos: c1, label: "Go to the flight master", restYards: 450 });
+    expect(engine.arrowTarget()).toEqual({ pos: c1, label: "Go to the flight master", restYards: 600 });
   });
 
   it("keeps today's arrow when walkVia is null or empty", () => {
@@ -490,6 +490,31 @@ describe("arrow through chokepoints", () => {
     engine.refreshTargets(true);
     expect(engine.arrowTarget()).not.toBe(first);
     expect(engine.arrowTarget()?.restYards).toBe(310);
+  });
+});
+
+describe("arrow pulled past chokepoints the straight line clears", () => {
+  const c0 = at(150, 40);
+  const c1 = at(300, 120);
+  const c2 = at(600, -100);
+  const goal = at(1000);
+  const run = (via: { pos: WorldPos; rest: number }[]) => {
+    const { engine, world } = setup([target(1, { pos: goal })], [quest(1)]);
+    world.via = () => via;
+    engine.refreshTargets(true);
+    return engine.arrowTarget();
+  };
+
+  it("aims at the goal across an open plain", () => {
+    expect(run([{ pos: c1, rest: 700 }, { pos: c2, rest: 420 }])).toMatchObject({ pos: goal, restYards: 0 });
+  });
+
+  it("keeps a real pass as the aim", () => {
+    expect(run([{ pos: c1, rest: 1400 }, { pos: c2, rest: 900 }])).toMatchObject({ pos: c1, restYards: 1400 });
+  });
+
+  it("stops at the last chokepoint before a real detour", () => {
+    expect(run([{ pos: c0, rest: 1500 }, { pos: c1, rest: 1320 }, { pos: c2, rest: 900 }])).toMatchObject({ pos: c1, restYards: 1320 });
   });
 });
 

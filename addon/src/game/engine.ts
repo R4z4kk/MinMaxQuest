@@ -1,4 +1,5 @@
 import type { ArrowTarget } from "../arrow/arrowFrame";
+import { CONSTANTS } from "../core/constants";
 import { distance, type WorldPos } from "../core/geometry";
 import { t, type L10nKey } from "../core/l10n";
 import type { CharDb } from "../core/storage";
@@ -13,6 +14,7 @@ export const REFRESH_INTERVAL_SEC = 2;
 export const LOOP_ADVANCE_YARDS = 25;
 export const IDLE_YARDS = 10;
 export const CHOKE_ADVANCE_YARDS = 15;
+const FLOAT_NOISE_YARDS = 1e-6;
 
 const HOP_LABEL: Record<"taxi" | "boat" | "portal" | "hearth", L10nKey> = {
   taxi: "goFlightMaster",
@@ -129,6 +131,19 @@ function sameArrow(a: ArrowTarget | null, b: ArrowTarget | null): boolean {
   return a.pos.continent === b.pos.continent && a.pos.x === b.pos.x && a.pos.y === b.pos.y;
 }
 
+// Farthest via entry (via.length is the goal) whose walk from pos costs no more than its detoured straight line.
+export function pullIndex(pos: WorldPos, via: { pos: WorldPos; rest: number }[], goal: WorldPos): number {
+  if (via.length === 0) return 0;
+  const factor = CONSTANTS.detourFactor.value;
+  const total = via[0].rest + distance(pos, via[0].pos) * factor;
+  if (!Number.isFinite(total)) return 0;
+  if (total <= distance(pos, goal) * factor + FLOAT_NOISE_YARDS) return via.length;
+  for (let k = via.length - 1; k > 0; k--) {
+    if (total - via[k].rest <= distance(pos, via[k].pos) * factor + FLOAT_NOISE_YARDS) return k;
+  }
+  return 0;
+}
+
 export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   let list: Target[] = [];
   // Completion targets searched for the pinned quest while the route drives the list.
@@ -178,7 +193,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   const showArrow = (to: WorldPos | null, text: string, pos: WorldPos | null): void => {
     goal = to;
     via = (to != null && pos != null ? deps.walkVia(pos, to) : null) ?? [];
-    viaIndex = pos == null ? 0 : passedChokes(pos, 0);
+    viaIndex = pos == null || to == null ? 0 : passedChokes(pos, pullIndex(pos, via, to));
     const next = aimed(text);
     if (!sameArrow(arrow, next)) arrow = next;
   };
