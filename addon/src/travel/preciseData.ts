@@ -17,6 +17,4 @@ export interface PreciseData {
   chokeFields: string[];
   // Same from each TRAVEL.walkPlaces entry over its region's box; "" none.
   placeFields: string[];
-  // Per chokeEdges entry (index = offset / 3): inner turns, by encodeTrace; "" straight.
-  traces: string[];
 }

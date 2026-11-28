@@ -26,11 +26,11 @@ describe("pruneDominatedEdges on a real map", () => {
         const to = index.get(TRAVEL.walks[i + 1]);
         if (from != null && to != null) walks.push(from, to, TRAVEL.walks[i + 2], TRAVEL.walks[i + 3]);
       }
-      const baked = bakePassages({ maps: [{ nav, regions }], walkPlaces, walks, cellYards: 32, knownNoGridPath: [], pruneEdges: false });
+      const baked = bakePassages({ maps: [{ nav, regions }], walkPlaces, walks, cellYards: 32, knownNoGridPath: [], pruneEdges: false, precise: null });
       const pruned = pruneDominatedEdges(baked.chokes, baked.chokeEdges);
       expect(pruned.removed).toBeGreaterThan(0);
       expect(chokeDistances(baked.chokes, pruned.edges)).toEqual(chokeDistances(baked.chokes, baked.chokeEdges));
-      const shipped = bakePassages({ maps: [{ nav: decodeNavMap(fetchNav(CACHE_DIR), MAP), regions }], walkPlaces, walks, cellYards: 32, knownNoGridPath: [], pruneEdges: true });
+      const shipped = bakePassages({ maps: [{ nav: decodeNavMap(fetchNav(CACHE_DIR), MAP), regions }], walkPlaces, walks, cellYards: 32, knownNoGridPath: [], pruneEdges: true, precise: null });
       expect(shipped.chokeEdges).toEqual(pruned.edges);
     },
     120000,
