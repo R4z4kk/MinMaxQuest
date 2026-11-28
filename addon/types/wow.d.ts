@@ -2,6 +2,7 @@ declare const _G: Record<string, unknown>;
 declare const SlashCmdList: Record<string, (message: string) => void>;
 declare function GetLocale(): string;
 declare function ReloadUI(): void;
+declare function GetCursorPosition(): LuaMultiReturn<[number, number]>;
 declare const UIParent: WowFrame;
 declare function UnitPosition(unit: string): LuaMultiReturn<[number, number, number, number] | []>;
 declare function GetPlayerFacing(): number | null;
@@ -216,6 +217,9 @@ interface WowFrame extends WowRegion {
   GetRight(): number | null;
   SetScript(event: "OnUpdate", handler: ((frame: WowFrame, elapsed: number) => void) | null): void;
   SetScript(event: "OnDragStart" | "OnDragStop", handler: ((frame: WowFrame) => void) | null): void;
+  SetScript(event: "OnMouseDown" | "OnMouseUp", handler: ((frame: WowFrame, button: string) => void) | null): void;
+  SetScale(scale: number): void;
+  GetEffectiveScale(): number;
   SetScript(event: "OnClick", handler: ((frame: WowFrame, button: string) => void) | null): void;
   RegisterForClicks(...buttons: string[]): void;
   SetScript(event: "OnMouseWheel", handler: ((frame: WowFrame, delta: number) => void) | null): void;

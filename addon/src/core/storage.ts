@@ -3,6 +3,8 @@ export type LanguageSetting = "auto" | "enUS" | "frFR";
 export interface AccountDb {
   version: 1;
   locale: LanguageSetting;
+  // Window size in percent, shared by the main window and the settings panel.
+  scale: number;
 }
 
 export interface CharDb {
@@ -36,7 +38,10 @@ export interface CharDb {
   usedSpots: { [key: string]: { continent: number; x: number; y: number }[] };
 }
 
-export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto" };
+export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100 };
+export const SCALES = [90, 100, 115, 130, 150];
+export const MIN_SCALE = 80;
+export const MAX_SCALE = 150;
 
 export const CHAR_DEFAULTS: CharDb = {
   version: 1,
@@ -141,5 +146,6 @@ export function loadCharDb(saved: unknown): CharDb {
 export function loadAccountDb(saved: unknown): AccountDb {
   const db = withDefaults(saved, ACCOUNT_DEFAULTS);
   if (db.locale !== "auto" && db.locale !== "enUS" && db.locale !== "frFR") db.locale = ACCOUNT_DEFAULTS.locale;
+  if (Math.floor(db.scale) !== db.scale || db.scale < MIN_SCALE || db.scale > MAX_SCALE) db.scale = ACCOUNT_DEFAULTS.scale;
   return db;
 }

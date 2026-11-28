@@ -21,7 +21,10 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 - [ ] Fenêtre en 320 × 480 sur chaque onglet, en frFR comme en enUS.
 - [ ] Complétion : sections À rendre / Objectifs / À prendre (vides cachées), ligne de la cible surlignée avec « » et toujours visible dans une longue liste.
 - [ ] Accès : sections repliables avec fait / total, icône d'entrée (fait, en cours, intact), niveau à droite ou barre dorée quand commencée.
-- [ ] Quête : sections « Étape en cours » et « Ensuite » avec icônes, Options et Donjons repliables, une seule ouverte à la fois.
+- [ ] Quête : sections « Étape en cours » et « Ensuite » avec icônes, Donjons repliable.
+- [ ] Œil argent à côté du rouage, même taille et même rendu ; le rouage ouvre / ferme Réglages à gauche de la fenêtre (× et Échap ferment aussi).
+- [ ] Réglages : sections Itinéraire / Navigation / Affichage à gauche, réglages à droite ; chaque réglage s'applique tout de suite.
+- [ ] Poignée en bas à droite (fenêtre et Réglages) : zoome de 80 à 150 %, le coin haut gauche ne bouge pas ; Taille 90-150 % pareil ; gardé après /reload.
 - [ ] Fenêtres annexes (sélecteur de zone, confirmation de saut, bandeau de version) dans la même palette.
 
 ## Complétion
