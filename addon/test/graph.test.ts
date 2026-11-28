@@ -4,7 +4,7 @@ import type { WorldPos } from "../src/core/geometry";
 import type { PassagesData } from "../src/data/generated/passages";
 import { TRAVEL, type TravelData } from "../src/data/generated/travel";
 import { buildGraph, detourHop, firstHop, hearthPenaltyOf, solveFrom, taxiDestination, travelTime, type TravelContext } from "../src/travel/graph";
-import { createPassages, passageRuns, type Passages } from "../src/travel/passages";
+import { createPassages, passageRuns, walkPlacesHash, type Passages } from "../src/travel/passages";
 
 const SPEED = 7;
 const WALK = CONSTANTS.detourFactor.value / SPEED;
@@ -37,7 +37,7 @@ function context(partial: Partial<TravelContext> = {}): TravelContext {
 }
 
 const EMPTY_PASSAGES: PassagesData = {
-  source: { name: "Shortest Path Forever navmesh", commit: "test", walkScale: 1, mergeRatio: 0.8, minRegionNodes: 1000, verifiedOn: "2026-11-28", expiresOn: "2026-12-28" },
+  source: { name: "Shortest Path Forever navmesh", commit: "test", walkScale: 1, mergeRatio: 0.8, minRegionNodes: 1000, verifiedOn: "2026-11-28", expiresOn: "2026-12-28", walkPlacesHash: 0 },
   maps: [],
   chokes: [],
   chokeEdges: [],
@@ -45,8 +45,12 @@ const EMPTY_PASSAGES: PassagesData = {
   placeChokes: [],
 };
 
+function bakedFor(partial: Partial<PassagesData>, places: WorldPos[]): Passages {
+  return createPassages({ ...EMPTY_PASSAGES, ...partial, source: { ...EMPTY_PASSAGES.source, walkPlacesHash: walkPlacesHash(places) } }, places);
+}
+
 function noRegions(travel: TravelData): Passages {
-  return createPassages({ ...EMPTY_PASSAGES, placeRegion: travel.walkPlaces.map(() => -1) }, travel.walkPlaces);
+  return bakedFor({ placeRegion: travel.walkPlaces.map(() => -1) }, travel.walkPlaces);
 }
 
 function evaluateWith(travel: TravelData, ctx: TravelContext, origin: WorldPos, target: WorldPos, passages: Passages | null) {
@@ -383,7 +387,7 @@ describe("passages fallback", () => {
 
   it("falls back on a non-finite origin or target instead of raising", () => {
     const ctx = context();
-    const graph = buildGraph(data({}), ctx, createPassages({ ...EMPTY_PASSAGES, maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 10, cols: 2, rows: ["0,1"] }], chokes: [0, 5, 10, 0, 1] }, []));
+    const graph = buildGraph(data({}), ctx, bakedFor({ maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 10, cols: 2, rows: ["0,1"] }], chokes: [0, 5, 10, 0, 1] }, []));
     expect(() => travelTime(solveFrom(graph, pos(NaN, 0), ctx), graph, pos(5, 5), ctx)).not.toThrow();
     const plan = solveFrom(graph, pos(5, 5), ctx);
     expect(plan.originField).not.toBeNull();
@@ -404,9 +408,8 @@ describe("targets only farther slots reach", () => {
     portals: [{ name: "down", from: top, to: shore }],
     walkPlaces: places,
   });
-  const passages = createPassages(
+  const passages = bakedFor(
     {
-      ...EMPTY_PASSAGES,
       maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 100, cols: 10, rows: ["0*2,2,1*6,3"] }],
       chokes: [0, 50, 250, 0, 2, 0, 50, 950, 1, 3],
       placeRegion: [0, 1, 1, 1, 1],
@@ -426,8 +429,8 @@ describe("detour without the slot fallback", () => {
   it("adds no passage run when the nearest slots are walked to", () => {
     const places = [pos(50, 100), pos(50, 200), pos(50, 300), pos(50, 400)];
     const travel = data({ taxiNodes: places.map((p, i) => ({ id: i + 1, name: `N${i + 1}`, pos: p, faction: "AH" as const })), walkPlaces: places });
-    const passages = createPassages(
-      { ...EMPTY_PASSAGES, maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 100, cols: 10, rows: ["0*5,1*5"] }], chokes: [0, 50, 500, 0, 1], placeRegion: [0, 0, 0, 0] },
+    const passages = bakedFor(
+      { maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 100, cols: 10, rows: ["0*5,1*5"] }], chokes: [0, 50, 500, 0, 1], placeRegion: [0, 0, 0, 0] },
       places,
     );
     const ctx = context({ knownTaxiNodes: new Set([1, 2, 3, 4]) });

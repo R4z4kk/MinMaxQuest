@@ -49,6 +49,9 @@ const NONE = -1;
 const CHOKE_STRIDE = 5;
 const EDGE_STRIDE = 3;
 const PLACE_CHOKE_STRIDE = 4;
+const HASH_MODULUS = 4294967291;
+const HASH_BASE = 31;
+const HASH_DECIYARDS = 10;
 let runs = 0;
 
 // Dijkstra runs since module load.
@@ -58,6 +61,21 @@ export function passageRuns(): number {
 
 function fail(message: string): never {
   throw new Error("passages: " + message);
+}
+
+function hashMod(value: number): number {
+  return value - Math.floor(value / HASH_MODULUS) * HASH_MODULUS;
+}
+
+// Order-sensitive hash of the walk places at 0.1 yd, in plain double arithmetic so JS and Lua 5.1 agree.
+export function walkPlacesHash(places: WorldPos[]): number {
+  let hash = hashMod(places.length);
+  for (const place of places) {
+    for (const value of [place.continent, Math.round(place.x * HASH_DECIYARDS), Math.round(place.y * HASH_DECIYARDS)]) {
+      hash = hashMod(hash * HASH_BASE + hashMod(value));
+    }
+  }
+  return hash;
 }
 
 function isIndex(value: number, length: number): boolean {
@@ -261,6 +279,10 @@ function dijkstra(net: Network, dist: number[], prev: number[]): void {
 }
 
 export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Passages {
+  const hash = walkPlacesHash(walkPlaces);
+  if (data.source.walkPlacesHash !== hash) {
+    fail("baked against other walk places (hash " + data.source.walkPlacesHash + ", travel data has " + hash + "): regenerate passages after gen:travel");
+  }
   const maps = buildMaps(data);
   const net = buildNetwork(data);
   const chokeCount = net.chokePos.length;

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { CONSTANTS } from "../src/core/constants";
 import type { WorldPos } from "../src/core/geometry";
 import type { PassagesData } from "../src/data/generated/passages";
-import { createPassages, passageRuns } from "../src/travel/passages";
+import { PASSAGES } from "../src/data/generated/passages";
+import { TRAVEL } from "../src/data/generated/travel";
+import { createPassages, passageRuns, walkPlacesHash } from "../src/travel/passages";
 
 const pos = (x: number, y: number, continent = 0): WorldPos => ({ continent, x, y });
 const walk = (a: WorldPos, b: WorldPos): number => Math.hypot(a.x - b.x, a.y - b.y) * CONSTANTS.detourFactor.value;
@@ -23,6 +25,7 @@ function data(partial: Partial<PassagesData> = {}): PassagesData {
       minRegionNodes: 1000,
       verifiedOn: "2026-11-28",
       expiresOn: "2026-12-28",
+      walkPlacesHash: walkPlacesHash(PLACES),
     },
     maps: [{ continent: 0, minX: 0, minY: 0, cellYards: 10, cols: 12, rows: ["-,0*3,1*4,2*4", "0*4,1*4,2*4", "0*4,1*4,2*4", "3*4,1*4,2*4"] }],
     chokes: [0, AB.x, AB.y, 0, 1, 0, BC.x, BC.y, 1, 2],
@@ -131,6 +134,16 @@ describe("passages", () => {
     expect(field?.yardsTo(pos(-15, 45))).toBeNull();
     expect(field?.via(pos(-15, 45))).toBeNull();
     expect(field?.yardsToPlace(3)).toBeNull();
+  });
+
+  it("refuses passages baked against other walk places", () => {
+    expect(walkPlacesHash(PLACES)).toBe(walkPlacesHash(PLACES.map((place) => ({ ...place }))));
+    expect(walkPlacesHash(PLACES)).toBe(walkPlacesHash([pos(15.01, 15), ...PLACES.slice(1)]));
+    expect(() => createPassages(data(), [...PLACES, pos(1, 1)])).toThrow(/regenerate passages after gen:travel/);
+    expect(() => createPassages(data(), [pos(15.2, 15), ...PLACES.slice(1)])).toThrow(/regenerate passages after gen:travel/);
+    expect(() => createPassages(data(), [pos(15, 15, 1), ...PLACES.slice(1)])).toThrow(/regenerate passages after gen:travel/);
+    expect(() => createPassages(data(), [PLACES[1], PLACES[0], ...PLACES.slice(2)])).toThrow(/regenerate passages after gen:travel/);
+    expect(PASSAGES.source.walkPlacesHash).toBe(walkPlacesHash(TRAVEL.walkPlaces));
   });
 
   it("rejects malformed data", () => {

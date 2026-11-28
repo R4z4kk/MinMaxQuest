@@ -4,6 +4,7 @@ import type { WorldPos } from "../../addon/src/core/geometry";
 import type { PassagesData } from "../../addon/src/data/generated/passages";
 import { TRAVEL } from "../../addon/src/data/generated/travel";
 import { decodeRow } from "../../addon/src/travel/passageRows";
+import { walkPlacesHash } from "../../addon/src/travel/passages";
 import { bakePassages, ChokeGraph, type BakeMap, type Baked, type KnownNoGridPath } from "./bake";
 import { renderPassages, renderReport, type ControlCase } from "./emit";
 import { fetchNav, NAV_COMMIT } from "./fetch";
@@ -107,7 +108,7 @@ function controlCases(data: Baked): ControlCase[] {
       result: `region ${target}, ${describe(data, toNorthwest)}`,
     },
     ...hyjal,
-    { name: "Booty Bay → Blasted Lands flight choice", result: "checked by the travel graph once it reads passages (plan Task 5)" },
+    { name: "Booty Bay → Blasted Lands flight choice", result: "checked by addon/test/passagesGraph.test.ts (all 20 Blasted Lands quest points fly to Nethergarde Keep)" },
   ];
 }
 
@@ -138,6 +139,7 @@ function main(): void {
       minRegionNodes: OPTIONS.minRegionNodes,
       verifiedOn,
       expiresOn: addDays(verifiedOn, VALID_DAYS),
+      walkPlacesHash: walkPlacesHash(TRAVEL.walkPlaces),
     },
     maps: baked.maps,
     chokes: baked.chokes,
