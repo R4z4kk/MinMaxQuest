@@ -142,7 +142,17 @@ export type L10nKey =
   | "stepProf"
   | "stepEnd"
   | "blockMoltenCore"
-  | "blockExpired";
+  | "blockExpired"
+  | "tabGroup"
+  | "groupElites"
+  | "groupFind"
+  | "groupFindTip"
+  | "groupCombat"
+  | "groupBrowse"
+  | "groupSearchFailed"
+  | "groupMessageDungeon"
+  | "groupMessageElite"
+  | "groupEmpty";
 
 const EN: Record<L10nKey, string> = {
   questieMissing: "QuestieDB is required",
@@ -287,6 +297,16 @@ const EN: Record<L10nKey, string> = {
   stepEnd: "Access unlocked",
   blockMoltenCore: "Molten Core is not open on WoW: Forever yet. Blizzard has not said how players will get in. Checked on {date}.",
   blockExpired: "Not re-checked since {date}: check Blizzard's notes.",
+  tabGroup: "Group",
+  groupElites: "Elite quests",
+  groupFind: "LFG",
+  groupFindTip: "Left-click: search the group finder. Right-click: write a message in chat (you send it).",
+  groupCombat: "Not in combat: the group finder opens out of combat.",
+  groupBrowse: "Search sent: open the Browse tab of the group finder.",
+  groupSearchFailed: "The group finder search failed ({error}); a chat message is ready instead.",
+  groupMessageDungeon: "LFG {name}: {quests}",
+  groupMessageElite: "LFG {name} ({zone})",
+  groupEmpty: "No dungeon or elite quest in your quest log.",
 };
 
 const FR: Record<L10nKey, string> = {
@@ -432,6 +452,16 @@ const FR: Record<L10nKey, string> = {
   stepEnd: "Accès débloqué",
   blockMoltenCore: "Le Cœur du Magma n'est pas encore ouvert sur WoW: Forever. Blizzard n'a pas dit comment on y entrera. Vérifié le {date}.",
   blockExpired: "Pas revérifié depuis le {date} : voir les notes de Blizzard.",
+  tabGroup: "Groupe",
+  groupElites: "Quêtes élites",
+  groupFind: "RdG",
+  groupFindTip: "Clic gauche : chercher dans la recherche de groupe. Clic droit : écrire un message dans le chat (tu l'envoies).",
+  groupCombat: "Pas en combat : la recherche de groupe s'ouvre hors combat.",
+  groupBrowse: "Recherche envoyée : ouvre l'onglet Parcourir de la recherche de groupe.",
+  groupSearchFailed: "La recherche de groupe a échoué ({error}) ; un message de chat est prêt à la place.",
+  groupMessageDungeon: "Cherche groupe {name} : {quests}",
+  groupMessageElite: "Cherche groupe {name} ({zone})",
+  groupEmpty: "Aucune quête de donjon ou élite dans ton journal.",
 };
 
 let french: boolean | null = null;

@@ -11,7 +11,7 @@ export interface AccountDb {
 
 export interface CharDb {
   version: 1;
-  tab: "quest" | "access" | "completion";
+  tab: "quest" | "access" | "completion" | "group";
   activeMode: "quest" | "completion";
   window: { x: number; y: number } | null;
   arrow: { x: number; y: number; locked: boolean } | null;
@@ -135,7 +135,7 @@ function isIndexList(value: unknown): boolean {
 
 export function loadCharDb(saved: unknown): CharDb {
   const db = withDefaults(saved, CHAR_DEFAULTS, CHAR_SHAPES);
-  if (db.tab !== "quest" && db.tab !== "access" && db.tab !== "completion") db.tab = CHAR_DEFAULTS.tab;
+  if (db.tab !== "quest" && db.tab !== "access" && db.tab !== "completion" && db.tab !== "group") db.tab = CHAR_DEFAULTS.tab;
   if (db.activeMode !== "quest" && db.activeMode !== "completion") db.activeMode = CHAR_DEFAULTS.activeMode;
   if (!isIndex(db.route.startIndex)) db.route.startIndex = 0;
   if (!isIndexList(db.route.skippedSteps)) db.route.skippedSteps = [];

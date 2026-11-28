@@ -89,6 +89,17 @@
 - The list scrolls with the mouse wheel. Entry names follow MinMaxQuest's language (English, French); quest, NPC, object and item names follow the game client.
 - Data comes from the [Attune](https://warcraftratings.com) addon, cross-checked and completed with QuestieDB; door keys are checked against cmangos classic-db and the game's lock data (see Credits).
 
+### Group tab
+- **Dungeons:** each dungeon you hold quests for, with those quests under it (✓ once complete). Scarlet Monastery, Dire Maul, Blackrock Spire and Stratholme cover all their wings, and WoW: Forever's own dungeons are included.
+- **Elite quests:** the group quests in your log that are not dungeon quests (an elite to kill in QuestieDB, or tagged Group or Elite by the game).
+- **LFG button** on each dungeon and elite quest:
+  - left-click opens the game's group finder on the Browse tab and searches with that dungeon's filters (all its wings), or with the quest zone's "Quests & Zones" filter for an elite quest. If the finder stays on another tab, the search runs when you open Browse;
+  - right-click writes a ready message in the chat box ("LFG The Deadmines: …" or "LFG <quest> (<zone>)"). Nothing is sent: pick the channel and press Enter;
+  - with no group finder filter for the zone, or in combat, the button only writes the message.
+- The game does not let addons create a group finder listing, so the tab searches but never lists you.
+- Click a quest to focus or release it, right-click to open it in the quest log. Both sections collapse and the list scrolls with the mouse wheel.
+- Group finder activities come from the game's GroupFinderActivity data (wago.tools, dated, see Data and safety).
+
 ### Quest tab
 - Precomputed routes from level 1 to 60, by faction and starting zone. The arrow follows your current route step.
 - Sections: **Current step** and **Next** with step icons, then **Dungeons** as a collapsible section.
@@ -139,7 +150,7 @@
 
 ### Data and safety
 - Quest, NPC, object and item data come from **QuestieDB**, which is required.
-- **Travel data:** flight paths, boats, teleporters, flight times and walking distances are versioned and dated. A banner warns you, without blocking anything, when the data was built for another game build or has expired.
+- **Travel and group finder data:** flight paths, boats, teleporters, flight times, walking distances and group finder activities are versioned and dated. A banner warns you, without blocking anything, when the data was built for another game build or has expired.
 - **Errors:**
   - every feature is isolated: an error disables only that feature, with a single chat message;
   - QuestieDB read errors are reported.
