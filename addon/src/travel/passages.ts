@@ -8,6 +8,7 @@ export interface PassageField {
   // Walking yards from the field's source; null when pos has no region or sits in a one-way pocket (see coreRegions),
   // Infinity when not connected.
   yardsTo(pos: WorldPos): number | null;
+  // Same nulls for the place's baked region.
   yardsToPlace(place: number): number | null;
   // Chokepoints to cross in order, each with the walking yards left from it to pos; [] in the same region;
   // null when pos has no region, sits in a one-way pocket or is not connected.
@@ -18,7 +19,7 @@ export interface Passages {
   regionAt(pos: WorldPos): number | null;
   // One Dijkstra over the chokes; null when pos has no region or sits in a one-way pocket.
   fromPoint(pos: WorldPos): PassageField | null;
-  // Cached per place, for the life of this Passages.
+  // Cached per place, for the life of this Passages; null like fromPoint for the place's baked region.
   fromPlace(place: number): PassageField | null;
 }
 
@@ -301,6 +302,11 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
   const checkPlace = (place: number): void => {
     if (!isIndex(place, walkPlaces.length)) fail("place " + place + " is not a walk place");
   };
+  const placeFreeRegion = (place: number): number | null => {
+    checkPlace(place);
+    const region = data.placeRegion[place];
+    return region !== NONE && core.has(region) ? region : null;
+  };
 
   const field = (source: WorldPos, region: number, dist: number[]): PassageField => {
     const prev = filled(chokeCount, NONE);
@@ -325,9 +331,8 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
         return target === region ? walkYards(source, pos) : arrival(pos, target).yards;
       },
       yardsToPlace(place: number): number | null {
-        checkPlace(place);
-        const target = data.placeRegion[place];
-        if (target === NONE) return null;
+        const target = placeFreeRegion(place);
+        if (target == null) return null;
         if (target === region) return walkYards(source, walkPlaces[place]);
         let best = Infinity;
         for (const at of placeEntries[place]) {
@@ -364,11 +369,10 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
       return field(pos, region, dist);
     },
     fromPlace(place: number): PassageField | null {
-      checkPlace(place);
+      const region = placeFreeRegion(place);
+      if (region == null) return null;
       const cached = placeFields.get(place);
       if (cached != null) return cached;
-      const region = data.placeRegion[place];
-      if (region === NONE) return null;
       const dist = filled(chokeCount, Infinity);
       for (const at of placeEntries[place]) {
         const fromPlace = data.placeChokes[at + 2];

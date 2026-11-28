@@ -93,11 +93,19 @@ describe("passages", () => {
       expect(fromA?.yardsTo(inD)).toBeNull();
       expect(fromA?.via(inD)).toBeNull();
       expect(passages.fromPlace(0)?.yardsTo(inD)).toBeNull();
-      expect(passages.fromPlace(2)?.yardsToPlace(2)).toBe(0);
     }
     const sink = createPassages(data({ chokes: [...data().chokes, 0, 30, 15, 0, 3], chokeEdges: [...data().chokeEdges, 0, 2, 20] }), PLACES);
     expect(sink.fromPoint(inD)).toBeNull();
     expect(sink.fromPoint(pos(14, 8))?.yardsTo(inD)).toBeNull();
+  });
+
+  it("a place in a one-way pocket or a chokeless region counts as no region", () => {
+    const pocket = data({ chokes: [...data().chokes, 0, 30, 15, 0, 3], chokeEdges: [...data().chokeEdges, 2, 0, 20], placeChokes: [...data().placeChokes, 2, 2, 5, 5] });
+    for (const passages of [createPassages(pocket, PLACES), createPassages(data(), PLACES)]) {
+      expect(passages.fromPlace(2)).toBeNull();
+      expect(passages.fromPoint(pos(14, 8))?.yardsToPlace(2)).toBeNull();
+      expect(passages.fromPlace(0)?.yardsToPlace(2)).toBeNull();
+    }
   });
 
   it("keeps one-way drops one-way inside the core", () => {

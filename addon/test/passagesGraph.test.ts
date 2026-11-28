@@ -6,6 +6,7 @@ import { PASSAGES } from "../src/data/generated/passages";
 import { TRAVEL } from "../src/data/generated/travel";
 import { travelSpeed } from "../src/game/routing";
 import { buildGraph, firstHop, solveFrom, taxiDestination, travelTime, type TravelContext } from "../src/travel/graph";
+import { coreRegions } from "../src/travel/passageCore";
 import { createPassages } from "../src/travel/passages";
 import { loadZones, zonePercentToWorld, type UiMapRect } from "../../tools/route-builder/ingest/zones";
 
@@ -23,6 +24,8 @@ const DARNASSUS: WorldPos = { continent: 1, x: 10061.5385, y: 2352.2912 };
 const BLACKFATHOM_DEEPS: WorldPos = { continent: 1, x: 4127.152, y: 863.785 };
 const HORDE_KNOWN = [23, 25, 80, 29, 61, 58, 77, 10];
 const SEPULCHER_HEARTH: WorldPos = { continent: 0, x: 511.16, y: 1636.44 };
+const THUNDER_BLUFF_TAXI = 22;
+const BLOODHOOF_VILLAGE: WorldPos = { continent: 1, x: -2337, y: -367 };
 
 const passages = createPassages(PASSAGES, TRAVEL.walkPlaces);
 
@@ -118,6 +121,13 @@ describe("travel graph with passages, real data", () => {
     expect(passages.regionAt(AERIE_PEAK_INNKEEPER)).toBe(passages.regionAt(nodePos(43)));
     const graph = buildGraph(TRAVEL, ctx, passages);
     expect(Number.isFinite(travelTime(solveFrom(graph, BADLANDS, ctx), graph, AERIE_PEAK_INNKEEPER, ctx))).toBe(true);
+  });
+
+  it("leaves the Thunder Bluff flight master, in a chokeless region off the core, to the fallback", () => {
+    const place = placeOf(THUNDER_BLUFF_TAXI);
+    expect(coreRegions(PASSAGES.chokes, PASSAGES.chokeEdges).has(PASSAGES.placeRegion[place])).toBe(false);
+    expect(passages.fromPlace(place)).toBeNull();
+    expect(passages.fromPoint(BLOODHOOF_VILLAGE)?.yardsToPlace(place)).toBeNull();
   });
 
   it("leaves Darnassus for Blackfathom Deeps as the Horde trunk does at level 23", () => {
