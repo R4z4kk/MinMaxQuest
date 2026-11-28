@@ -394,3 +394,50 @@ describe("selectTargets on-the-way cluster", () => {
     expect((keep?.seconds ?? Infinity) - (camp?.seconds ?? 0)).toBeLessThan(60);
   });
 });
+
+describe("selectTargets pickup first", () => {
+  const xy = (x: number, y: number): WorldPos => ({ continent: 0, x, y });
+  const yards = (a: WorldPos, b: WorldPos): number => Math.hypot(a.x - b.x, a.y - b.y);
+  const there = quest({ id: 1, objectives: [objective(1)] });
+  const sameArea = quest({ id: 3, objectives: [objective(1)] });
+  const order = (giver: WorldPos, spawns: WorldPos[], overrides: Partial<CompletionInput> = {}, zone: Positions = { "1:objective:1": [xy(100, 0)] }) =>
+    selectTargets(
+      input([there, sameArea], { ...zone, "3:accept:null": [giver], "3:objective:1": spawns }, {
+        log: new Map([[1, logged(false)]]),
+        timeTo: (p) => yards(p, xy(0, 0)),
+        between: yards,
+        ...overrides,
+      }),
+      opts(),
+    ).map((t) => [t.questId, t.kind]);
+
+  it("picks up a quest whose objectives are in the area first when it costs at most a minute", () => {
+    expect(order(xy(110, 20), [xy(110, 0)])).toEqual([[3, "accept"], [1, "objective"]]);
+  });
+
+  it("does the same before a turn-in", () => {
+    const log = new Map([[1, logged(true)]]);
+    expect(order(xy(110, 20), [xy(110, 0)], { log }, { "1:turnin:null": [xy(100, 0)] })).toEqual([[3, "accept"], [1, "turnin"]]);
+  });
+
+  it("goes to the area first when the pickup costs more than a minute", () => {
+    expect(order(xy(100, 70), [xy(110, 0)])).toEqual([[1, "objective"], [3, "accept"]]);
+  });
+
+  it("goes to the area first when the quest's objectives are elsewhere", () => {
+    expect(order(xy(110, 20), [xy(500, 0)])).toEqual([[1, "objective"], [3, "accept"]]);
+  });
+
+  it("goes to the area first with a full quest log or without a walking estimate", () => {
+    const inLog = new Set(Array.from({ length: 20 }, (_, i) => 1000 + i));
+    expect(order(xy(110, 20), [xy(110, 0)], { player: player({ inLog }) })).toEqual([[1, "objective"], [3, "accept"]]);
+    const noWalk = selectTargets(
+      input([there, sameArea], { "1:objective:1": [xy(100, 0)], "3:accept:null": [xy(110, 20)], "3:objective:1": [xy(110, 0)] }, {
+        log: new Map([[1, logged(false)]]),
+        timeTo: (p) => yards(p, xy(0, 0)),
+      }),
+      opts(),
+    );
+    expect(noWalk.map((t) => t.questId)).toEqual([1, 3]);
+  });
+});

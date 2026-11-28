@@ -9,7 +9,7 @@ import { describeTarget, questLabel, type PlayerSnapshot } from "../game/engine"
 import { isFriendlyTo, type StarterLoot } from "../game/positions";
 import { travelSpeed, walkBetween } from "../game/routing";
 import type { ObtainPlan, PlanFor } from "../game/professions";
-import { isAvailable } from "../quests/availability";
+import { isAvailable, QUEST_LOG_SIZE } from "../quests/availability";
 import { clusterKey, onTheWayCluster, targetObtain, type CompletionInput, type Target, type TargetKind } from "../targets/completion";
 import { nearbyClusters, nearestCluster, pickCluster, type SpawnCluster } from "../targets/spawns";
 import { unusedClusters, usedSpotKey } from "../targets/usedSpots";
@@ -19,8 +19,6 @@ import type { EmittedStep, StepType } from "./format";
 import { chainBlock, insertBlocks, type InsertBlock, type PlaceFor } from "./insert";
 import { advance, resyncIndex, type ObjectiveCount, type ProgressContext, type RouteCursor } from "./progress";
 import { composeRoute, decodeReturnBlock, readRoutes, variantKey, type FactionRoutes, type RouteOptions } from "./routeData";
-
-export const QUEST_LOG_SIZE = 20;
 
 export interface FollowerDeps {
   db: CharDb;

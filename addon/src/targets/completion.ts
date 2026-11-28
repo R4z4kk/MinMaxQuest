@@ -1,4 +1,4 @@
-import type { WorldPos } from "../core/geometry";
+import { distance, type WorldPos } from "../core/geometry";
 import type { QuestInfo } from "../data/questRepository";
 import type { ObtainPlan, PlanFor } from "../game/professions";
 import { NEXT_COUNT, OFF_ROUTE_GAIN_SECONDS, ON_THE_WAY_SECONDS } from "../route/follow";
@@ -8,9 +8,10 @@ import {
   isTrivial,
   maskAllows,
   passesMaxLevelOption,
+  QUEST_LOG_SIZE,
   type PlayerQuestState,
 } from "../quests/availability";
-import { nearbyClusters, pickCluster, type SpawnCluster } from "./spawns";
+import { CLUSTER_RADIUS_YARDS, nearbyClusters, pickCluster, WAYPOINT_RADIUS_YARDS, type SpawnCluster } from "./spawns";
 import { unusedClusters, usedSpotKey, type UsedSpots } from "./usedSpots";
 
 export type TargetKind = "accept" | "objective" | "turnin" | "route";
@@ -147,6 +148,7 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
   };
   const targets: Target[] = [];
   const choices = new Map<Target, SpawnCluster[]>();
+  const accepts = new Map<Target, QuestInfo>();
 
   const push = (
     q: QuestInfo,
@@ -208,7 +210,7 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
       if (!isAvailable(q, player) || !passesMaxLevelOption(q, player, opts.minLevelGap)) continue;
       if (q.clothDonation && player.level >= opts.maxLevel) continue;
       const pos = nearest(positionsFor(q, "accept", null));
-      if (pos != null) push(q, trivial, "accept", null, pos, null, 0);
+      if (pos != null) accepts.set(push(q, trivial, "accept", null, pos, null, 0), q);
     } else if (entry.complete) {
       const pos = nearest(positionsFor(q, "turnin", null));
       if (pos != null) push(q, trivial, "turnin", null, pos, null, 0);
@@ -240,7 +242,7 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
   };
   targets.sort((a, b) => byTime(a, b));
   const between = input.between;
-  if (between == null || choices.size === 0) return targets;
+  if (between == null) return targets;
   const nearestPlaces = targets.slice(0, NEXT_COUNT + 1);
   let moved = false;
   for (const [target, clusters] of choices) {
@@ -256,6 +258,36 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
     moved = true;
   }
   if (moved) targets.sort((a, b) => byTime(a, b));
+
+  const area = targets.find((t) => t.pos != null);
+  if (area == null || area.pos == null || (area.kind !== "objective" && area.kind !== "turnin") || player.inLog.size >= QUEST_LOG_SIZE) return targets;
+  const areaPos = area.pos;
+  const areaPoints = area.cluster == null ? [areaPos] : [areaPos, ...area.cluster.points];
+  // Objectives of q in the area: one of their spawns within a cluster radius of the area's loop.
+  const sharesArea = (q: QuestInfo): boolean => {
+    for (const obj of q.objectives) {
+      if (input.planFor?.(q, obj.index) != null) continue;
+      const clusters = nearbyClusters(input.clusters, clusterKey(q.id, obj.index, null), input.origin ?? null, () => positionsFor(q, "objective", obj.index));
+      for (const cluster of clusters) {
+        if (!(distance(cluster.center, areaPos) <= 2 * WAYPOINT_RADIUS_YARDS + CLUSTER_RADIUS_YARDS)) continue;
+        for (const p of cluster.points) if (areaPoints.some((a) => distance(a, p) <= CLUSTER_RADIUS_YARDS)) return true;
+      }
+    }
+    return false;
+  };
+  const areaTime = timeTo(areaPos);
+  let pickup: Target | null = null;
+  let bestDetour = OFF_ROUTE_GAIN_SECONDS;
+  for (const [target, q] of accepts) {
+    if (target.pos == null || !(target.seconds <= areaTime + OFF_ROUTE_GAIN_SECONDS)) continue;
+    const d = target.seconds + between(target.pos, areaPos) - areaTime;
+    if (!(d <= bestDetour) || (pickup != null && d === bestDetour) || !sharesArea(q)) continue;
+    pickup = target;
+    bestDetour = d;
+  }
+  if (pickup == null || pickup === targets[0]) return targets;
+  targets.splice(targets.indexOf(pickup), 1);
+  targets.unshift(pickup);
   return targets;
 }
 
