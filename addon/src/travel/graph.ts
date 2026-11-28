@@ -56,6 +56,9 @@ export interface TravelGraph {
   bestCost: number;
   walks: WalkTable;
   passages: Passages | null;
+  // Walks from the hearthstone inn through chokepoints, and its landmarks; null / empty without a region.
+  hearthField: PassageField | null;
+  hearthMarks: Landmarks;
   slotPlace: number[];
   // Walking yards from the origin to each slot, filled per solve.
   originYards: number[];
@@ -251,6 +254,10 @@ export function buildGraph(data: TravelData, ctx: TravelContext, passages: Passa
   }
   const hearthSlot = ctx.hearth.pos == null ? -1 : addNode(HEARTH_ID, ctx.hearth.pos, NO_PLACE);
 
+  const hearthPos = ctx.hearth.pos;
+  const hearthField = hearthPos == null || passages == null || !isFinitePos(hearthPos) ? null : passages.fromPoint(hearthPos);
+  const hearthMarks = hearthPos == null ? emptyMarks() : findMarks(data.walkPlaces, hearthPos, emptyMarks());
+
   const originSlot = addNode(ORIGIN_ID, { continent: -1, x: 0, y: 0 }, NO_PLACE);
   const slotCount = originSlot + 1;
   return {
@@ -270,6 +277,8 @@ export function buildGraph(data: TravelData, ctx: TravelContext, passages: Passa
     bestCost: Infinity,
     walks: walkTableOf(data),
     passages,
+    hearthField,
+    hearthMarks,
     slotPlace,
     originYards: filled(slotCount, Infinity),
     nearest: new WeakMap<WorldPos, number[]>(),
@@ -337,6 +346,12 @@ function popMin(graph: TravelGraph): number {
   return top;
 }
 
+function hearthYardsToSlot(graph: TravelGraph, place: number, straight: number): number {
+  if (place < 0) return straight;
+  const passage = graph.hearthField == null ? null : graph.hearthField.yardsToPlace(place);
+  return passage != null ? passage : freeToPlaceYards(graph.walks, graph.hearthMarks, place, straight, true);
+}
+
 export function solveFrom(graph: TravelGraph, origin: WorldPos, ctx: TravelContext): TravelPlan {
   assertSpeed(ctx);
   const originSlot = graph.slotCount - 1;
@@ -375,7 +390,8 @@ export function solveFrom(graph: TravelGraph, origin: WorldPos, ctx: TravelConte
       if (other === current) continue;
       const to = graph.slotPlace[other];
       let yards = graph.originYards[other];
-      if (current !== originSlot) yards = from >= 0 && to >= 0 ? walks.yards[from * placeCount + to] : straightYards(here, graph.positions[other]);
+      if (current === graph.hearthSlot) yards = hearthYardsToSlot(graph, to, straightYards(here, graph.positions[other]));
+      else if (current !== originSlot) yards = from >= 0 && to >= 0 ? walks.yards[from * placeCount + to] : straightYards(here, graph.positions[other]);
       if (yards !== Infinity) relax(graph, current, other, yards / ctx.speed, WALK);
     }
     const targets = graph.edgeTo[current];
@@ -483,10 +499,12 @@ function bestApproach(plan: TravelPlan, graph: TravelGraph, target: WorldPos, ct
     if (time >= graph.bestCost) continue;
     const straight = straightYards(graph.positions[slot], target);
     const place = graph.slotPlace[slot];
-    const field = place >= 0 && passages != null ? passages.fromPlace(place) : null;
+    const hearth = slot === graph.hearthSlot;
+    const field = hearth ? graph.hearthField : place >= 0 && passages != null ? passages.fromPlace(place) : null;
     const passage = field == null ? null : field.yardsTo(target);
     let yards = straight;
     if (passage != null) yards = passage;
+    else if (hearth) yards = freeToFreeYards(walks, graph.hearthMarks, marks, straight);
     else if (place >= 0) yards = freeToPlaceYards(walks, marks, place, straight, false);
     const cost = time + yards / ctx.speed;
     if (cost !== Infinity) reachable = true;
