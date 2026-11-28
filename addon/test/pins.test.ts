@@ -180,6 +180,7 @@ it("clears the Blizzard waypoint when the option is turned off", async () => {
   const s = await pins();
   try {
     await s.cmd("");
+    await s.run(`scripts["MinMaxQuestGear.OnClick"](nil, "LeftButton")`);
     await s.run(`scripts["MinMaxQuestNativeWaypoint.OnClick"](nil, "LeftButton")`);
     expect(await s.run("return MinMaxQuestCharDB.nativeWaypoint")).toBe(false);
     expect(await s.list("way")).toEqual(["set|1429|0.25|0.75", "track|true", "clear"]);
@@ -207,6 +208,7 @@ it("does not clear a waypoint the user set after ours", async () => {
     expect(await s.list("way")).toEqual(["set|1429|0.25|0.75", "track|true"]);
     await s.refresh("live = { uiMapID = 1429, position = { x = 0.9, y = 0.9 } }; MinMaxQuestCharDB.nativeWaypoint = false");
     await s.cmd("");
+    await s.run(`scripts["MinMaxQuestGear.OnClick"](nil, "LeftButton")`);
     await s.run(`scripts["MinMaxQuestNativeWaypoint.OnClick"](nil, "LeftButton")`);
     await s.run(`scripts["MinMaxQuestNativeWaypoint.OnClick"](nil, "LeftButton")`);
     expect(await s.list("way")).toEqual(["set|1429|0.25|0.75", "track|true"]);
@@ -220,6 +222,7 @@ it("clears the waypoint when it is still ours", async () => {
   const s = await pins(LIVE_WAYPOINT);
   try {
     await s.cmd("");
+    await s.run(`scripts["MinMaxQuestGear.OnClick"](nil, "LeftButton")`);
     await s.run(`scripts["MinMaxQuestNativeWaypoint.OnClick"](nil, "LeftButton")`);
     expect(await s.list("way")).toEqual(["set|1429|0.25|0.75", "track|true", "clear"]);
   } finally {

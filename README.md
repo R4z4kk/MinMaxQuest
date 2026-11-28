@@ -25,22 +25,27 @@
 
 ### Window
 - A single window with three tabs: **Quest**, **Access** and **Completion**.
-- Fixed size: 320 × 480 on every tab.
+- 320 × 480 on every tab at 100 %. Drag the grip at the bottom-right corner (of the window or of the Settings panel), or pick a **Size** in Settings › Display (90, 100, 115, 130 or 150 %), to zoom the whole window, text included, from 80 to 150 %. The size is saved account-wide and the window's top-left corner stays in place.
 - At the maximum level the Quest tab is hidden and the window opens on Completion, also when you ding with the Quest tab open.
 - The window and the last opened tab are remembered across sessions.
-- **Eye button** left of the gear: hides the window, the arrow, the quest item button and the map and minimap pins together, and pauses automatic flying. `/mmq` brings them back. The hidden state is saved per character.
+- **Gear button** (top right): opens the **Settings** panel beside the window, sections on the left and their settings on the right. Click the gear again, the ×, or press Escape to close it.
+  - **Route:** include elites, include dungeons, max quest level (off, -1, -2, -3).
+  - **Navigation:** auto-fly at flight masters, Blizzard map waypoint, lock arrow.
+  - **Display:** language, size, and a **Reload** button when the language change needs it.
+  - The footer reminds you of `/mmq help`.
+- **Eye button** left of the gear (a silver eye matching the gear): hides the window, the arrow, the quest item button and the map and minimap pins together, and pauses automatic flying. `/mmq` brings them back. The hidden state is saved per character.
 - Dark violet panel with a muted gold accent. The title and section headers use the game's Friz Quadrata font; the rest uses a narrow font.
 - Sections have a header with a count and a thin line to the edge. Rows start with a small gold-bordered type icon: pick up (!), turn in (?), kill, collect, fly, hearthstone, done (check) or in progress (»).
 - The zone picker, the skip dialog and the build banner use the same palette.
 - **Right-click a quest row** (a Completion row, a Next row or the current step) to open the world map's quest log on that quest: the map opens on the quest's zone with the quest selected. A chat line explains when it can't: the quest is not in your log, you are in combat, or the controller UI is on (open the log with your controller then).
-- Available in English and French. The **Language** row in the Quest tab Options (Auto, English, Français) is saved account-wide; Auto follows the game client. A **Reload** button appears when a change needs a UI reload. Quest, NPC and zone names always follow the game client language.
+- Available in English and French. The **Language** row in Settings › Display (Auto, English, Français) is saved account-wide; Auto follows the game client. A **Reload** button appears when a change needs a UI reload. Quest, NPC and zone names always follow the game client language.
 
 ### Guide arrow
 - **What it points to:** quest givers, quest items, objects and mob areas, with the distance and the step label as white text under the arrow.
 - **Kill and collect objectives:** it walks a loop through the spawn points around the chosen area (up to 25 within 250 yards), nearest first, and moves on to the next waypoint within 25 yards. The loop repeats until the objective is done, in the Quest and Completion tabs. The map and minimap pins follow the current waypoint. It doesn't send you to a single spot.
 - **Many spawn locations:** it targets the closest group and shows "+N other spots" for the rest.
 - **Objectives:** it follows them in quest log order, honouring QuestieDB ordering hints.
-- **Moving it:** drag it with the left mouse button while it is unlocked (the default on a new character). The position is saved. Tick **Lock arrow** in the Options (or `/mmq arrow lock`) to freeze it; a locked arrow lets clicks through. `/mmq arrow move` unlocks it. No frame is ever drawn around it. An unlocked arrow with no target stays hidden until you untick **Lock arrow** or use `/mmq arrow move`, which also shows everything again.
+- **Moving it:** drag it with the left mouse button while it is unlocked (the default on a new character). The position is saved. Tick **Lock arrow** in Settings › Navigation (or `/mmq arrow lock`) to freeze it; a locked arrow lets clicks through. `/mmq arrow move` unlocks it. No frame is ever drawn around it. An unlocked arrow with no target stays hidden until you untick **Lock arrow** or use `/mmq arrow move`, which also shows everything again.
 - **Quest item button:** when the arrow's quest has a usable item in your bags (the item the quest giver hands you, then the items the quest requires), a square button with its icon, count, cooldown and tooltip appears to the right of the arrow. Click it to use the item (on release). Works in the Quest and Completion tabs. It is movable on its own: click and drag the icon while the arrow is unlocked, out of combat; its position is saved per character. **Lock arrow** locks it too. A change asked for in combat (new item, lock) is applied when combat ends.
 - **Corpse run:** while dead at your body the arrow hides, silently. Once you release as a ghost it points to your corpse, overriding every other target. If the corpse position is unknown it hides and says so once.
 - **When it hides:** in instances, during flights, and when there is no target.
@@ -81,12 +86,12 @@
 
 ### Quest tab
 - Precomputed routes from level 1 to 60, by faction and starting zone. The arrow follows your current route step.
-- Sections: **Current step** and **Next** with step icons, then **Options** and **Dungeons** as collapsible sections (one open at a time).
+- Sections: **Current step** and **Next** with step icons, then **Dungeons** as a collapsible section.
 - **Current step:** what to do now, with the objective progress (for example 6/10) and a **Skip** button.
 - **Next:** the following step with its distance, plus the two steps after it.
 - **Click a Next row to focus its quest** (the arrow targets it, shown in gold); click it again, or the current step, to go back to the route.
 - **Footer:** your level, the step number out of the route total, and the estimated time left.
-- **Variants:** include elite quests, include dungeons, and a max quest level (only quests at least X levels below yours, off by default).
+- **Variants** (Settings › Route): include elite quests, include dungeons, and a max quest level (only quests at least X levels below yours, off by default).
 - **Quests started by a looted item** (a book, a letter, a rare mob's trophy) are routed when worth it: the step reads "loot X to start it" and the arrow loops through the mobs or objects that drop it. Drop rates come from QuestieDB, else the cmangos loot tables (an assumed rate when unknown), and kills made on the same mobs for other quests count toward the drop, so the loot step comes after them. Drops that would take more than about 40 kills (below 4 %), and items dropped by rare mobs, are left out. The step is done once the quest is in your log.
 - **Done steps are skipped:** quests you already did or turned in never show up.
 - **Closer steps first:** when the current step is more than 2 minutes away and one of the next 15 steps is at least 1 minute closer, or when the current step can't be done yet (level too low, quest log full, quest objectives not done for a turn-in), the arrow points to that closer step. When the current step is near, a pick-up, objective or turn-in among the next 15 steps that is closer and on the way (at most 10 seconds out of the way) goes first, so a turn-in next to you or the mobs you stand among are not left for later. Kill and collect objectives count from their spawn nearest to you. The current step stays the same and the route picks up again once it is done.
@@ -96,7 +101,7 @@
 - **Access entries:** tracked Access tab entries have their quests inserted into the route.
 - **Dungeons:** a named list with one checkbox per dungeon that has a return trip. Tick one to add its return trip to the route. All are unticked by default.
 - **Active mode:** the arrow follows whichever of the Quest or Completion tabs you opened last.
-- **Options** (variants, auto-fly, Blizzard map waypoint, lock arrow) and **Dungeons** are sections you open with a click, closed by default. Only one is open at a time.
+- **Dungeons** is a section you open with a click, closed by default. Variants, auto-fly, the Blizzard map waypoint and the arrow lock are in the Settings panel, also reachable at the maximum level.
 - **At the maximum level** the Quest tab is hidden: the window opens on Completion instead.
 - If the route files are missing or can't be read, a message says so and offers a button to open the Completion tab.
 
@@ -115,7 +120,7 @@
 - The flight paths you know are recorded when you talk to a flight master and used for routing.
 - **Auto-fly:** open the flight map and you take off to the right destination.
   - Hold **Shift** to stay on the ground.
-  - Turn it off in the Quest tab options.
+  - Turn it off in Settings › Navigation.
   - If the destination isn't reachable from there, you get a message and nothing happens.
 - **Shortest Path Forever (optional):** if it is installed, MinMaxQuest asks it for the time of the trip to the current target. When the arrow would send you walking and the best other way (flight master, boat or portal) is faster than Shortest Path Forever's walk, or Shortest Path Forever finds no walk to a target more than 100 yards away, the arrow points to that other way instead. Without it, or in combat or during a loading screen, nothing changes.
 
@@ -125,7 +130,7 @@
 - A small "!" (quest to pick up) or "?" (quest to turn in) badge at the pin's top-right; the number stays.
 - A minimap pin for the current step, with a tooltip.
 - **Farm area** for a kill or collect objective with 3 or more spawn points: on the world map, a dashed gold outline hugging the spawn points, a soft glow on each spawn point and a "Name x/y" label with the objective progress; on the minimap, the soft glows only. Not a circle.
-- Optional native Blizzard waypoint. A waypoint you placed yourself is never cleared or replaced.
+- Optional native Blizzard waypoint (Settings › Navigation). A waypoint you placed yourself is never cleared or replaced.
 
 ### Data and safety
 - Quest, NPC, object and item data come from **QuestieDB**, which is required.

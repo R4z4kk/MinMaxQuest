@@ -1,15 +1,14 @@
 import { formatDistance, formatDuration } from "../core/geometry";
-import { currentLocale, resolveLanguage, t } from "../core/l10n";
+import { currentLocale, t } from "../core/l10n";
 import { guard } from "../core/report";
-import type { AccountDb, CharDb, LanguageSetting } from "../core/storage";
+import type { CharDb } from "../core/storage";
 import type { QuestRepository } from "../data/questRepository";
-import type { ArrowApi } from "../arrow/arrowFrame";
 import type { Engine } from "../game/engine";
 import type { RouteFollower, RouteView } from "../route/follower";
 import { openInLog, skipStepOrQuest, togglePin } from "./completionTab";
 import type { StepType } from "../route/format";
 import {
-  bar, button, BUTTON_HEIGHT, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, onClick, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_WIDTH,
+  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, onClick, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_WIDTH,
   type Bar, type Button, type Checkbox, type IconKind, type KindIcon, type SectionHeader,
 } from "./theme";
 import { formatCount } from "./viewModel";
@@ -17,19 +16,14 @@ import type { TabView } from "./window";
 
 export interface QuestDeps {
   db: CharDb;
-  account: AccountDb;
   engine: Engine;
-  arrow(): ArrowApi;
   repo: QuestRepository;
   follower: RouteFollower;
   areaName(areaId: number): string | null;
   refreshTargets(): void;
-  refreshPins(): void;
   openCompletion(): void;
 }
 
-// 0 stands for "off" (null): a nil inside a Lua array would end iteration.
-const GAPS = [0, 1, 2, 3];
 const INNER = WINDOW_WIDTH - 2 * PAD;
 const NEXT_SLOTS = 3;
 const DUNGEON_COLUMNS = 2;
@@ -47,20 +41,9 @@ const PROGRESS_Y = -64;
 const NEXT_Y = -82;
 const NEXT_ROW_Y = -104;
 const NEXT_PITCH = 18;
-const OPTIONS_Y = -162;
-const OPTION_ROWS = 5;
-const OPTIONS_BODY_Y = OPTIONS_Y - HEADER - BODY_GAP;
-const GAP_ROW_OFFSET = OPTION_ROWS * LINE + 18;
-const LANGUAGE_ROW_OFFSET = GAP_ROW_OFFSET + BUTTON_HEIGHT + 18;
-const OPTIONS_BODY_HEIGHT = LANGUAGE_ROW_OFFSET + BUTTON_HEIGHT;
-const LANGUAGES: { value: LanguageSetting; caption: string | null }[] = [
-  { value: "auto", caption: null },
-  { value: "enUS", caption: "English" },
-  { value: "frFR", caption: "Français" },
-];
+const DUNGEONS_Y = -162;
+const DUNGEONS_BODY_Y = DUNGEONS_Y - HEADER - BODY_GAP;
 const SECONDS_PER_HOUR = 3600;
-
-type Section = "options" | "dungeons";
 
 const STEP_ICON: Record<StepType, IconKind> = {
   accept: "accept",
@@ -89,15 +72,10 @@ function remainingText(seconds: number): string {
 }
 
 export function createQuestTab(deps: QuestDeps): TabView {
-  const { db, account, follower } = deps;
+  const { db, follower } = deps;
   let root: WowFrame | null = null;
-  // One section at a time; both start closed so the route stays in view.
-  const opened: Record<Section, boolean> = { options: false, dungeons: false };
-  const checks: Checkbox[] = [];
-  const gapButtons: Button[] = [];
-  const languageButtons: Button[] = [];
-  let reloadButton: Button | null = null;
-  const optionWidgets: WowRegion[] = [];
+  // Starts closed so the route stays in view.
+  let dungeonsOpen = false;
   const dungeonBoxes = new Map<number, Checkbox>();
   const routeWidgets: WowRegion[] = [];
   let message: WowFontString | null = null;
@@ -113,10 +91,7 @@ export function createQuestTab(deps: QuestDeps): TabView {
   let progressBar: Bar | null = null;
   let nextDistance: WowFontString | null = null;
   let viewed: RouteView | null = null;
-  let optionsHeader: SectionHeader | null = null;
   let dungeonsHeader: SectionHeader | null = null;
-  let dungeonsToggle: WowFrame | null = null;
-  const stored: (() => boolean)[] = [() => db.routeElites, () => db.routeDungeons, () => db.autoFly, () => db.nativeWaypoint, () => deps.arrow().isLocked()];
 
   const toggleDungeon = (areaId: number): void => {
     const at = db.dungeonReturns.indexOf(areaId);
@@ -131,33 +106,12 @@ export function createQuestTab(deps: QuestDeps): TabView {
     else widget.Hide();
   };
 
-  const marker = (on: boolean): string => (on ? GLYPH.dropdown : GLYPH.current);
-
-  const placeDungeons = (): void => {
-    const parent = root;
-    if (parent == null || dungeonsToggle == null) return;
-    const headerY = opened.options ? OPTIONS_BODY_Y - OPTIONS_BODY_HEIGHT - BODY_GAP : OPTIONS_BODY_Y;
-    dungeonsToggle.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, headerY);
-    const bodyY = headerY - HEADER - BODY_GAP;
-    let i = 0;
-    dungeonBoxes.forEach((box) => {
-      box.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + (i % DUNGEON_COLUMNS) * DUNGEON_COLUMN, bodyY - Math.floor(i / DUNGEON_COLUMNS) * LINE);
-      i++;
-    });
-  };
-
-  const drawOptions = (): void => {
-    checks.forEach((box, i) => box.set(stored[i]()));
-    gapButtons.forEach((gapButton, i) => gapButton.setPrimary(GAPS[i] === (db.minLevelGap ?? 0)));
-    languageButtons.forEach((languageButton, i) => languageButton.setPrimary(LANGUAGES[i].value === account.locale));
-    for (const widget of optionWidgets) setShown(widget, opened.options);
-    if (reloadButton != null) setShown(reloadButton.frame, opened.options && resolveLanguage(account.locale) !== currentLocale());
+  const drawDungeons = (): void => {
     dungeonBoxes.forEach((box, areaId) => {
       box.set(db.dungeonReturns.includes(areaId));
-      setShown(box.frame, opened.dungeons);
+      setShown(box.frame, dungeonsOpen);
     });
-    optionsHeader?.set(t("options"), marker(opened.options));
-    dungeonsHeader?.set(t("dungeons"), `${dungeonBoxes.size} ${marker(opened.dungeons)}`);
+    dungeonsHeader?.set(t("dungeons"), `${dungeonBoxes.size} ${dungeonsOpen ? GLYPH.dropdown : GLYPH.current}`);
   };
 
   const drawRoute = (view: RouteView): void => {
@@ -207,7 +161,7 @@ export function createQuestTab(deps: QuestDeps): TabView {
       progressBar?.setShown(false);
       if (resync != null) setShown(resync.frame, false);
     }
-    drawOptions();
+    drawDungeons();
   };
 
   const refresh = (): void => {
@@ -215,21 +169,21 @@ export function createQuestTab(deps: QuestDeps): TabView {
   };
   deps.engine.onChange(() => guard(UI_FEATURE, refresh));
 
-  const section = (parent: WowFrame, which: Section, name: string, y: number): { frame: WowFrame; header: SectionHeader } => {
-    const frame = CreateFrame("Button", name, parent);
-    frame.SetSize(INNER, HEADER);
-    frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y);
-    const header = createSectionHeader(frame, INNER);
-    header.frame.SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0);
-    onClick(frame, () => {
-      const wasOpen = opened[which];
-      opened.options = false;
-      opened.dungeons = false;
-      opened[which] = !wasOpen;
-      placeDungeons();
+  const renderDungeons = (parent: WowFrame): void => {
+    const toggle = CreateFrame("Button", "MinMaxQuestSectionDungeons", parent);
+    toggle.SetSize(INNER, HEADER);
+    toggle.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, DUNGEONS_Y);
+    dungeonsHeader = createSectionHeader(toggle, INNER);
+    dungeonsHeader.frame.SetPoint("TOPLEFT", toggle, "TOPLEFT", 0, 0);
+    onClick(toggle, () => {
+      dungeonsOpen = !dungeonsOpen;
       draw();
     });
-    return { frame, header };
+    follower.returnDungeons().forEach((areaId, i) => {
+      const box = checkbox(parent, `MinMaxQuestDungeon${areaId}`, deps.areaName(areaId) ?? `#${areaId}`, () => toggleDungeon(areaId));
+      box.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + (i % DUNGEON_COLUMNS) * DUNGEON_COLUMN, DUNGEONS_BODY_Y - Math.floor(i / DUNGEON_COLUMNS) * LINE);
+      dungeonBoxes.set(areaId, box);
+    });
   };
 
   // Split from render: Lua 5.1 refuses a function with more than 60 upvalues.
@@ -328,92 +282,11 @@ export function createQuestTab(deps: QuestDeps): TabView {
     );
   };
 
-  const renderOptions = (parent: WowFrame): void => {
-    const option = (name: string, caption: string, row: number, toggle: () => void): void => {
-      const box = checkbox(parent, name, caption, () => {
-        toggle();
-        draw();
-      });
-      box.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, OPTIONS_BODY_Y - row * LINE);
-      checks.push(box);
-      optionWidgets.push(box.frame);
-    };
-    option("MinMaxQuestRouteElites", t("includeElites"), 0, () => {
-      db.routeElites = !db.routeElites;
-      deps.refreshTargets();
-    });
-    option("MinMaxQuestRouteDungeons", t("includeDungeons"), 1, () => {
-      db.routeDungeons = !db.routeDungeons;
-      deps.refreshTargets();
-    });
-    option("MinMaxQuestAutoFly", t("autoFly"), 2, () => {
-      db.autoFly = !db.autoFly;
-    });
-    option("MinMaxQuestNativeWaypoint", t("nativeWaypoint"), 3, () => {
-      db.nativeWaypoint = !db.nativeWaypoint;
-      deps.refreshPins();
-    });
-    option("MinMaxQuestLockArrow", t("lockArrow"), 4, () => {
-      const arrow = deps.arrow();
-      arrow.setLocked(!arrow.isLocked());
-    });
-    const gapRowY = OPTIONS_BODY_Y - GAP_ROW_OFFSET;
-    const languageRowY = OPTIONS_BODY_Y - LANGUAGE_ROW_OFFSET;
-    const gapLabel = text(parent, SIZE.small, COLOR.sub);
-    gapLabel.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, gapRowY + 14);
-    gapLabel.SetText(t("maxQuestLevel"));
-    optionWidgets.push(gapLabel);
-    let previous: WowFrame | null = null;
-    for (const gap of GAPS) {
-      const gapButton = button(parent, `MinMaxQuestGap${gap}`, gap === 0 ? t("off") : `-${gap}`, () => {
-        db.minLevelGap = gap === 0 ? null : gap;
-        deps.refreshTargets();
-        draw();
-      });
-      if (previous == null) gapButton.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, gapRowY);
-      else gapButton.frame.SetPoint("LEFT", previous, "RIGHT", 4, 0);
-      previous = gapButton.frame;
-      gapButtons.push(gapButton);
-      optionWidgets.push(gapButton.frame);
-    }
-
-    const languageLabel = text(parent, SIZE.small, COLOR.sub);
-    languageLabel.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, languageRowY + 14);
-    languageLabel.SetText(t("language"));
-    optionWidgets.push(languageLabel);
-    let previousLanguage: WowFrame | null = null;
-    for (const language of LANGUAGES) {
-      const languageButton = button(parent, `MinMaxQuestLanguage${language.value}`, language.caption ?? t("languageAuto"), () => {
-        account.locale = language.value;
-        draw();
-      });
-      if (previousLanguage == null) languageButton.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, languageRowY);
-      else languageButton.frame.SetPoint("LEFT", previousLanguage, "RIGHT", 4, 0);
-      previousLanguage = languageButton.frame;
-      languageButtons.push(languageButton);
-      optionWidgets.push(languageButton.frame);
-    }
-    reloadButton = button(parent, "MinMaxQuestReload", t("reload"), () => ReloadUI());
-    reloadButton.setPrimary(true);
-    reloadButton.frame.SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, languageRowY);
-  };
-
   const view: TabView = {
     render(parent) {
       root = parent;
       renderRoute(parent);
-
-      optionsHeader = section(parent, "options", "MinMaxQuestSectionOptions", OPTIONS_Y).header;
-      const dungeonsSection = section(parent, "dungeons", "MinMaxQuestSectionDungeons", OPTIONS_BODY_Y);
-      dungeonsHeader = dungeonsSection.header;
-      dungeonsToggle = dungeonsSection.frame;
-      renderOptions(parent);
-
-      for (const areaId of follower.returnDungeons()) {
-        const box = checkbox(parent, `MinMaxQuestDungeon${areaId}`, deps.areaName(areaId) ?? `#${areaId}`, () => toggleDungeon(areaId));
-        dungeonBoxes.set(areaId, box);
-      }
-      placeDungeons();
+      renderDungeons(parent);
     },
     refresh: () => refresh(),
   };

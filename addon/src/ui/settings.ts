@@ -1,0 +1,126 @@
+import type { ArrowApi } from "../arrow/arrowFrame";
+import { currentLocale, resolveLanguage, t, type L10nKey } from "../core/l10n";
+import { SCALES, type AccountDb, type CharDb } from "../core/storage";
+
+export interface SettingsContext {
+  db: CharDb;
+  account: AccountDb;
+  arrow(): ArrowApi;
+  refreshTargets(): void;
+  refreshPins(): void;
+  setScale(percent: number): void;
+}
+
+export type SettingSection = "route" | "navigation" | "display";
+
+export const SECTIONS: { id: SettingSection; label: L10nKey }[] = [
+  { id: "route", label: "sectionRoute" },
+  { id: "navigation", label: "sectionNavigation" },
+  { id: "display", label: "sectionDisplay" },
+];
+
+export interface Choice {
+  // Widget name suffix and stored value; 0 stands for "off" where the stored value is null.
+  value: string | number;
+  caption(): string;
+}
+
+interface Base {
+  // Widget name: MinMaxQuest<id>, plus the choice value for a choice button.
+  id: string;
+  section: SettingSection;
+  label: L10nKey;
+}
+
+export interface ToggleSetting extends Base {
+  kind: "toggle";
+  get(ctx: SettingsContext): boolean;
+  set(ctx: SettingsContext, on: boolean): void;
+}
+
+export interface ChoiceSetting extends Base {
+  kind: "choice";
+  choices: Choice[];
+  get(ctx: SettingsContext): string | number;
+  set(ctx: SettingsContext, value: string | number): void;
+}
+
+export interface ActionSetting extends Base {
+  kind: "action";
+  visible(ctx: SettingsContext): boolean;
+  run(ctx: SettingsContext): void;
+}
+
+export type Setting = ToggleSetting | ChoiceSetting | ActionSetting;
+
+const fixed = (caption: string) => () => caption;
+
+// Adding a setting: one entry here plus its l10n strings.
+export const SETTINGS: Setting[] = [
+  {
+    id: "RouteElites", section: "route", label: "includeElites", kind: "toggle",
+    get: (ctx) => ctx.db.routeElites,
+    set(ctx, on) {
+      ctx.db.routeElites = on;
+      ctx.refreshTargets();
+    },
+  },
+  {
+    id: "RouteDungeons", section: "route", label: "includeDungeons", kind: "toggle",
+    get: (ctx) => ctx.db.routeDungeons,
+    set(ctx, on) {
+      ctx.db.routeDungeons = on;
+      ctx.refreshTargets();
+    },
+  },
+  {
+    id: "Gap", section: "route", label: "maxQuestLevel", kind: "choice",
+    choices: [{ value: 0, caption: () => t("off") }, { value: 1, caption: fixed("-1") }, { value: 2, caption: fixed("-2") }, { value: 3, caption: fixed("-3") }],
+    get: (ctx) => ctx.db.minLevelGap ?? 0,
+    set(ctx, value) {
+      ctx.db.minLevelGap = value === 0 || typeof value !== "number" ? null : value;
+      ctx.refreshTargets();
+    },
+  },
+  {
+    id: "AutoFly", section: "navigation", label: "autoFly", kind: "toggle",
+    get: (ctx) => ctx.db.autoFly,
+    set(ctx, on) {
+      ctx.db.autoFly = on;
+    },
+  },
+  {
+    id: "NativeWaypoint", section: "navigation", label: "nativeWaypoint", kind: "toggle",
+    get: (ctx) => ctx.db.nativeWaypoint,
+    set(ctx, on) {
+      ctx.db.nativeWaypoint = on;
+      ctx.refreshPins();
+    },
+  },
+  {
+    id: "LockArrow", section: "navigation", label: "lockArrow", kind: "toggle",
+    get: (ctx) => ctx.arrow().isLocked(),
+    set: (ctx, on) => ctx.arrow().setLocked(on),
+  },
+  {
+    id: "Language", section: "display", label: "language", kind: "choice",
+    choices: [{ value: "auto", caption: () => t("languageAuto") }, { value: "enUS", caption: fixed("English") }, { value: "frFR", caption: fixed("Français") }],
+    get: (ctx) => ctx.account.locale,
+    set(ctx, value) {
+      if (value === "auto" || value === "enUS" || value === "frFR") ctx.account.locale = value;
+    },
+  },
+  {
+    id: "Scale", section: "display", label: "uiScale", kind: "choice",
+    choices: SCALES.map((percent) => ({ value: percent, caption: fixed(`${percent}%`) })),
+    get: (ctx) => ctx.account.scale,
+    set(ctx, value) {
+      if (typeof value === "number") ctx.setScale(value);
+    },
+  },
+  {
+    id: "Reload", section: "display", label: "reload", kind: "action",
+    visible: (ctx) => resolveLanguage(ctx.account.locale) !== currentLocale(),
+    run: () => ReloadUI(),
+  },
+];

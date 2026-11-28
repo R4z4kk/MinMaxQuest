@@ -72,7 +72,12 @@ export type L10nKey =
   | "trackedMany"
   | "routesMissing"
   | "openCompletion"
-  | "options"
+  | "settings"
+  | "settingsHelp"
+  | "sectionRoute"
+  | "sectionNavigation"
+  | "sectionDisplay"
+  | "uiScale"
   | "includeElites"
   | "includeDungeons"
   | "autoFly"
@@ -209,7 +214,12 @@ const EN: Record<L10nKey, string> = {
   trackedMany: "{n} chains tracked",
   routesMissing: "Routes not installed - use Completion meanwhile",
   openCompletion: "Open Completion",
-  options: "Options",
+  settings: "Settings",
+  settingsHelp: "Commands: /mmq help",
+  sectionRoute: "Route",
+  sectionNavigation: "Navigation",
+  sectionDisplay: "Display",
+  uiScale: "Size",
   includeElites: "Include elites",
   includeDungeons: "Include dungeons",
   autoFly: "Auto-fly at flight masters",
@@ -347,10 +357,15 @@ const FR: Record<L10nKey, string> = {
   trackedMany: "{n} chaînes suivies",
   routesMissing: "Routes non installées - utilise Complétion en attendant",
   openCompletion: "Ouvrir Complétion",
-  options: "Options",
+  settings: "Réglages",
+  settingsHelp: "Commandes : /mmq help",
+  sectionRoute: "Itinéraire",
+  sectionNavigation: "Navigation",
+  sectionDisplay: "Affichage",
+  uiScale: "Taille",
   includeElites: "Inclure les élites",
   includeDungeons: "Inclure les donjons",
-  autoFly: "Vol automatique aux maîtres de vol",
+  autoFly: "Vol auto aux maîtres de vol",
   nativeWaypoint: "Repère de la carte Blizzard",
   lockArrow: "Verrouiller la flèche",
   otherSpots: "+{n} autres zones",
