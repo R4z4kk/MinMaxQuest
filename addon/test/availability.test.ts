@@ -22,6 +22,10 @@ describe("isAvailable", () => {
     expect(isAvailable(q, player({ completed: new Set([1, 2, 4]) }))).toBe(true);
   });
 
+  it("rejects a quest an access block holds", () => {
+    expect(isAvailable(quest({ id: 7848, requiredLevel: 55 }), player({ level: 60 }))).toBe(false);
+  });
+
   it("rejects repeatable and event quests", () => {
     expect(isAvailable(quest({ repeatable: true }), player())).toBe(false);
     expect(isAvailable(quest({ seasonal: true }), player())).toBe(false);

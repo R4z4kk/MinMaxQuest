@@ -59,6 +59,7 @@ const base = {
   zoneName: (areaId: number) => (areaId === 5 ? "Alterac" : null),
   expanded: null as string | null,
   tracked: [] as string[],
+  today: "2026-11-28",
 };
 
 afterEach(() => setLocale("enUS"));
@@ -84,6 +85,7 @@ describe("accessView", () => {
         { text: "Client Key · Alterac", state: "current", questId: 2 },
         { text: "Tome", state: "todo", questId: 3 },
       ],
+      blockNote: null,
     });
   });
 
@@ -184,5 +186,25 @@ describe("accessLines", () => {
     expect(trackedText(2)).toBe("2 chains tracked");
     setLocale("frFR");
     expect(trackedText(0)).toBe("0 chaîne suivie");
+  });
+});
+
+describe("blocked entry", () => {
+  const CORE: AccessEntry = { ...ENTRY, id: "20", group: "raid" };
+
+  it("cannot be expanded, focused or started and explains why", () => {
+    setLocale("enUS");
+    const [row] = accessView([CORE], { ...base, expanded: "20" });
+    expect(row).toMatchObject({ expanded: false, focusQuestId: null, started: false, steps: [] });
+    expect(row.blockNote).toBe(
+      "Molten Core is not open on WoW: Forever yet. Blizzard has not said how players will get in. Checked on 2026-11-28.",
+    );
+    expect(accessLines([row], new Set(["raid"])).map((line) => line.kind)).toEqual(["group", "entry"]);
+  });
+
+  it("says it needs a re-check once the block expired", () => {
+    setLocale("frFR");
+    const [row] = accessView([CORE], { ...base, today: "2026-12-11" });
+    expect(row.blockNote).toContain("\nPas revérifié depuis le 2026-11-28 : voir les notes de Blizzard.");
   });
 });

@@ -77,6 +77,7 @@
 - **Steps:** quests (names from the game client), items, "Reach level N", Kill / Talk to / Use with the NPC or object name, reputation and profession steps.
 - **Progress:** quests turned in or in your log, items in your bags with their count, level and reputation earned. A step that can't be checked counts as done once a later step is.
 - **Track in route:** tick it to insert the entry's quests into your route at the cheapest spot, without duplicates.
+- **Not open yet:** Molten Core is greyed out and can't be selected, focused or tracked, because it is not open on WoW: Forever yet. Its attunement is kept out of the route and the Completion list, and hovering the entry says why. The status is re-checked against Blizzard's notes after the December 9 raid opening.
 - The list scrolls with the mouse wheel. Entry names follow MinMaxQuest's language (English, French); quest, NPC, object and item names follow the game client.
 - Data comes from the [Attune](https://warcraftratings.com) addon, cross-checked and completed with QuestieDB; door keys are checked against cmangos classic-db and the game's lock data (see Credits).
 

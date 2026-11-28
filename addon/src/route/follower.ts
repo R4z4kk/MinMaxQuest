@@ -1,4 +1,5 @@
 import { CONSTANTS } from "../core/constants";
+import { entryBlock } from "../access/blocks";
 import { entryQuests, findEntry, forFaction } from "../access/chains";
 import { distance, type WorldPos } from "../core/geometry";
 import { currentLocale, t } from "../core/l10n";
@@ -165,7 +166,7 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
         reportOnce(`routeChain:${id}`, t("routeChainUnknown").replace("{id}", id));
         continue;
       }
-      if (!forFaction(entry, faction)) continue;
+      if (!forFaction(entry, faction) || entryBlock(entry.id) != null) continue;
       const { block, unplaceable } = chainBlock(entryQuests(entry, raceMask), quest, deps.place, present);
       if (unplaceable > 0) {
         reportOnce(`routeChain:${id}`, t("routeChainUnplaceable").replace("{name}", entry.name[currentLocale()]).replace("{n}", String(unplaceable)));

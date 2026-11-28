@@ -133,7 +133,9 @@ export type L10nKey =
   | "stepUseAny"
   | "stepRep"
   | "stepProf"
-  | "stepEnd";
+  | "stepEnd"
+  | "blockMoltenCore"
+  | "blockExpired";
 
 const EN: Record<L10nKey, string> = {
   questieMissing: "QuestieDB is required",
@@ -269,6 +271,8 @@ const EN: Record<L10nKey, string> = {
   stepRep: "{faction}: {n} reputation",
   stepProf: "Profession {name}",
   stepEnd: "Access unlocked",
+  blockMoltenCore: "Molten Core is not open on WoW: Forever yet. Blizzard has not said how players will get in. Checked on {date}.",
+  blockExpired: "Not re-checked since {date}: check Blizzard's notes.",
 };
 
 const FR: Record<L10nKey, string> = {
@@ -405,6 +409,8 @@ const FR: Record<L10nKey, string> = {
   stepRep: "{faction} : réputation {n}",
   stepProf: "Métier {name}",
   stepEnd: "Accès débloqué",
+  blockMoltenCore: "Le Cœur du Magma n'est pas encore ouvert sur WoW: Forever. Blizzard n'a pas dit comment on y entrera. Vérifié le {date}.",
+  blockExpired: "Pas revérifié depuis le {date} : voir les notes de Blizzard.",
 };
 
 let french: boolean | null = null;
