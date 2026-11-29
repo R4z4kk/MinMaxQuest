@@ -4,7 +4,7 @@ import { TRAVEL, type TravelData } from "../../../addon/src/data/generated/trave
 import { SCENARIOS, type Scenario } from "../model/constants";
 import type { World } from "../model/world";
 import { segments, type Evaluated, type FactionRoutes } from "../opt/variants";
-import { applyStep, cloneState, initialState, type RouteStep, type SimOptions, type SimState } from "../sim/simulate";
+import { applyStep, cloneState, initialState, UnreachableError, type RouteStep, type SimOptions, type SimState } from "../sim/simulate";
 
 export interface RxpGuideFile { file: string; zone: string; faction: "A" | "H"; finalLevel: number }
 
@@ -94,6 +94,12 @@ export function runRxp(
     try {
       applyStep(state, steps[index], world, scenario, opts, travel);
     } catch (error) {
+      // A guide leg our travel data cannot walk (a Skyborne crossing) skips its quest instead of ending the benchmark.
+      const questId = steps[index].questId;
+      if (error instanceof UnreachableError && questId != null) {
+        state.skipped.add(questId);
+        continue;
+      }
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`rxp: step ${index} (${steps[index].type}): ${message}`, { cause: error });
     }
