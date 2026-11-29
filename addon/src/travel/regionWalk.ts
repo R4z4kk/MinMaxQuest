@@ -6,8 +6,9 @@ import type { RegionField, RegionWalk } from "./passages";
 import { cellSteps, cellWater, passagesStamp, STEP_COL, STEP_ROW } from "./preciseCodec";
 import type { PreciseData } from "./preciseData";
 
-// Cells settled by one search before it gives up; measured in Task 10.
-export const MAX_SEARCH_CELLS = 20000;
+// Cells one search settles before it stops (about 250 yd around the player); farther cells of the region answer a
+// lower bound. Largest that fits the refresh budgets, measured 2026-11-29 in addon/test/preciseLua.test.ts.
+export const MAX_SEARCH_CELLS = 750;
 // Grid and region map rows kept decoded across calls; past it they are dropped at the next call.
 const MAX_DECODED_ROWS = 256;
 const SOURCE_NAME = "Shortest Path Forever navmesh";
@@ -38,6 +39,13 @@ interface Grid {
 interface Cell {
   row: number;
   col: number;
+}
+
+interface Search {
+  // Grid yards of the last settled cell.
+  frontier: number;
+  truncated: boolean;
+  inDomain: (this: void, row: number, col: number) => boolean;
 }
 
 let fallbacks = 0;
@@ -251,7 +259,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
 
   // The rule tools/gen-passages/precise.ts measures: the region's cells plus the 3 x 3 cells around each of its
   // chokes; the cell of a choke of other regions only is reached but not crossed. The source is always crossed.
-  const search = (grid: Grid, source: number, region: number, dist: Record<number, number>, prev: Record<number, number>): void => {
+  const search = (grid: Grid, source: number, region: number, dist: Record<number, number>, prev: Record<number, number>): Search => {
     const { cols } = grid;
     const around: Record<number, boolean> = {};
     for (const choke of regionChokes[region] ?? []) {
@@ -271,14 +279,20 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     push(0, 0, source);
     let size = 1;
     let settled = 0;
+    let frontier = 0;
+    let truncated = false;
     while (size > 0) {
       const key = heapKey[0];
       const u = heapCell[0];
+      if (key <= dist[u] && settled === MAX_SEARCH_CELLS) {
+        truncated = true;
+        break;
+      }
       size -= 1;
       if (size > 0) popInto(size);
       if (key > dist[u]) continue;
       settled += 1;
-      if (settled > MAX_SEARCH_CELLS) fail("search in region " + region + " passed " + MAX_SEARCH_CELLS + " cells");
+      frontier = key;
       if (u !== source) {
         const sides = grid.sides[u];
         if (sides != null && sides.indexOf(region) < 0) continue;
@@ -302,6 +316,18 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         size += 1;
       }
     }
+    // Queued cells hold their latest key; drop them so that only settled cells answer.
+    if (truncated) {
+      for (let index = 0; index < size; index++) {
+        const v = heapCell[index];
+        if (heapKey[index] === dist[v]) {
+          delete dist[v];
+          delete prev[v];
+        }
+      }
+    }
+    const inDomain = (row: number, col: number): boolean => around[row * cols + col] === true || regionAt(grid, row, col) === region;
+    return { frontier, truncated, inDomain };
   };
 
   const sight = (grid: Grid, from: Cell, to: Cell): boolean => {
@@ -333,7 +359,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     return { continent: grid.continent, x: grid.minX + (row + 0.5) * grid.cellYards, y: grid.minY + (cell - row * grid.cols + 0.5) * grid.cellYards };
   };
 
-  const makeField = (grid: Grid, origin: WorldPos, source: number, dist: Record<number, number>, prev: Record<number, number>): RegionField => {
+  const makeField = (grid: Grid, origin: WorldPos, source: number, dist: Record<number, number>, prev: Record<number, number>, done: Search): RegionField => {
     const reached = (pos: WorldPos): number | null => {
       if (pos.continent !== grid.continent) return null;
       const cell = cellOf(grid, pos.x, pos.y);
@@ -341,9 +367,15 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
       const key = cell.row * grid.cols + cell.col;
       return dist[key] == null ? null : key;
     };
+    // A truncated search walks at least to its frontier before reaching an open cell of its domain.
+    const beyond = (pos: WorldPos): boolean => {
+      if (!done.truncated || pos.continent !== grid.continent) return false;
+      const cell = cellOf(grid, pos.x, pos.y);
+      return maskAt(grid, cell.row, cell.col) >= 0 && done.inDomain(cell.row, cell.col);
+    };
     const yards = (pos: WorldPos): number | null => {
       const cell = reached(pos);
-      if (cell == null) return miss();
+      if (cell == null) return beyond(pos) ? Math.max(done.frontier, distance(origin, pos)) * walkScale : miss();
       if (cell === source) return distance(origin, pos) * walkScale;
       return (dist[cell] + distance(centre(grid, cell), pos)) * walkScale;
     };
@@ -408,8 +440,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         const source = cell.row * grid.cols + cell.col;
         const dist: Record<number, number> = {};
         const prev: Record<number, number> = {};
-        search(grid, source, region, dist, prev);
-        return makeField(grid, pos, source, dist, prev);
+        return makeField(grid, pos, source, dist, prev, search(grid, source, region, dist, prev));
       } catch (error) {
         return failed(error);
       }

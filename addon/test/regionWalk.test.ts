@@ -97,15 +97,70 @@ describe("region walk", () => {
     expect(() => checkPrecise("nothing", data)).toThrow(/precise/);
   });
 
-  it("stops past MAX_SEARCH_CELLS, reports once, answers null", () => {
-    const side = Math.ceil(Math.sqrt(MAX_SEARCH_CELLS) / 2) * 2 + 2;
-    const walk = walkOn(Array.from({ length: side }, () => ".".repeat(side)), fill(side / 2, side / 2, 0));
+  it("an open cell of the region behind a full wall answers null", () => {
+    const walk = walkOn(WALL.map((line) => line.substring(0, 4) + "#" + line.substring(5)), fill(4, 5, 0));
+    const field = walk.from(centre(2, 0), 0);
+    if (field == null) throw new Error("no field");
     const before = preciseFallbacks();
-    expect(walk.from(centre(side / 2, side / 2), 0)).toBeNull();
-    expect(walk.from(centre(1, 1), 0)).toBeNull();
-    expect(reported.length).toBe(1);
-    expect(reported[0]).toContain(String(MAX_SEARCH_CELLS));
-    expect(preciseFallbacks()).toBe(before + 2);
+    expect(field.yardsTo(centre(2, 8))).toBeNull();
+    expect(preciseFallbacks()).toBe(before + 1);
+  });
+
+  describe("past MAX_SEARCH_CELLS", () => {
+    // Open square, region 0 but its last 32 yd column (region 1); the search starts in the corner cell (0, 0).
+    const side = Math.ceil(Math.sqrt(2 * MAX_SEARCH_CELLS) / 2) * 2 + 2;
+    const regions = fill(side / 2, side / 2, 0).map((line) => line.map((_, col) => (col === side / 2 - 1 ? 1 : 0)));
+    const octile = (row: number, col: number): number => CELL * (Math.max(row, col) - Math.min(row, col) + Math.min(row, col) * Math.SQRT2);
+    const settled: number[] = [];
+    for (let row = 0; row < side; row++) for (let col = 0; col < side - 2; col++) settled.push(octile(row, col));
+    settled.sort((a, b) => a - b);
+    const frontier = settled[MAX_SEARCH_CELLS - 1];
+    const fieldOf = () => {
+      const field = walkOn(Array.from({ length: side }, () => ".".repeat(side)), regions).from(centre(0, 0), 0);
+      if (field == null) throw new Error("no field");
+      return field;
+    };
+
+    it("a search that reaches MAX_SEARCH_CELLS keeps its settled cells", () => {
+      const before = preciseFallbacks();
+      const field = fieldOf();
+      expect(field.yardsTo(centre(0, 3))).toBeCloseTo(3 * CELL * WALK_SCALE, 9);
+      expect(field.yardsTo(centre(2, 2))).toBeCloseTo(2 * CELL * Math.SQRT2 * WALK_SCALE, 9);
+      expect(preciseFallbacks()).toBe(before);
+      expect(reported).toEqual([]);
+    });
+
+    it("an unreached cell past the cap answers max(frontier, straight) x walkScale", () => {
+      const field = fieldOf();
+      const before = preciseFallbacks();
+      let lowerBounds = 0;
+      for (let row = 0; row < side; row++) {
+        for (let col = 0; col < side - 2; col++) {
+          const grid = octile(row, col);
+          const expected = grid <= frontier + 1e-6 ? grid : Math.max(frontier, straight(centre(0, 0), centre(row, col)));
+          if (grid > frontier + 1e-6) lowerBounds += 1;
+          expect(field.yardsTo(centre(row, col))).toBeCloseTo(expected * WALK_SCALE, 6);
+        }
+      }
+      expect(lowerBounds).toBeGreaterThan(0);
+      let last = 0;
+      for (let col = 0; col < side - 2; col++) {
+        const yards = field.yardsTo(centre(0, col));
+        if (yards == null) throw new Error("no yards");
+        expect(yards).toBeGreaterThanOrEqual(last);
+        last = yards;
+      }
+      expect(preciseFallbacks()).toBe(before);
+      expect(field.yardsTo(centre(0, side - 1))).toBeNull();
+      expect(reported).toEqual([]);
+    });
+
+    it("pathTo past the cap answers null", () => {
+      const field = fieldOf();
+      expect(field.pathTo(centre(0, 2))).toEqual([]);
+      expect(field.pathTo(centre(side - 1, side - 3))).toBeNull();
+      expect(reported).toEqual([]);
+    });
   });
 
   it("an unreadable grid row reports and answers null", () => {
