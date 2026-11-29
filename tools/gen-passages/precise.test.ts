@@ -213,6 +213,63 @@ describe("bakePrecise", () => {
     expect(precise.stats[0].unreachableChokes).toBe(1);
   });
 
+  it("does not cross the cell of a choke of other regions", () => {
+    // As above, but the wall pocket (5, 8)-(5, 9) holds a choke between regions 3 and 4 only.
+    const nav = room(10, 16, (x, y) => (x === 5 || x === 6) && y <= 14 && !(x === 5 && (y === 8 || y === 9)));
+    const regions = regionsBy(nav, (x, y) => (y === 1 && x <= 4 ? 0 : y === 1 && x >= 7 ? 2 : x === 5 && y === 8 ? 3 : x === 5 && y === 9 ? 4 : 1), [
+      { x: 2, y: 2, a: 0, b: 1 },
+      { x: 8, y: 2, a: 1, b: 2 },
+      { x: 5, y: 8, a: 3, b: 4 },
+    ]);
+    const precise = bake(nav, regions, [at(2, 3), at(3, 3)]);
+    expect(precise.stats[0].falseShortcuts).toBe(0);
+  });
+
+  it("counts the choke pairs the grid joins and the navmesh does not", () => {
+    // The wall over columns 5-6 is whole: only the forced cell of the pocket choke (5, 8) joins its two sides.
+    const nav = room(10, 16, (x, y) => (x === 5 || x === 6) && !(x === 5 && y === 8));
+    const regions = regionsBy(nav, (x, y) => (y === 1 && x <= 4 ? 0 : y === 1 && x >= 7 ? 2 : x === 5 && y === 8 ? 3 : 1), [
+      { x: 2, y: 2, a: 0, b: 1 },
+      { x: 8, y: 2, a: 1, b: 2 },
+      { x: 5, y: 8, a: 1, b: 3 },
+    ]);
+    const precise = bake(nav, regions, [at(2, 3), at(3, 3)]);
+    // Both ways between (2, 2) and (8, 2), and between (8, 2) and (5, 8).
+    expect(precise.stats[0].inventedEdges).toBe(4);
+    expect(precise.stats[0].disconnectedEdges).toBe(0);
+  });
+
+  it("counts the choke edges the navmesh walks and the grid does not", () => {
+    // Region 0 is the column x 1, walked from (1, 2) to (1, 11); its 32 yd cells all go to regions 1 and 2.
+    const nav = room(12, 12, () => false);
+    const regions = regionsBy(nav, (x, y) => (x === 1 ? 0 : y <= 6 ? 1 : 2), [
+      { x: 1, y: 2, a: 0, b: 1 },
+      { x: 1, y: 11, a: 0, b: 2 },
+    ]);
+    const precise = bake(nav, regions, [at(3, 1), at(4, 1)]);
+    expect(precise.stats[0].disconnectedEdges).toBe(2);
+  });
+
+  it("reaches a choke cell through the cells around it", () => {
+    // Region 0 holds the 32 yd cells of columns 1-4 and a thin arm on row 6 to the choke (8, 6), whose cell and
+    // neighbours are region 1 on the 32 yd map.
+    const nav = room(12, 12, () => false);
+    const precise = bake(nav, regionsBy(nav, (x, y) => (x <= 4 || (x <= 7 && y === 6) ? 0 : 1), [{ x: 8, y: 6, a: 0, b: 1 }]), [at(10, 1), at(11, 1)]);
+    expect(precise.stats[0].unreachableChokes).toBe(0);
+  });
+
+  it("keeps the water bit of a choke cell and of the neighbours it opens", () => {
+    // Water from column 5; the choke (7, 6) is in the water and no step leaves the cell of columns 9-10, rows 5-6.
+    const grid = terrain(12, 12, (x) => (x >= 5 ? "~" : "."), 3);
+    const nav = oneWay(grid, (from) => {
+      const [x, y] = xy(grid, from);
+      return x >= 9 && x <= 10 && y >= 5 && y <= 6;
+    });
+    const precise = bake(nav, regionsBy(nav, (x) => (x <= 6 ? 0 : 1), [{ x: 7, y: 6, a: 0, b: 1 }]));
+    expect(maskAt(precise, at(7, 6)) & WATER_BIT).toBe(WATER_BIT);
+    expect(maskAt(precise, at(9, 5)) & WATER_BIT).toBe(WATER_BIT);
+  });
+
   it("lists one grid per map", () => {
     const nav = room(21, 21, (x, y) => x >= 6 && x <= 9 && y >= 9 && y <= 13);
     const other = onMap(nav, 1);
