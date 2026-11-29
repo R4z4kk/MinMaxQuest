@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PROFESSIONS } from "../src/data/generated/professions";
-import { loggedIn, QUEST_MODE, session } from "./helpers/fakeGame";
+import { loggedIn, preciseAddon, QUEST_MODE, session, STORED_PRECISE } from "./helpers/fakeGame";
 
 it("lists targets after login and points the arrow at the nearest", async () => {
   const s = await loggedIn();
@@ -350,23 +349,6 @@ GetBuildInfo = function() return "1.60.1", "71139", "Nov 1 2026", 16001 end
 date = function() return "2026-11-27" end
 `;
 
-// The client's global LoadAddOn (C_AddOns without it, as on some clients) runs the real precise bundle, then edit.
-function preciseAddon(edit = ""): string {
-  return `
-loadCalls = {}
-local bundle = [=====[${readFileSync("precise/MinMaxQuest_Precise.lua", "utf8")}]=====]
-C_AddOns = {}
-LoadAddOn = function(name)
-  table.insert(loadCalls, name)
-  assert(loadstring(bundle))()
-  local data = MinMaxQuestPreciseData
-  ${edit}
-  return true, nil
-end
-`;
-}
-
-const STORED_PRECISE = `MinMaxQuestCharDB = { pathing = "precise" }`;
 
 async function openNavigation(s: Awaited<ReturnType<typeof loggedIn>>): Promise<void> {
   await s.cmd("");

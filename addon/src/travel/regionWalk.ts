@@ -13,7 +13,7 @@ import type { PreciseData } from "./preciseData";
 export const MAX_SEARCH_CELLS = 550;
 // Grid chunks and region map rows kept decoded across calls; past it they are dropped at the next call. 1024 cuts
 // little time for 1 MB more Lua memory (measured 2026-11-29 in addon/test/preciseLua.test.ts).
-const MAX_DECODED_CHUNKS = 256;
+export const MAX_DECODED_CHUNKS = 256;
 const SOURCE_NAME = "Shortest Path Forever navmesh";
 const CHOKE_STRIDE = 5;
 const NONE = -1;

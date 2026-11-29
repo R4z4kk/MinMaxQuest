@@ -29,6 +29,10 @@ const PRECISE_FILE = "addon/precise/data.ts";
 const MAX_PRECISE_BYTES = 4 * 1024 * 1024;
 // Logged by addon/test/preciseData.test.ts on precise/MinMaxQuest_Precise.lua; re-measure after every bake.
 const PRECISE_LOAD = "precise/MinMaxQuest_Precise.lua 2305456 bytes, 2.544 MB Lua memory, 0.017 s under wasmoon (measured 2026-11-29)";
+// Logged by addon/test/preciseLua.test.ts; re-measure after every bake or change of the caps (addon/test/preciseData.test.ts
+// fails when the bundle bytes or the caps no longer match).
+const PRECISE_PANEL =
+  "30 positions median 3.8 ms, worst 5.3 ms, Lua memory +13.01 MB; full quest log (12 positions, 40 objectives) median 4.6 ms, worst 5.7 ms, +13.33 MB; MAX_SEARCH_CELLS 550, MAX_DECODED_CHUNKS 256, on precise/MinMaxQuest_Precise.lua 2305456 bytes (measured 2026-11-29)";
 const VALID_DAYS = 30;
 const MS_PER_DAY = 86400000;
 const SCALE_DIGITS = 10000;
@@ -181,7 +185,7 @@ function main(): void {
   mkdirSync(dirname(PRECISE_FILE), { recursive: true });
   writeFileSync(PRECISE_FILE, preciseText);
   mkdirSync(dirname(REPORT_FILE), { recursive: true });
-  writeFileSync(REPORT_FILE, renderReport({ source: data.source, stats: baked.stats, bytes, cellYards: CELL_YARDS, seconds, totalSeconds: (Date.now() - started) / 1000, cases, noGridPath: baked.noGridPath, mirroredEdges: baked.mirroredEdges, mirroredSides: baked.mirroredSides, precise: { source: precise.source, stats: baked.precise.stats, bytes: preciseBytes, maxBytes: MAX_PRECISE_BYTES, load: PRECISE_LOAD, peakRssBytes: process.resourceUsage().maxRSS * 1024 } }));
+  writeFileSync(REPORT_FILE, renderReport({ source: data.source, stats: baked.stats, bytes, cellYards: CELL_YARDS, seconds, totalSeconds: (Date.now() - started) / 1000, cases, noGridPath: baked.noGridPath, mirroredEdges: baked.mirroredEdges, mirroredSides: baked.mirroredSides, precise: { source: precise.source, stats: baked.precise.stats, bytes: preciseBytes, maxBytes: MAX_PRECISE_BYTES, load: PRECISE_LOAD, panel: PRECISE_PANEL, peakRssBytes: process.resourceUsage().maxRSS * 1024 } }));
   console.log(`gen-passages: ${data.chokes.length / 5} chokes, ${data.chokeEdges.length / 3} edges, walkScale ${data.source.walkScale}, ${bytes} bytes -> ${OUTPUT_FILE}, ${preciseBytes} bytes (${perMap}) -> ${PRECISE_FILE}, ${REPORT_FILE}`);
 }
 

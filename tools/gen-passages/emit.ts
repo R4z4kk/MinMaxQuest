@@ -89,6 +89,7 @@ export interface PreciseReport {
   bytes: number;
   maxBytes: number;
   load: string;
+  panel: string;
   peakRssBytes: number;
 }
 
@@ -122,6 +123,7 @@ function renderPreciseReport(precise: PreciseReport | null): string {
 - Walk grid of ${precise.source.cellYards} yd cells, stamped \`${precise.source.passagesStamp}\`.
 - Shipped: ${precise.bytes} bytes (\`addon/precise/data.ts\`, budget ${precise.maxBytes}).
 - Lua load: ${precise.load}.
+- Refresh panel, precise − light per cold refresh: ${precise.panel}.
 - Generator peak RSS: ${(precise.peakRssBytes / 1024 / 1024).toFixed(0)} MB.
 - False shortcuts: choke edges the grid walks in under 0.9 of their navmesh yards, past the cell snapping. Invented edges: choke pairs the grid joins in a region where the navmesh does not. Disconnected edges: core-region choke edges the grid does not walk (light fallback in game). Unreachable chokes: choke cells a bordering core region's open cells cannot walk into.
 

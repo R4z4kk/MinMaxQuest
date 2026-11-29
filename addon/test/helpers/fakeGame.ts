@@ -210,6 +210,24 @@ quests[33] = { name = "Wolves Across the Border", questLevel = 2, requiredLevel 
 quests[5261] = { name = "Eagan Peltskinner", questLevel = 1, requiredLevel = 1, startedBy = { { 196 } } }
 `;
 
+// The client's global LoadAddOn (C_AddOns without it, as on some clients) runs the real precise bundle, then edit.
+export function preciseAddon(edit = ""): string {
+  return `
+loadCalls = {}
+local bundle = [=====[${readFileSync("precise/MinMaxQuest_Precise.lua", "utf8")}]=====]
+C_AddOns = {}
+LoadAddOn = function(name)
+  table.insert(loadCalls, name)
+  assert(loadstring(bundle))()
+  local data = MinMaxQuestPreciseData
+  ${edit}
+  return true, nil
+end
+`;
+}
+
+export const STORED_PRECISE = `MinMaxQuestCharDB = { pathing = "precise" }`;
+
 export async function session(setup = "") {
   const lua = await createLuaWithWowStubs();
   await lua.doString(GAME_FAKES + setup);
@@ -219,6 +237,7 @@ export async function session(setup = "") {
     tick: () => lua.doString("ticker()"),
     event: (args: string) => lua.doString(`scripts["MinMaxQuestEvents.OnEvent"](nil, ${args})`),
     run: (code: string) => lua.doString(code),
+    global: (name: string, value: unknown) => lua.global.set(name, value),
     printed: async () => {
       const out = (await lua.doString(`local s = table.concat(printed, "\\n"); printed = {}; return s`)) as string;
       return out;

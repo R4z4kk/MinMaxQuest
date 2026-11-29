@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { PRECISE } from "../precise/data";
 import { PASSAGES } from "../src/data/generated/passages";
 import { passagesStamp } from "../src/travel/preciseCodec";
+import { MAX_DECODED_CHUNKS, MAX_SEARCH_CELLS } from "../src/travel/regionWalk";
 import { LUA51_MAX_CONSTANTS, LUA51_MAX_LOCALS, LUA51_MAX_UPVALUES, luaFunctionLimits } from "./helpers/luaLimits";
 
 const MAIN_BUNDLE = "build/MinMaxQuest.lua";
@@ -17,6 +18,7 @@ const MAIN_BUNDLE_SLACK = 100 * 1024;
 const MAX_PRECISE_BUNDLE_BYTES = 4 * 1024 * 1024;
 const MAX_LOAD_MB = 15;
 const MAX_LOAD_SECONDS = 1;
+const REPORT = "data/passages/report.md";
 
 describe("precise bundle", () => {
   it("the main bundle has no precise data", () => {
@@ -65,6 +67,31 @@ describe("precise bundle", () => {
 
   it("precise data matches passages", () => {
     expect(PRECISE.source.passagesStamp).toBe(passagesStamp(PASSAGES));
+  });
+});
+
+// The load and refresh panel numbers in the report are copied from test logs: a re-bake or a cap change without
+// re-measuring them fails here.
+describe("precise measurements in the passages report", () => {
+  const lines = readFileSync(REPORT, "utf8").split(/\r?\n/);
+  const line = (prefix: string): string => {
+    const found = lines.find((l) => l.startsWith(prefix));
+    if (found == null) throw new Error(`${REPORT} has no line starting with "${prefix}"`);
+    return found;
+  };
+
+  it("the Lua load line is dated and measured on the current precise bundle", () => {
+    const load = line("- Lua load: ");
+    expect(load).toContain(`${PRECISE_BUNDLE} ${statSync(PRECISE_BUNDLE).size} bytes`);
+    expect(load).toMatch(/\(measured \d{4}-\d{2}-\d{2}\)/);
+  });
+
+  it("the refresh panel line is dated and measured on the current bundle and caps", () => {
+    const panel = line("- Refresh panel, ");
+    expect(panel).toContain(`on ${PRECISE_BUNDLE} ${statSync(PRECISE_BUNDLE).size} bytes`);
+    expect(panel).toContain(`MAX_SEARCH_CELLS ${MAX_SEARCH_CELLS},`);
+    expect(panel).toContain(`MAX_DECODED_CHUNKS ${MAX_DECODED_CHUNKS},`);
+    expect(panel).toMatch(/\(measured \d{4}-\d{2}-\d{2}\)/);
   });
 });
 
