@@ -1,0 +1,429 @@
+import { distance, type WorldPos } from "../core/geometry";
+import { reportOnce } from "../core/report";
+import type { PassagesData } from "../data/generated/passages";
+import { decodeRow } from "./passageRows";
+import type { RegionField, RegionWalk } from "./passages";
+import { cellSteps, cellWater, passagesStamp, STEP_COL, STEP_ROW } from "./preciseCodec";
+import type { PreciseData } from "./preciseData";
+
+// Cells settled by one search before it gives up; measured in Task 10.
+export const MAX_SEARCH_CELLS = 20000;
+// Grid and region map rows kept decoded across calls; past it they are dropped at the next call.
+const MAX_DECODED_ROWS = 256;
+const SOURCE_NAME = "Shortest Path Forever navmesh";
+const CHOKE_STRIDE = 5;
+const NONE = -1;
+const STEP_BIT: number[] = STEP_ROW.map((_, d) => 2 ** d);
+const STEP_LENGTH: number[] = STEP_ROW.map((row, d) => Math.sqrt(row * row + STEP_COL[d] * STEP_COL[d]));
+const DIRECTION: number[] = [NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE];
+STEP_ROW.forEach((row, d) => (DIRECTION[(row + 1) * 3 + STEP_COL[d] + 1] = d));
+
+interface Grid {
+  continent: number;
+  minX: number;
+  minY: number;
+  cellYards: number;
+  swim: number;
+  rowCount: number;
+  cols: number;
+  rows: string[];
+  regionCols: number;
+  regionRows: string[];
+  masks: Record<number, number[]>;
+  regions: Record<number, number[]>;
+  // Regions of the chokes sitting in a cell, by cell.
+  sides: Record<number, number[]>;
+}
+
+interface Cell {
+  row: number;
+  col: number;
+}
+
+let fallbacks = 0;
+
+// Times a precise method answered null or caught an error, since module load.
+export function preciseFallbacks(): number {
+  return fallbacks;
+}
+
+function fail(message: string): never {
+  throw new Error("precise: " + message);
+}
+
+function miss(): null {
+  fallbacks += 1;
+  return null;
+}
+
+function failed(error: unknown): null {
+  fallbacks += 1;
+  reportOnce("precise", String(error));
+  return null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function field(record: Record<string, unknown>, key: string, what: string): number {
+  const value = record[key];
+  if (typeof value !== "number" || !Number.isFinite(value)) return fail(what + " " + key + " is not a number");
+  return value;
+}
+
+function text(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  if (typeof value !== "string") return fail("source " + key + " is not a string");
+  return value;
+}
+
+function isList(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+function isIndex(value: number, length: number): boolean {
+  return value >= 0 && value < length && Math.floor(value) === value;
+}
+
+function cellOf(grid: { minX: number; minY: number; cellYards: number }, x: number, y: number): Cell {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) fail("position " + x + ", " + y + " is not finite");
+  return { row: Math.floor((x - grid.minX) / grid.cellYards), col: Math.floor((y - grid.minY) / grid.cellYards) };
+}
+
+function validate(raw: unknown, passages: PassagesData): void {
+  if (!isRecord(raw) || !isRecord(raw.source)) return fail("data is not a table with a source");
+  const source = raw.source;
+  if (source.name !== SOURCE_NAME) fail("source name is not " + SOURCE_NAME);
+  for (const key of ["commit", "verifiedOn", "expiresOn"]) text(source, key);
+  field(source, "cellYards", "source");
+  const stamp = text(source, "passagesStamp");
+  const expected = passagesStamp(passages);
+  if (stamp !== expected) fail("stamp " + stamp + " does not match passages " + expected + ": regenerate with gen:passages");
+  const grids = raw.grids;
+  if (!isList(grids) || grids.length !== passages.maps.length) fail("grids do not match the " + passages.maps.length + " passages maps");
+  const boxes: Record<number, { minX: number; minY: number; cellYards: number; rowCount: number; cols: number }> = {};
+  for (const map of passages.maps) {
+    const matching = grids.filter((grid) => isRecord(grid) && grid.continent === map.continent);
+    const grid: unknown = matching[0];
+    if (matching.length !== 1 || !isRecord(grid)) return fail("no single grid for continent " + map.continent);
+    const what = "grid of continent " + map.continent;
+    const rows = grid.rows;
+    if (
+      field(grid, "minX", what) !== map.minX ||
+      field(grid, "minY", what) !== map.minY ||
+      field(grid, "cellYards", what) !== map.cellYards / 2 ||
+      field(grid, "cols", what) !== map.cols * 2 ||
+      !isList(rows) ||
+      rows.length !== map.rows.length * 2 ||
+      !rows.every((row) => typeof row === "string")
+    ) {
+      fail(what + " is not aligned on its passages map (" + map.rows.length + " x " + map.cols + " of " + map.cellYards + " yd)");
+    }
+    if (!(field(grid, "swim", what) >= 1)) fail(what + " swim is below 1");
+    boxes[map.continent] = { minX: map.minX, minY: map.minY, cellYards: map.cellYards / 2, rowCount: map.rows.length * 2, cols: map.cols * 2 };
+  }
+  for (let at = 0; at < passages.chokes.length; at += CHOKE_STRIDE) {
+    const box = boxes[passages.chokes[at]];
+    const choke = at / CHOKE_STRIDE;
+    if (box == null) return fail("choke " + choke + " is on continent " + passages.chokes[at] + " with no grid");
+    const cell = cellOf(box, passages.chokes[at + 1], passages.chokes[at + 2]);
+    if (!isIndex(cell.row, box.rowCount) || !isIndex(cell.col, box.cols)) fail("choke " + choke + " is off the grid of continent " + passages.chokes[at]);
+  }
+}
+
+// Shape and stamp only: rows are decoded on demand.
+export function checkPrecise(raw: unknown, passages: PassagesData): PreciseData {
+  validate(raw, passages);
+  return raw as PreciseData;
+}
+
+export function createRegionWalk(passages: PassagesData, precise: PreciseData): RegionWalk {
+  const walkScale = passages.source.walkScale;
+  const grids: Record<number, Grid> = {};
+  for (const map of passages.maps) {
+    const data = precise.grids.find((grid) => grid.continent === map.continent);
+    if (data == null) return fail("no grid for continent " + map.continent);
+    grids[map.continent] = {
+      continent: map.continent,
+      minX: data.minX,
+      minY: data.minY,
+      cellYards: data.cellYards,
+      swim: data.swim,
+      rowCount: data.rows.length,
+      cols: data.cols,
+      rows: data.rows,
+      regionCols: map.cols,
+      regionRows: map.rows,
+      masks: {},
+      regions: {},
+      sides: {},
+    };
+  }
+  const chokes = passages.chokes;
+  const regionChokes: Record<number, number[]> = {};
+  for (let at = 0; at < chokes.length; at += CHOKE_STRIDE) {
+    const grid = grids[chokes[at]];
+    if (grid == null) continue;
+    const cell = cellOf(grid, chokes[at + 1], chokes[at + 2]);
+    const key = cell.row * grid.cols + cell.col;
+    for (const region of [chokes[at + 3], chokes[at + 4]]) {
+      const sides = grid.sides[key] ?? [];
+      if (sides.indexOf(region) < 0) sides.push(region);
+      grid.sides[key] = sides;
+      const own = regionChokes[region] ?? [];
+      own.push(at / CHOKE_STRIDE);
+      regionChokes[region] = own;
+    }
+  }
+
+  let decoded = 0;
+  const heapKey: number[] = [];
+  const heapCell: number[] = [];
+
+  const trim = (): void => {
+    if (decoded <= MAX_DECODED_ROWS) return;
+    for (const map of passages.maps) {
+      grids[map.continent].masks = {};
+      grids[map.continent].regions = {};
+    }
+    decoded = 0;
+  };
+
+  const maskAt = (grid: Grid, row: number, col: number): number => {
+    if (row < 0 || row >= grid.rowCount || col < 0 || col >= grid.cols) return NONE;
+    let masks = grid.masks[row];
+    if (masks == null) {
+      masks = decodeRow(grid.rows[row]);
+      if (masks.length !== grid.cols) fail("grid row " + row + " of continent " + grid.continent + " has " + masks.length + " cells, expected " + grid.cols);
+      grid.masks[row] = masks;
+      decoded += 1;
+    }
+    return masks[col];
+  };
+
+  const regionAt = (grid: Grid, row: number, col: number): number => {
+    const parentRow = Math.floor(row / 2);
+    let ids = grid.regions[parentRow];
+    if (ids == null) {
+      ids = decodeRow(grid.regionRows[parentRow]);
+      if (ids.length !== grid.regionCols) fail("region row " + parentRow + " of continent " + grid.continent + " has " + ids.length + " cells, expected " + grid.regionCols);
+      grid.regions[parentRow] = ids;
+      decoded += 1;
+    }
+    return ids[Math.floor(col / 2)];
+  };
+
+  const steps = (mask: number, d: number): boolean => Math.floor(cellSteps(mask) / STEP_BIT[d]) % 2 === 1;
+
+  const push = (size: number, key: number, cell: number): void => {
+    let index = size;
+    heapKey[index] = key;
+    heapCell[index] = cell;
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      if (heapKey[parent] <= key) break;
+      heapKey[index] = heapKey[parent];
+      heapCell[index] = heapCell[parent];
+      index = parent;
+    }
+    heapKey[index] = key;
+    heapCell[index] = cell;
+  };
+
+  // Moves the last of size + 1 entries to the root and sifts it down.
+  const popInto = (size: number): void => {
+    const key = heapKey[size];
+    const cell = heapCell[size];
+    let index = 0;
+    while (true) {
+      let child = index * 2 + 1;
+      if (child >= size) break;
+      if (child + 1 < size && heapKey[child + 1] < heapKey[child]) child += 1;
+      if (heapKey[child] >= key) break;
+      heapKey[index] = heapKey[child];
+      heapCell[index] = heapCell[child];
+      index = child;
+    }
+    heapKey[index] = key;
+    heapCell[index] = cell;
+  };
+
+  // The rule tools/gen-passages/precise.ts measures: the region's cells plus the 3 x 3 cells around each of its
+  // chokes; the cell of a choke of other regions only is reached but not crossed. The source is always crossed.
+  const search = (grid: Grid, source: number, region: number, dist: Record<number, number>, prev: Record<number, number>): void => {
+    const { cols } = grid;
+    const around: Record<number, boolean> = {};
+    for (const choke of regionChokes[region] ?? []) {
+      const at = choke * CHOKE_STRIDE;
+      if (chokes[at] !== grid.continent) continue;
+      const cell = cellOf(grid, chokes[at + 1], chokes[at + 2]);
+      for (let dRow = -1; dRow <= 1; dRow++) {
+        for (let dCol = -1; dCol <= 1; dCol++) {
+          const row = cell.row + dRow;
+          const col = cell.col + dCol;
+          if (row >= 0 && row < grid.rowCount && col >= 0 && col < cols) around[row * cols + col] = true;
+        }
+      }
+    }
+    dist[source] = 0;
+    prev[source] = NONE;
+    push(0, 0, source);
+    let size = 1;
+    let settled = 0;
+    while (size > 0) {
+      const key = heapKey[0];
+      const u = heapCell[0];
+      size -= 1;
+      if (size > 0) popInto(size);
+      if (key > dist[u]) continue;
+      settled += 1;
+      if (settled > MAX_SEARCH_CELLS) fail("search in region " + region + " passed " + MAX_SEARCH_CELLS + " cells");
+      if (u !== source) {
+        const sides = grid.sides[u];
+        if (sides != null && sides.indexOf(region) < 0) continue;
+      }
+      const row = Math.floor(u / cols);
+      const col = u - row * cols;
+      const mask = maskAt(grid, row, col);
+      for (let d = 0; d < STEP_BIT.length; d++) {
+        if (!steps(mask, d)) continue;
+        const nextRow = row + STEP_ROW[d];
+        const nextCol = col + STEP_COL[d];
+        if (nextRow < 0 || nextRow >= grid.rowCount || nextCol < 0 || nextCol >= cols) continue;
+        const v = nextRow * cols + nextCol;
+        if (around[v] !== true && regionAt(grid, nextRow, nextCol) !== region) continue;
+        const candidate = key + grid.cellYards * STEP_LENGTH[d] * (cellWater(maskAt(grid, nextRow, nextCol)) ? grid.swim : 1);
+        const known = dist[v];
+        if (known != null && candidate >= known) continue;
+        dist[v] = candidate;
+        prev[v] = u;
+        push(size, candidate, v);
+        size += 1;
+      }
+    }
+  };
+
+  const sight = (grid: Grid, from: Cell, to: Cell): boolean => {
+    if (maskAt(grid, from.row, from.col) < 0 || maskAt(grid, to.row, to.col) < 0) return false;
+    const rows = Math.abs(to.row - from.row);
+    const cols = Math.abs(to.col - from.col);
+    const rowSign = to.row > from.row ? 1 : -1;
+    const colSign = to.col > from.col ? 1 : -1;
+    let row = from.row;
+    let col = from.col;
+    let rowSteps = 0;
+    let colSteps = 0;
+    while (rowSteps < rows || colSteps < cols) {
+      // Which cell border the line crosses next; both at once is a diagonal step.
+      const order = (1 + 2 * colSteps) * rows - (1 + 2 * rowSteps) * cols;
+      const dRow = order >= 0 ? rowSign : 0;
+      const dCol = order <= 0 ? colSign : 0;
+      if (!steps(maskAt(grid, row, col), DIRECTION[(dRow + 1) * 3 + dCol + 1])) return false;
+      row += dRow;
+      col += dCol;
+      if (dRow !== 0) rowSteps += 1;
+      if (dCol !== 0) colSteps += 1;
+    }
+    return true;
+  };
+
+  const centre = (grid: Grid, cell: number): WorldPos => {
+    const row = Math.floor(cell / grid.cols);
+    return { continent: grid.continent, x: grid.minX + (row + 0.5) * grid.cellYards, y: grid.minY + (cell - row * grid.cols + 0.5) * grid.cellYards };
+  };
+
+  const makeField = (grid: Grid, origin: WorldPos, source: number, dist: Record<number, number>, prev: Record<number, number>): RegionField => {
+    const reached = (pos: WorldPos): number | null => {
+      if (pos.continent !== grid.continent) return null;
+      const cell = cellOf(grid, pos.x, pos.y);
+      if (maskAt(grid, cell.row, cell.col) < 0) return null;
+      const key = cell.row * grid.cols + cell.col;
+      return dist[key] == null ? null : key;
+    };
+    const yards = (pos: WorldPos): number | null => {
+      const cell = reached(pos);
+      if (cell == null) return miss();
+      if (cell === source) return distance(origin, pos) * walkScale;
+      return (dist[cell] + distance(centre(grid, cell), pos)) * walkScale;
+    };
+    return {
+      yardsTo(pos: WorldPos): number | null {
+        try {
+          trim();
+          return yards(pos);
+        } catch (error) {
+          return failed(error);
+        }
+      },
+      yardsToChoke(choke: number): number | null {
+        try {
+          trim();
+          if (!isIndex(choke, chokes.length / CHOKE_STRIDE)) fail("choke " + choke + " is not a choke");
+          const at = choke * CHOKE_STRIDE;
+          return yards({ continent: chokes[at], x: chokes[at + 1], y: chokes[at + 2] });
+        } catch (error) {
+          return failed(error);
+        }
+      },
+      pathTo(pos: WorldPos): WorldPos[] | null {
+        try {
+          trim();
+          const target = reached(pos);
+          if (target == null) return miss();
+          const chain: number[] = [];
+          for (let cell = target; cell !== NONE; cell = prev[cell]) chain.push(cell);
+          chain.reverse();
+          const cellAt = (index: number): Cell => {
+            const row = Math.floor(chain[index] / grid.cols);
+            return { row, col: chain[index] - row * grid.cols };
+          };
+          const turns: WorldPos[] = [];
+          const last = chain.length - 1;
+          let from = 0;
+          while (from < last) {
+            let to = from + 1;
+            while (to < last && sight(grid, cellAt(from), cellAt(to + 1))) to += 1;
+            if (to === last) break;
+            turns.push(centre(grid, chain[to]));
+            from = to;
+          }
+          return turns;
+        } catch (error) {
+          return failed(error);
+        }
+      },
+    };
+  };
+
+  return {
+    from(pos: WorldPos, region: number): RegionField | null {
+      try {
+        trim();
+        const grid = grids[pos.continent];
+        if (grid == null) return miss();
+        if (!isIndex(region, Infinity)) fail("region " + region + " is not a region");
+        const cell = cellOf(grid, pos.x, pos.y);
+        if (maskAt(grid, cell.row, cell.col) < 0) return miss();
+        const source = cell.row * grid.cols + cell.col;
+        const dist: Record<number, number> = {};
+        const prev: Record<number, number> = {};
+        search(grid, source, region, dist, prev);
+        return makeField(grid, pos, source, dist, prev);
+      } catch (error) {
+        return failed(error);
+      }
+    },
+    sees(a: WorldPos, b: WorldPos): boolean {
+      try {
+        trim();
+        const grid = grids[a.continent];
+        if (grid == null || b.continent !== a.continent) return false;
+        return sight(grid, cellOf(grid, a.x, a.y), cellOf(grid, b.x, b.y));
+      } catch (error) {
+        failed(error);
+        return false;
+      }
+    },
+  };
+}

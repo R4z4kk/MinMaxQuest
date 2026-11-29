@@ -29,6 +29,22 @@ export interface Passages {
   fromPlace(place: number): PassageField | null;
 }
 
+// Precise mode (travel/regionWalk.ts): one 16 yd grid search from a source, bounded to its region.
+export interface RegionField {
+  // Grid yards to pos's cell plus the straight line inside it; null when that cell is closed or not reached.
+  yardsTo(pos: WorldPos): number | null;
+  yardsToChoke(choke: number): number | null;
+  // Turns at cell centres from the source towards pos, simplified by grid sight, pos excluded.
+  pathTo(pos: WorldPos): WorldPos[] | null;
+}
+
+export interface RegionWalk {
+  // null when pos's cell is closed, the search passes MAX_SEARCH_CELLS or fails.
+  from(pos: WorldPos, region: number): RegionField | null;
+  // Grid line from a's cell to b's cell, each step allowed by the cell it leaves.
+  sees(a: WorldPos, b: WorldPos): boolean;
+}
+
 interface RegionMap {
   minX: number;
   minY: number;
