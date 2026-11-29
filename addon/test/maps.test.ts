@@ -69,9 +69,22 @@ describe("zoneEntries", () => {
       [14, { done: 1, total: 2 }],
       [99, { done: 0, total: 1 }],
     ]);
-    expect(zoneEntries(totals, index)).toEqual([
-      { areaId: 14, name: "Durotar" },
-      { areaId: 12, name: "Elwynn Forest" },
+    expect(zoneEntries(totals, index, null)).toEqual([
+      { areaId: 14, name: "Durotar", progress: { done: 1, total: 2 }, current: false },
+      { areaId: 12, name: "Elwynn Forest", progress: { done: 0, total: 3 }, current: false },
+    ]);
+  });
+
+  it("puts the player's zone first", () => {
+    const { d } = deps();
+    const index = createZoneIndex([12, 14], d);
+    const totals = new Map([
+      [12, { done: 0, total: 3 }],
+      [14, { done: 1, total: 2 }],
+    ]);
+    expect(zoneEntries(totals, index, 12).map((e) => [e.areaId, e.current])).toEqual([
+      [12, true],
+      [14, false],
     ]);
   });
 });

@@ -1,10 +1,7 @@
 import { guard } from "../core/report";
-import { COLOR, onClick, panel, PAD, SIZE, text, UI_FEATURE } from "./theme";
-
-export interface ZoneEntry {
-  areaId: number;
-  name: string;
-}
+import type { ZoneEntry } from "./maps";
+import { COLOR, GLYPH, onClick, panel, PAD, SIZE, text, UI_FEATURE } from "./theme";
+import { percentText } from "./viewModel";
 
 export interface ZonePicker {
   toggle(anchor: WowFrame, entries: ZoneEntry[], onSelect: (areaId: number) => void): void;
@@ -14,13 +11,14 @@ export interface ZonePicker {
 const NAME = "MinMaxQuestZonePicker";
 const VISIBLE_ROWS = 14;
 const ROW_HEIGHT = 16;
-const WIDTH = 180;
+const WIDTH = 220;
+const PERCENT_WIDTH = 36;
 const WHEEL_STEP = 3;
 
 // Plain list frame instead of UIDropDownMenu, which taints.
 export function createZonePicker(parent: WowFrame): ZonePicker {
   let frame: WowFrame | null = null;
-  const captions: WowFontString[] = [];
+  const captions: { name: WowFontString; percent: WowFontString }[] = [];
   let entries: ZoneEntry[] = [];
   let offset = 0;
   let chosen: ((areaId: number) => void) | null = null;
@@ -28,7 +26,8 @@ export function createZonePicker(parent: WowFrame): ZonePicker {
   const draw = (): void => {
     captions.forEach((caption, i) => {
       const entry = entries[offset + i];
-      caption.SetText(entry == null ? "" : entry.name);
+      caption.name.SetText(entry == null ? "" : (entry.current ? GLYPH.current : "") + entry.name);
+      caption.percent.SetText(entry == null ? "" : percentText(entry.progress));
     });
   };
 
@@ -52,9 +51,12 @@ export function createZonePicker(parent: WowFrame): ZonePicker {
       const row = CreateFrame("Button", `${NAME}Row${i + 1}`, created);
       row.SetSize(WIDTH - 2, ROW_HEIGHT);
       row.SetPoint("TOPLEFT", created, "TOPLEFT", 1, -4 - i * ROW_HEIGHT);
-      const caption = text(row, SIZE.small, COLOR.text);
-      caption.SetPoint("LEFT", row, "LEFT", PAD - 2, 0);
-      captions.push(caption);
+      const name = text(row, SIZE.small, COLOR.text);
+      name.SetPoint("LEFT", row, "LEFT", PAD - 2, 0);
+      name.SetWidth(WIDTH - 2 * PAD - PERCENT_WIDTH);
+      const percent = text(row, SIZE.small, COLOR.sub, "RIGHT");
+      percent.SetPoint("RIGHT", row, "RIGHT", -(PAD - 2), 0);
+      captions.push({ name, percent });
       onClick(row, () => {
         const entry = entries[offset + slot];
         if (entry == null || chosen == null) return;

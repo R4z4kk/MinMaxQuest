@@ -21,11 +21,14 @@ import { installMapPins } from "./map/pins";
 import { installPinButtons } from "./questlog/pinButtons";
 import { createRouteFollower, type RouteFollower } from "./route/follower";
 import { installAutoFly, pickTaxiLeg } from "./taxi/autoFly";
+import { playerZone, questZoneIndex, wowMapDeps, type ZoneIndex } from "./ui/maps";
 import { createUi } from "./ui/ui";
+import { focusZone } from "./ui/viewModel";
 
 _G.MinMaxQuest = { version: "0.2.0-beta.2" };
 
 const TICK_SEC = 0.5;
+const ZONE_FOCUS_FEATURE = "zoneFocus";
 const FORCING_EVENTS = [
   "PLAYER_ENTERING_WORLD",
   "QUEST_ACCEPTED",
@@ -48,6 +51,7 @@ interface Game {
   follower: RouteFollower;
   skills: PlayerSkills;
   quests(): QuestInfo[];
+  zones(): ZoneIndex;
   refreshPins(): void;
 }
 
@@ -291,6 +295,7 @@ function start(): Game | null {
   );
   if (mapPins != null) engine.onChange(() => mapPins.refresh());
   engine.onChange(() => syncItem());
+  let zones: ZoneIndex | null = null;
   const started: Game = {
     engine,
     player,
@@ -298,6 +303,10 @@ function start(): Game | null {
     follower,
     skills,
     quests: () => routing.quests(),
+    zones: () => {
+      if (zones == null) zones = questZoneIndex(routing.quests(), wowMapDeps(repo));
+      return zones;
+    },
     refreshPins: () => mapPins?.refresh(),
   };
   game = started;
@@ -361,6 +370,10 @@ function onEvent(event: string, arg1: unknown, arg3: unknown): void {
     logDirty = true;
   } else if (FORCING_EVENTS.includes(event)) {
     forcePending = true;
+    const completion = getDb().completion;
+    if ((event === "PLAYER_ENTERING_WORLD" || event === "ZONE_CHANGED_NEW_AREA") && completion.mode === "zone") {
+      if (guard(ZONE_FOCUS_FEATURE, () => focusZone(completion, playerZone(current.zones()))) === true) ui.refreshCompletion();
+    }
     if (event === "PLAYER_ENTERING_WORLD") {
       current.skills.markDirty();
       player.enteredWorld();

@@ -66,14 +66,14 @@
 - Lists every quest you can still do, at any level, and keeps working past level 60.
 - Three sub-tabs under the main tabs choose the mode: **Proximity**, **Zone** and **Log**.
 - **Proximity** mode covers the current zone and neighbouring zones (same continent, within about 300 yards of it), sorted by real travel time. Quests without a known zone are left out; with no zone known for your position, the list stays empty.
-- **Zone** mode shows one zone, picked from a zone list (the picker only appears in this mode).
+- **Zone** mode opens on your current zone: clicking the **Zone** sub-tab, logging in and entering a new zone all bring it back there (an unknown zone, such as an instance, keeps the last one). The zone picker (only shown in this mode) lets you look at any other zone: your current zone comes first, marked », then the others by name, each with its completion percentage.
 - **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the Grey and Elite filters and the zone are ignored.
 - In **Log** mode the header is one compact block: the quest log count over its maximum, centred at the top (the maximum is read from the game; if the game doesn't give it, the count is shown alone and a chat message says so once), the current step with its objective (for example "Kobold Vermin 3/10", or "Go to the flight master" followed by the quest it leads to) and **Skip** next to the step.
 - Targets without a place (craft, fish) show "—" as their time and come last.
 - Targets are grouped in sections: **To turn in**, **Objectives** and **To pick up** (empty sections are hidden; counts are totals), each sorted by estimated travel time.
 - The row the arrow points to is highlighted with » and always stays visible, even in a long list. **Skip** and the **Pinned · ×** unpin button sit in a strip under the header (in Log mode, **Skip** moves next to the current step).
 - **Click a row to focus that quest:** the arrow targets it until you turn it in or click the row again (or **Pinned · ×**).
-- Progress counters for the zone and in total.
+- Progress counters for the zone and in total. They count the quests Completion can suggest you, at any level: quests of your race and class, without repeatable quests, quests that need a reputation, a profession or a spell, and quests blocked on Forever. Once you do one of two mutually exclusive quests, the other leaves the count, so a zone can reach 100%.
 - **Grey** and **Elite** filters. Quests you can't take yet are never shown.
 - Repeatable quests and holiday or event quests (Darkmoon Faire, Winter Veil, Lunar Festival...) are never suggested, in Completion or in the route. At max level, cloth donation quests are hidden too.
 

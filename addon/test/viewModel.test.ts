@@ -11,6 +11,7 @@ import {
   completionLines,
   footerTexts,
   formatCount,
+  focusZone,
   headerZone,
   lostText,
   modeText,
@@ -233,6 +234,18 @@ describe("completion header and footer", () => {
     [40, { done: 1204, total: 1300 }],
     [14, { done: 0, total: 5 }],
   ]);
+
+  it("follows the player's zone in zone mode and keeps the last one when it is unknown", () => {
+    const completion = { mode: "zone" as const, zoneAreaId: 14, showTrivial: true, showElite: true };
+    expect(focusZone(completion, 12)).toBe(true);
+    expect(completion.zoneAreaId).toBe(12);
+    expect(focusZone(completion, 12)).toBe(false);
+    expect(focusZone(completion, null)).toBe(false);
+    expect(completion.zoneAreaId).toBe(12);
+    const proximity = { ...completion, mode: "proximity" as const };
+    expect(focusZone(proximity, 14)).toBe(false);
+    expect(proximity.zoneAreaId).toBe(12);
+  });
 
   it("picks the stored zone in zone mode and the current zone otherwise", () => {
     expect(headerZone("zone", 14, 12)).toBe(14);

@@ -9,7 +9,7 @@ import { createAccessTab } from "./accessTab";
 import { createBanner, type Banner } from "./banner";
 import { createCompletionTab } from "./completionTab";
 import { createGroupTab } from "./groupTab";
-import { wowMapDeps } from "./maps";
+import { wowMapDeps, type ZoneIndex } from "./maps";
 import { createQuestTab } from "./questTab";
 import { createSettingsPanel, type SettingsPanel } from "./settingsPanel";
 import { COLOR, PAD, SIZE, setPanelOpacity, text, UI_FEATURE } from "./theme";
@@ -20,6 +20,7 @@ export interface UiGame {
   repo: QuestRepository;
   follower: RouteFollower;
   quests(): QuestInfo[];
+  zones(): ZoneIndex;
   refreshPins(): void;
 }
 
@@ -36,6 +37,7 @@ export interface Ui {
   setShown(shown: boolean): void;
   // Redraws the Access tab if it is shown, e.g. once item names reach the client cache.
   refreshAccess(): void;
+  refreshCompletion(): void;
 }
 
 function noticeTab(message: string): TabView {
@@ -63,15 +65,15 @@ function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void): Recor
       openCompletion: () => setTab("completion"),
     }),
     access: createAccessTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
-    completion: createCompletionTab({ db, engine, repo, quests: () => game.quests(), maps }),
+    completion: createCompletionTab({ db, engine, repo, quests: () => game.quests(), zones: () => game.zones() }),
     group: createGroupTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
   };
 }
 
 export function createUi(ctx: UiContext): Ui {
-  let built: { window: WindowApi; banner: Banner; access: TabView } | null = null;
+  let built: { window: WindowApi; banner: Banner; access: TabView; completion: TabView } | null = null;
 
-  const build = (): { window: WindowApi; banner: Banner; access: TabView } => {
+  const build = (): { window: WindowApi; banner: Banner; access: TabView; completion: TabView } => {
     const db = ctx.db();
     const account = ctx.account();
     const game = ctx.game();
@@ -105,7 +107,8 @@ export function createUi(ctx: UiContext): Ui {
       setScale: (percent) => shown.setScale(percent),
     });
     game?.engine.onChange(() => guard(UI_FEATURE, () => shown.syncQuestTab()));
-    return { window, banner: createBanner(window.frame, () => (game == null ? null : game.follower.routesBuild())), access: tabs.access };
+    const banner = createBanner(window.frame, () => (game == null ? null : game.follower.routesBuild()));
+    return { window, banner, access: tabs.access, completion: tabs.completion };
   };
 
   return {
@@ -122,6 +125,10 @@ export function createUi(ctx: UiContext): Ui {
     refreshAccess() {
       const ui = built;
       if (ui != null) guard(UI_FEATURE, () => ui.access.refresh());
+    },
+    refreshCompletion() {
+      const ui = built;
+      if (ui != null) guard(UI_FEATURE, () => ui.completion.refresh());
     },
   };
 }

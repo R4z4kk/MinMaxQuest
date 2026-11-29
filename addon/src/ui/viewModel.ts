@@ -83,6 +83,13 @@ export function headerZone(mode: Mode, stored: number | null, current: number | 
   return mode === "zone" ? stored : current;
 }
 
+// Zone mode follows the player's zone; an unknown zone keeps the last one. Returns true when it changed.
+export function focusZone(completion: CharDb["completion"], current: number | null): boolean {
+  if (completion.mode !== "zone" || current == null || completion.zoneAreaId === current) return false;
+  completion.zoneAreaId = current;
+  return true;
+}
+
 export function zoneLabel(index: ZoneIndex | null, areaId: number | null): string {
   return (areaId == null || index == null ? null : index.name(areaId)) ?? t("unknownZone");
 }
