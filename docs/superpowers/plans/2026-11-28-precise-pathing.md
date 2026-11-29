@@ -411,3 +411,12 @@
   - In-game checklist: one line for precise, one for the hearthstone.
 - [ ] **Step 2: In-game measurement, by the user.** Ask the user to switch to Precise in game, walk a few zones, run `/mmq profile`, and paste the output. Write the load ms, kB and refresh ms into the report and the README. If an in-game number is over budget, stop and report.
 - [ ] **Step 3: Run `npm test`, then commit** with `docs: document precise pathing and its measured costs`.
+
+## Revision 2026-11-29: grid only (user decision after the Task 4 gate)
+
+Fields measured 147 MB against a 4 MB budget; the grid alone is 1.6 MB. Spec §12 is binding and overrides the field and trace parts of every task.
+- **Task 3b (new):** remove field baking (`chokeFields`, `placeFields`, `regionBoxes`) from `tools/gen-passages/precise.ts`, `bake.ts` and `PreciseData`; keep the grid, `falseShortcuts` and `unreachableChokes`. Explain the 52,788 false shortcuts (level merging or a cell-snapping artifact of the metric) and fix the cause; bring unreachable chokes to 0 or list each remaining one with its reason in the report.
+- **Task 4:** grid only. The WIP from the failed gate is saved in the SDD workspace (`task-4-wip.patch`, `task-4-wip-untracked.tar`). Regenerating `passages.ts` in the same run is expected; only its `verifiedOn`/`expiresOn` may change.
+- **Task 5:** `RegionWalk` keeps `from(pos, region)` (`RegionField`: `yardsTo`, `yardsToChoke`, `pathTo`) and `sees`; drop `chokeTo`, `placeTo`, `chokePath`, `trace`, `FIELD_CACHE` and the field tests.
+- **Task 6:** seeds and same-region yards from the field; other-region arrival and `fromPlace` stay light; `via` = `field.pathTo(firstChoke)`, the chokes, then the goal (same region: `field.pathTo(goal)`). No `Network` edge index.
+- **Task 7:** in precise mode, entering a new region re-fetches `via` within the same tick budget.

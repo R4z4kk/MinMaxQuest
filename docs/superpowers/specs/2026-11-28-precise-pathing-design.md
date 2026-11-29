@@ -236,3 +236,15 @@ Même source que les passages : le navmesh SPF au commit épinglé `3f7008ec…`
   - Features : le réglage Chemin (Léger / Précis), ce que fait Précis (flèche et temps), et ses coûts mesurés ; la pierre de foyer qui compte la vraie marche depuis l'auberge ;
   - Requirements : le dossier `MinMaxQuest_Precise` est livré avec l'addon, toujours sans SPF en jeu ;
   - liste de vérification en jeu : une ligne pour le mode précis, une pour la pierre de foyer.
+
+## 12. Révision du 2026-11-29 : grille seule (décision du user)
+
+Mesure de la tâche 4 : avec un goulot tous les 256 m (refonte de `feat/passages`), les champs de distance pèsent 147 Mo (budget 4 Mo) ; la grille seule fait 1,6 Mo. Le user a choisi **la grille seule**. Ce qui change par rapport aux §5 et §6 :
+
+- **Supprimé :** les champs de distance (par goulot et par lieu), les boîtes de régions et les tracés entre goulots. `PreciseData` ne garde que `source` et `grids`.
+- **Gardé tel quel :** la grille de 16 m, la recherche sur la grille depuis le joueur dans sa région (une par rafraîchissement), la vue directe, le réglage, le chargement à la demande, les erreurs rattrapées, les budgets.
+- **`yardsTo(target)` :** même région que le joueur, la recherche d'origine ; autre région, comme le mode léger (`dist[goulot] + droite × 1,25`). Seul ce dernier bout, vers un objectif hors de la région du joueur, reste estimé.
+- **`fromPlace(place)` :** comme le mode léger.
+- **`yardsToPlace(place)` :** même région, la recherche d'origine ; autre région, comme aujourd'hui (`placeChokes`, déjà mesuré sur le navmesh).
+- **`via(goal)` :** premier bout par la grille jusqu'au premier goulot, puis les goulots, puis la cible ; même région, le chemin sur la grille. Quand le joueur entre dans une nouvelle région, le moteur redemande `via` (une recherche sur la grille), ce qui détaille le bout suivant.
+- **À corriger dans la génération :** 74 goulots inaccessibles sur la grille, et 52 788 « raccourcis faux » (grille < 0,9 × navmesh fin) à expliquer avant de faire confiance à la grille.
