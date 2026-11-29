@@ -7,9 +7,10 @@ import type { RegionField, RegionWalk } from "./passages";
 import { cellSteps, cellWater, passagesStamp, STEP_COL, STEP_ROW } from "./preciseCodec";
 import type { PreciseData } from "./preciseData";
 
-// Cells one search settles before it stops (about 250 yd around the player); farther cells of the region answer a
-// lower bound. Largest that fits the refresh budgets, measured 2026-11-29 in addon/test/preciseLua.test.ts.
-export const MAX_SEARCH_CELLS = 750;
+// Cells one search settles before it stops (about 210 yd around the player); farther cells of the region answer a
+// lower bound. Largest of 750, 650 and 550 where both refresh panels (towns, full quest log) fit the budgets, measured
+// 2026-11-29 in addon/test/preciseLua.test.ts.
+export const MAX_SEARCH_CELLS = 550;
 // Grid chunks and region map rows kept decoded across calls; past it they are dropped at the next call. 1024 cuts
 // little time for 1 MB more Lua memory (measured 2026-11-29 in addon/test/preciseLua.test.ts).
 const MAX_DECODED_CHUNKS = 256;
