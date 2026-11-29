@@ -26,6 +26,7 @@ const repo: QuestRepository = {
   allIds: () => [1, 2, 3, 404],
   npcSpawns: () => [],
   objectSpawns: () => [],
+  instanceEntrances: () => [],
   itemSources: () => ({ npcs: [], objects: [] }),
   uiMapIdForArea: () => null,
   npcFriendlyTo: () => null,

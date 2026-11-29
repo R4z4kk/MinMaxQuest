@@ -5,9 +5,12 @@ type QuestieDBSpawnList = QuestieDBIdMap<[number, number, number?][]>;
 type QuestieDBPair = [number, number];
 // Lua source "return {...}" in QuestieDB Forever support/Forever/Zones/areaIdToUiMapId.lua; a table is accepted too.
 type QuestieDBEncodedMap = string | QuestieDBIdMap<number>;
+// QuestieDB Forever support/Forever/Zones/dungeons.lua: name, alternative area ids, parent zone, entrances {areaId, x, y}.
+type QuestieDBDungeon = [string, number[] | null, number, [number, number, number][]];
 type QuestieDBZonePrivate = {
   areaIdToUiMapId: QuestieDBEncodedMap;
   areaIdToUiMapIdOverride: QuestieDBEncodedMap;
+  dungeons: QuestieDBIdMap<QuestieDBDungeon>;
 };
 type QuestieDBObjectiveFirst = {
   killCreditObjectiveFirst: QuestieDBIdMap<boolean>;

@@ -101,6 +101,7 @@ export type L10nKey =
   | "spfRefused"
   | "repositoryReadFailed"
   | "repositoryLastError"
+  | "dungeonEntranceMissing"
   | "questInfo"
   | "useHearth"
   | "profile"
@@ -259,6 +260,7 @@ const EN: Record<L10nKey, string> = {
   spfRefused: "Shortest Path Forever refused the trip: {reason}",
   repositoryReadFailed: "QuestieDB read failed ({method}): {error}",
   repositoryLastError: "last QuestieDB error: {error}",
+  dungeonEntranceMissing: "No entrance known for dungeon area {area}: its objectives cannot be shown",
   questInfo: "[{id}] {name} level {level}, {n} objective(s)",
   useHearth: "Use Hearthstone",
   profile: "refresh: last {last} ms, first {first} ms",
@@ -418,6 +420,7 @@ const FR: Record<L10nKey, string> = {
   spfRefused: "Shortest Path Forever a refusé le trajet : {reason}",
   repositoryReadFailed: "lecture QuestieDB échouée ({method}) : {error}",
   repositoryLastError: "dernière erreur QuestieDB : {error}",
+  dungeonEntranceMissing: "Aucune entrée connue pour le donjon de la zone {area} : ses objectifs ne peuvent pas être affichés",
   questInfo: "[{id}] {name} niveau {level}, {n} objectif(s)",
   useHearth: "Utilise ta pierre de foyer",
   profile: "rafraîchissement : dernier {last} ms, premier {first} ms",
