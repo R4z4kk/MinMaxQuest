@@ -66,7 +66,7 @@ declare const GetFactionInfoByID:
   | null;
 type WowItemSpell = (this: void, itemId: number) => LuaMultiReturn<[string | null, number | null]>;
 declare const GetItemSpell: WowItemSpell | null;
-type WowItemCount = (this: void, itemId: number) => number;
+type WowItemCount = (this: void, itemId: number, includeBank?: boolean) => number;
 declare const GetItemCount: WowItemCount | null;
 
 interface WowUserWaypoint {

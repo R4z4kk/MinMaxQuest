@@ -83,7 +83,7 @@ export interface Engine {
   profile(): RefreshProfile;
 }
 
-const OBTAIN_LABEL: Record<"buy" | "craft" | "fish", L10nKey> = { buy: "obtainBuy", craft: "obtainCraft", fish: "obtainFish" };
+const OBTAIN_LABEL: Record<"buy" | "craft" | "fish" | "bank", L10nKey> = { buy: "obtainBuy", craft: "obtainCraft", fish: "obtainFish", bank: "obtainBank" };
 
 function nearestPoint(points: WorldPos[], from: WorldPos, fallback: WorldPos): WorldPos {
   let best = fallback;
@@ -208,7 +208,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
       showArrow(null, label);
       return;
     }
-    if (target.cluster == null || target.obtain?.how === "buy") {
+    if (target.cluster == null || target.obtain?.how === "buy" || target.obtain?.how === "bank") {
       loop = null;
       loopKey = "";
       showArrow(target.cluster == null || pos == null ? at : nearestPoint(target.cluster.points, pos, at), label);

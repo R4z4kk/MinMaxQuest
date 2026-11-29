@@ -6,6 +6,7 @@ import { applyLanguage, t } from "./core/l10n";
 import { guard, isDisabled, reportOnce } from "./core/report";
 import { pruneAccessState } from "./access/chains";
 import { loadAccountDb, loadCharDb, type AccountDb, type CharDb } from "./core/storage";
+import { PROFESSIONS } from "./data/generated/professions";
 import { TRAVEL } from "./data/generated/travel";
 import { createQuestRepository, type QuestInfo, type QuestRepository, type RepoResult } from "./data/questRepository";
 import { createCommands } from "./game/commands";
@@ -13,7 +14,7 @@ import { GROUP_FINDER } from "./data/generated/groupFinder";
 import { createEngine, describeTarget, sameKey, targetQuest, type Engine, type PlayerSnapshot } from "./game/engine";
 import { currentDungeon, type DungeonHere } from "./game/instance";
 import {
-  clientItemName, clientQuestTitle, createPlayerState, HEARTHSTONE_SPELL_ID, itemCount, playerFaction, questObjectives, type PlayerStateReader,
+  bankCount, clientItemName, clientQuestTitle, createPlayerState, HEARTHSTONE_SPELL_ID, itemCount, playerFaction, questObjectives, type PlayerStateReader,
 } from "./game/playerState";
 import { createPlaceFor, createPositions, createStarterLoot, mapToWorld, uiMapToWorld, worldToMap } from "./game/positions";
 import { clientSpellKnown, createPlanFor, createPlayerSkills, type PlayerSkills } from "./game/professions";
@@ -307,6 +308,8 @@ function start(): Game | null {
     (itemId) => repo.itemSources(itemId),
     () => skills.current(),
     (itemId) => clientItemName(itemId) ?? repo.itemName(itemId),
+    PROFESSIONS,
+    (itemId) => bankCount(itemId),
   );
   const positionsFor = createPositions(repo, mapToWorld(repo), () => playerFaction(), planFor);
   const neighbours = createNeighbourFinder(
