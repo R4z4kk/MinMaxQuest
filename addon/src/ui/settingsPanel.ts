@@ -6,7 +6,7 @@ import { scaleGrip, type Scalable } from "./window";
 
 const NAME = "MinMaxQuestSettings";
 const SETTINGS_WIDTH = 320;
-const SETTINGS_HEIGHT = 192;
+const SETTINGS_HEIGHT = 230;
 const HEADER = 26;
 const FOOTER = 22;
 const SIDEBAR = 96;

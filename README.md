@@ -26,12 +26,13 @@
 ### Window
 - A single window with three tabs: **Quest**, **Access** and **Completion**.
 - 320 × 480 on every tab at 100 %. Drag the grip at the bottom-right corner (of the window or of the Settings panel), or pick a **Size** in Settings › Display (90, 100, 115, 130 or 150 %), to zoom the whole window, text included, from 80 to 150 %. The size is saved account-wide and the window's top-left corner stays in place.
+- **Text size** in Settings › Display (90, 100, 110 or 120 %, 100 % by default, saved account-wide) resizes the text of the window, the Settings panel and the dialogs live, on top of the size, without changing the window's dimensions.
 - At the maximum level the Quest tab is hidden and the window opens on Completion, also when you ding with the Quest tab open.
 - The window and the last opened tab are remembered across sessions.
 - **Gear button** (top right): opens the **Settings** panel beside the window, sections on the left and their settings on the right. Click the gear again, the ×, or press Escape to close it.
   - **Route:** include elites, include dungeons, max quest level (off, -1, -2, -3).
   - **Navigation:** auto-fly at flight masters, Blizzard map waypoint, lock arrow.
-  - **Display:** language, size, background opacity (60, 75, 85, 94 or 100 %, 94 % by default, saved account-wide), and a **Reload** button when the language change needs it.
+  - **Display:** language, size, text size, background opacity (60, 75, 85, 94 or 100 %, 94 % by default, saved account-wide), and a **Reload** button when the language change needs it.
   - The footer reminds you of `/mmq help`.
 - **Eye button** left of the gear (a silver eye matching the gear): hides the window, the arrow, the quest item button and the map and minimap pins together, and pauses automatic flying. `/mmq` brings them back. The hidden state is saved per character.
 - Dark indigo panel with a soft lavender glow at the top, a thin lavender edge and a muted gold accent, matching BetterBags Next. The window and the Settings panel fade in when they open and fade out when they close. The title and section headers use the game's Friz Quadrata font; the rest uses a narrow font.

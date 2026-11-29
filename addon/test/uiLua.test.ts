@@ -532,7 +532,7 @@ it("locks the arrow from the settings checkbox and from the slash commands", asy
 });
 
 const SETTINGS_PANEL = "MinMaxQuestSettings";
-const PANEL_HEIGHT = 192;
+const PANEL_HEIGHT = 230;
 const PANEL_FOOTER = 22;
 const SIDEBAR = 96;
 
@@ -668,6 +668,23 @@ it("paints the panels at the stored opacity and changes it from the settings pan
     expect(await s.run("return MinMaxQuestDB.opacity")).toBe(100);
     expect(await bodies("1.0")).toBe(windowPanels + 1);
     expect(await s.visibilityOf("MinMaxQuestOpacity100")).toBe("MinMaxQuestOpacity100|Show");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("draws the text at the stored size and changes it live from the settings panel", async () => {
+  const s = await ui(`MinMaxQuestDB = { fontSize = 120 }`);
+  try {
+    await s.cmd("");
+    expect(await s.calls()).toContain("font|SetFont|Fonts\\FRIZQT__.TTF|19|");
+    await s.click("MinMaxQuestGear");
+    await s.click(`${SETTINGS_PANEL}Sectiondisplay`);
+    await s.click("MinMaxQuestFontSize90");
+    expect(await s.run("return MinMaxQuestDB.fontSize")).toBe(90);
+    expect(await s.calls()).toContain("font|SetFont|Fonts\\FRIZQT__.TTF|14|");
+    expect(await s.visibilityOf("MinMaxQuestFontSize90")).toBe("MinMaxQuestFontSize90|Show");
     expect(await s.printed()).toBe("");
   } finally {
     s.close();

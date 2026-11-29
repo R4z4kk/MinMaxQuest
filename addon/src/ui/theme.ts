@@ -200,9 +200,32 @@ export function hline(parent: WowFrame, y: number, edge: "TOP" | "BOTTOM" = "TOP
   return line;
 }
 
+interface ScaledText {
+  fontString: WowFontString;
+  font: string;
+  size: number;
+}
+
+const texts: ScaledText[] = [];
+// Re-fits widgets whose size follows their text.
+const refits: (() => void)[] = [];
+let textScale = 1;
+
+function applyFont(entry: ScaledText): void {
+  entry.fontString.SetFont(entry.font, Math.round(entry.size * textScale), "");
+}
+
+export function setTextScale(scale: number): void {
+  textScale = scale;
+  for (const entry of texts) applyFont(entry);
+  for (const refit of refits) refit();
+}
+
 export function text(parent: WowFrame, size: number, c: Color, justify: "LEFT" | "RIGHT" = "LEFT", font: string = FONT): WowFontString {
   const fontString = parent.CreateFontString(null, "OVERLAY");
-  fontString.SetFont(font, size, "");
+  const entry: ScaledText = { fontString, font, size };
+  texts.push(entry);
+  applyFont(entry);
   paint(fontString, c);
   fontString.SetJustifyH(justify);
   fontString.SetWordWrap(false);
@@ -235,11 +258,15 @@ export function button(parent: WowFrame, name: string | null, value: string, han
   const caption = text(frame, SIZE.small, COLOR.sub);
   caption.SetPoint("CENTER", frame, "CENTER", 0, 0);
   onClick(frame, handler);
+  const fit = (): void => {
+    frame.SetWidth(caption.GetStringWidth() + BUTTON_PADDING);
+  };
+  refits.push(fit);
   const api: Button = {
     frame,
     setText(next) {
       caption.SetText(next);
-      frame.SetWidth(caption.GetStringWidth() + BUTTON_PADDING);
+      fit();
     },
     setPrimary(on) {
       for (const edge of edges) fill(edge, on ? COLOR.accent : COLOR.buttonLine);
@@ -301,7 +328,11 @@ export function checkbox(parent: WowFrame, name: string, value: string, handler:
   const caption = text(frame, SIZE.small, COLOR.sub);
   caption.SetPoint("LEFT", box, "RIGHT", 4, 0);
   caption.SetText(value);
-  frame.SetSize(caption.GetStringWidth() + 14, 14);
+  const fit = (): void => {
+    frame.SetSize(caption.GetStringWidth() + 14, 14);
+  };
+  fit();
+  refits.push(fit);
   onClick(frame, handler);
   return {
     frame,
