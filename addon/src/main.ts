@@ -31,7 +31,7 @@ import { playerZone, questZoneIndex, wowMapDeps, type ZoneIndex } from "./ui/map
 import { createUi } from "./ui/ui";
 import { focusZone } from "./ui/viewModel";
 
-_G.MinMaxQuest = { version: "0.2.0-beta.2" };
+_G.MinMaxQuest = { version: "@project-version@" };
 
 const TICK_SEC = 0.5;
 const ZONE_FOCUS_FEATURE = "zoneFocus";
