@@ -17,9 +17,9 @@ const segmentQuests = [0, 1, 2, 3].map((i) =>
   quest(10 + i, place(i * 40, 0, 1), { baseXp: 9000, level: 5 }, [kill(place(i * 40, 30, 1), 5)]),
 );
 const trunkQuests = [0, 1, 2, 3, 4, 5].map((i) =>
-  quest(100 + i, place(i * 40, 0, 2), { baseXp: 900000, level: 60, requiredLevel: 10 }, [kill(place(i * 40, 30, 2), 60)]),
+  quest(100 + i, place(i * 40, 0, 2), { baseXp: 900000, level: 14, requiredLevel: 10 }, [kill(place(i * 40, 30, 2), 60)]),
 );
-const raceQuest: RouteQuest = quest(200, place(10, 0, 2), { baseXp: 900000, level: 60, requiredLevel: 10, races: RACE_A }, [kill(place(10, 30, 2), 60)]);
+const raceQuest: RouteQuest = quest(200, place(10, 0, 2), { baseXp: 900000, level: 14, requiredLevel: 10, races: RACE_A }, [kill(place(10, 30, 2), 60)]);
 const returnQuests: RouteQuest[] = [301, 302].map((id) => ({
   ...quest(id, place(id, 0, 2), { level: 20, requiredLevel: 20, objectives: [{ index: 0, kind: "npc" as const, id: 1, required: 1 }] }),
   dungeonAreaId: 99,
@@ -134,7 +134,7 @@ const trunkOnly = (quests: RouteQuest[]) =>
   worldOf(quests, { raceMask: RACE_A, raceMasks: [RACE_A], taxiPlaces: new Map([[2, place(5, 5, 2)]]) });
 
 describe("scenario selection", () => {
-  const big = { baseXp: 900000, level: 60, requiredLevel: 10 };
+  const big = { baseXp: 900000, level: 14, requiredLevel: 10 };
   const mk = (id: number, x: number, xp: number, count: number): RouteQuest => {
     const task = { ...kill(place(x, 30, 2), 60), count };
     return quest(id, place(x, 0, 2), { ...big, baseXp: xp }, [task]);

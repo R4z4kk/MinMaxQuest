@@ -129,6 +129,14 @@ describe("benchmarkRxp", () => {
     });
   });
 
+  it("counts RXP turn-ins up to the compared level that our route also turns in", () => {
+    withDir(SNIPPET, (dir) => {
+      const ours: Evaluated = { ...evaluated(1000), steps: [{ type: "turnin", place: q1.turnin, questId: 1 }, { type: "turnin", place: q3.turnin, questId: 3 }] };
+      const row = benchmarkRxp(dir, bw, routesOf(allZones({ e0d0x0: ours })), data).find((r) => r.zone === zoneKey);
+      expect(row).toMatchObject({ reached: true, rxpQuests: 1, oursQuests: 2, sharedQuests: 1 });
+    });
+  });
+
   it("throws naming zone and file when the zone has no segment or variants", () => {
     withDir(SNIPPET, (dir) => {
       const noTeldrassil = Object.fromEntries(Object.entries(allZones({ e0d0x0: evaluated(1) })).filter(([z]) => z !== zoneKey));

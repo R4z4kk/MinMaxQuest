@@ -183,12 +183,12 @@ function reportTable(title: string, name: string, variants: Record<string, Evalu
   return [`## ${title}`, "", `| ${REPORT_COLUMNS.join(" | ")} |`, `|${REPORT_COLUMNS.map(() => " --- ").join("|")}|`, ...rows, ""];
 }
 
-const BENCH_COLUMNS = ["Zone", "Level compared", "RXP h", "Ours h", "Ours variant", "RXP steps", "RXP unknown ids", "RXP skipped quests"];
+const BENCH_COLUMNS = ["Zone", "Level compared", "RXP h", "Ours h", "Ours variant", "RXP steps", "RXP unknown ids", "RXP skipped quests", "RXP quests", "Ours quests", "RXP quests also ours"];
 
 function benchTable(faction: string, rows: BenchRow[]): string[] {
   const lines = rows.map((r) => {
     const reached = r.reached ? String(r.level) : `${r.level} (RXP ends at ${r.rxpLevel})`;
-    return `| ${[r.zone, reached, hours(r.rxpSeconds), hours(r.oursSeconds), r.variant, r.steps, r.dropped, r.skipped].join(" | ")} |`;
+    return `| ${[r.zone, reached, hours(r.rxpSeconds), hours(r.oursSeconds), r.variant, r.steps, r.dropped, r.skipped, r.rxpQuests, r.oursQuests, r.sharedQuests].join(" | ")} |`;
   });
   return [
     `## ${faction} RXP benchmark`,

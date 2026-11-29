@@ -22,7 +22,7 @@ export const RXP_GUIDES: RxpGuideFile[] = [
 
 // droppedAt: number of kept steps before each dropped directive.
 export interface ParsedGuide { steps: RouteStep[]; dropped: number; droppedAt: number[] }
-export interface RxpRun { consumed: number; seconds: number; level: number; reached: boolean; skipped: number }
+export interface RxpRun { consumed: number; seconds: number; level: number; reached: boolean; skipped: number; turnedIn: Set<number> }
 export interface BenchRow {
   faction: "A" | "H";
   zone: string;
@@ -36,6 +36,10 @@ export interface BenchRow {
   steps: number;
   dropped: number;
   skipped: number;
+  // Quest coverage up to the compared level: RXP turn-ins, ours, and RXP's that ours also turns in.
+  rxpQuests: number;
+  oursQuests: number;
+  sharedQuests: number;
 }
 
 const DIRECTIVE = /^\s*\.(accept|turnin|complete)\b(.*)$/;
@@ -95,7 +99,8 @@ export function runRxp(
     }
     reached = state.level >= targetLevel;
   }
-  return { consumed, seconds: state.seconds - start.seconds, level: state.level, reached, skipped: state.skipped.size };
+  const turnedIn = new Set([...state.completed].filter((id) => !start.completed.has(id)));
+  return { consumed, seconds: state.seconds - start.seconds, level: state.level, reached, skipped: state.skipped.size, turnedIn };
 }
 
 function medium(): Scenario {
@@ -136,6 +141,7 @@ export function benchmarkRxp(dir: string, world: World, routes: FactionRoutes, t
     const start = initialState(seg.start, seg.level, seg.knownTaxi, seg.hearth?.pos ?? null);
     const run = runRxp(parsed.steps, start, world, medium(), seg.targetLevel, seg.zoneMask, travel);
     const ours = bestOurs(guide.zone, seg.targetLevel, variants);
+    const oursTurnedIn = new Set(variants[ours.variant].steps.flatMap((step) => (step.type === "turnin" && step.questId != null ? [step.questId] : [])));
     rows.push({
       faction: world.faction,
       zone: guide.zone,
@@ -149,6 +155,9 @@ export function benchmarkRxp(dir: string, world: World, routes: FactionRoutes, t
       steps: run.consumed,
       dropped: parsed.droppedAt.filter((at) => (run.reached ? at < run.consumed : at <= run.consumed)).length,
       skipped: run.skipped,
+      rxpQuests: run.turnedIn.size,
+      oursQuests: oursTurnedIn.size,
+      sharedQuests: [...run.turnedIn].filter((id) => oursTurnedIn.has(id)).length,
     });
   }
   return rows;
