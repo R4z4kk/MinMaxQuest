@@ -80,6 +80,8 @@ function fixture(flightMasterYards = 3): QuestieSnapshot {
     20: quest("Credit", { objectivesText: ["Slay 3 Defias Thugs."], objectives: [null, null, null, null, [[[201], 203, "Thugs slain"]]] }),
     21: quest("Credit from cmangos", { objectives: [null, null, null, null, [[[201], 203, "Thugs slain"]]] }),
     22: quest("Assumed drops", { objectivesText: ["Bring 2 Odd Trinkets."], objectives: [null, null, [[504, null, 0]]] }),
+    24: quest("Escort", { triggerEnd: ["Escort the prospector", { 12: [[70, 70], [70.2, 70]] }] }),
+    25: quest("Lost escort", { triggerEnd: ["Escort nobody", { 999: [[10, 10]] }] }),
     23: quest("Singular", { objectivesText: ["Bring the Crate Goods to Marshal Dughan."], objectives: [null, null, [[502, null, 0]]] }),
     92432: quest("An Alarming Request", { requiredLevel: 30, questLevel: 33 }),
   };
@@ -175,11 +177,18 @@ describe("buildWorld", () => {
     expect(w.excluded.get("noCount")).toBe(1);
   });
 
+  it("turns an escort or explore objective into an event task at its end point", () => {
+    expect(w.quests.get(24)!.tasks).toHaveLength(1);
+    expect(w.quests.get(24)!.tasks[0]).toMatchObject({ kind: "event", objectiveIndex: 1, count: 1, mobLevel: 0, elite: false });
+    expect(w.quests.get(24)!.tasks[0].cluster.center).toMatchObject({ uiMapId: 1429, npcId: null, objectId: null });
+    expect(w.quests.has(25)).toBe(false);
+  });
+
   it("counts each exclusion with its reason", () => {
     expect(w.quests.has(2)).toBe(false);
     expect(w.excluded.get("noDropRate")).toBe(1);
     expect(w.quests.has(3)).toBe(false);
-    expect(w.excluded.get("noPosition")).toBe(1);
+    expect(w.excluded.get("noPosition")).toBe(2);
     expect(w.quests.has(4)).toBe(false);
     expect(w.excluded.get("class")).toBe(1);
     expect(w.quests.has(7)).toBe(false);
@@ -363,7 +372,7 @@ describe("buildWorld with item-started quests", () => {
   it("excludes starters only found inside instances and quests without any starter", () => {
     expect(w.quests.has(34)).toBe(false);
     expect(w.quests.has(36)).toBe(false);
-    expect(w.excluded.get("noPosition")).toBe(2);
+    expect(w.excluded.get("noPosition")).toBe(3);
     expect(w.excluded.get("noStarter")).toBe(1);
   });
 

@@ -16,6 +16,8 @@ function dated(value: number, source: string): DatedValue {
 export const BUILDER = {
   npcInteractSec: dated(7, "MinMaxQuest spec §7.2 (5 to 10 s), unverified"),
   objectUseSec: dated(3, SPEC),
+  // Escort or explore objective, beyond walking to its end point: no source gives event durations.
+  eventSec: dated(120, SPEC),
   lootSec: dated(3, SPEC),
   objectYield: dated(1, `${SPEC} (items per object use)`),
   segmentEndLevel: dated(10, "MinMaxQuest spec §7.7"),

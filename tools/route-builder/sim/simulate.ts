@@ -161,6 +161,10 @@ export function loopSpacing(loop: Place[]): number {
 
 // credit: kills already made on the task's mob, deducted from the kills still needed.
 export function doTask(s: SimState, task: Task, scenario: Scenario, credit = 0): number {
+  if (task.kind === "event") {
+    s.seconds += BUILDER.eventSec.value;
+    return 0;
+  }
   const spacing = loopSpacing(task.cluster.loop);
   if (task.kind === "use") {
     for (let i = 0; i < task.count; i++) s.seconds += BUILDER.objectUseSec.value + walkSeconds(spacing, s.level);
