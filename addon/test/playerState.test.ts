@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { clientFactionName, clientItemName, clientQuestTitle, hearthReady, readCompleted, readLog, repEarned } from "../src/game/playerState";
+import { bankCount, clientFactionName, clientItemName, clientQuestTitle, hearthReady, readCompleted, readLog, repEarned } from "../src/game/playerState";
 
 type Objective = { finished: boolean };
 const globals = globalThis as Record<string, unknown>;
@@ -53,6 +53,21 @@ describe("hearthReady", () => {
     globals.GetItemCount = null;
     globals.GetItemCooldown = () => [0, 0, 1];
     expect(() => hearthReady()).toThrow("no item-count API");
+  });
+});
+
+describe("bankCount", () => {
+  it("counts what the bank holds beyond the bags", () => {
+    globals.C_Item = { GetItemCount: (_id: number, includeBank?: boolean) => (includeBank === true ? 7 : 3) };
+    expect(bankCount(8846)).toBe(4);
+    globals.C_Item = { GetItemCount: () => 3 };
+    expect(bankCount(8846)).toBe(0);
+  });
+
+  it("fails loudly without any count API", () => {
+    globals.C_Item = null;
+    globals.GetItemCount = null;
+    expect(() => bankCount(8846)).toThrow("no item-count API");
   });
 });
 

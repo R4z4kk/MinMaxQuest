@@ -350,6 +350,26 @@ logQuests = { 4201 }
 objectives[4201] = { { finished = false, numFulfilled = 1, numRequired = 4 } }
 `;
 
+it("sends the player to the bank for banked Gromsblood, then to the auction house for the rest", async () => {
+  const banker = PROFESSIONS.bankers.find((a) => a.faction === "A")?.npcId;
+  const s = await loggedIn(`${LOVE_POTION}
+spawns[${banker}] = { [12] = { { 60, 60 } } }
+bank[8846] = 2
+`);
+  try {
+    await s.cmd("pin 4201");
+    await s.cmd("targets");
+    expect(await s.printed()).toContain("[4201] The Love Potion · Withdraw Gromsblood ×2 from the bank");
+    await s.run("bank[8846] = 0 bags[8846] = 3 objectives[4201] = { { finished = false, numFulfilled = 3, numRequired = 4 } }");
+    await s.event(`"QUEST_LOG_UPDATE"`);
+    await s.tick();
+    await s.cmd("targets");
+    expect(await s.printed()).toContain("[4201] The Love Potion · Buy Gromsblood ×1 at the Auction House");
+  } finally {
+    s.close();
+  }
+});
+
 it("sends a player without Herbalism to the auction house for Gromsblood, and one with it to the herb", async () => {
   const s = await loggedIn(LOVE_POTION);
   try {

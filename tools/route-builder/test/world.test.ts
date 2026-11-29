@@ -121,7 +121,7 @@ function fixture(flightMasterYards = 3): QuestieSnapshot {
       3277: { name: "Warsong Gulch", altAreaIds: [], parentZone: 40, entrances: [{ areaId: 40, x: 62, y: 62 }] },
       5000: { name: "Nowhere Keep", altAreaIds: [], parentZone: 40, entrances: [{ areaId: 40, x: 63, y: 63 }] },
     },
-    npcFlagValues: { innkeeper: 128, flightMaster: 8, auctioneer: 4096 },
+    npcFlagValues: { innkeeper: 128, flightMaster: 8, auctioneer: 4096, banker: 256 },
     raceMaskById: RACES,
   });
 }

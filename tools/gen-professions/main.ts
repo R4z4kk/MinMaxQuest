@@ -50,6 +50,7 @@ export interface ProfessionData {
   // Creatures whose skinning loot holds the item.
   skinned: Record<number, number[]>;
   auctioneers: { npcId: number; faction: "A" | "H" | "AH" }[];
+  bankers: { npcId: number; faction: "A" | "H" | "AH" }[];
   // Rank spells (Apprentice to Artisan) per profession, for IsPlayerSpell.
   skillSpells: Record<Skill, number[]>;
 }
@@ -93,6 +94,9 @@ export function renderProfessions(data: ProfessionData): string {
     "  auctioneers: [",
     ...data.auctioneers.map((a) => `    ${JSON.stringify(a)},`),
     "  ],",
+    "  bankers: [",
+    ...data.bankers.map((a) => `    ${JSON.stringify(a)},`),
+    "  ],",
     "  skillSpells: {",
     ...Object.entries(data.skillSpells).map(([skill, spells]) => `    ${skill}: [${spells.join(", ")}],`),
     "  },",
@@ -132,6 +136,7 @@ function renderReport(data: ProfessionData, notes: ProfessionNotes, s: QuestieSn
     "",
     `- Gathering nodes: ${Object.keys(data.nodes).length}; skinned items: ${Object.keys(data.skinned).length} (${Object.values(data.skinned).reduce((n, c) => n + c.length, 0)} creatures)`,
     `- Auctioneers: ${data.auctioneers.length} (A ${data.auctioneers.filter((a) => a.faction === "A").length}, H ${data.auctioneers.filter((a) => a.faction === "H").length}, both ${data.auctioneers.filter((a) => a.faction === "AH").length})`,
+    `- Bankers: ${data.bankers.length} (A ${data.bankers.filter((a) => a.faction === "A").length}, H ${data.bankers.filter((a) => a.faction === "H").length}, both ${data.bankers.filter((a) => a.faction === "AH").length})`,
     `- Lock types (from the OPEN_LOCK effect of the rank spells): ${Object.entries(notes.lockTypes).map(([type, skill]) => `${type} = ${skill}`).join(", ")}`,
     "",
     "## The Love Potion (4201)",
@@ -150,6 +155,12 @@ function renderReport(data: ProfessionData, notes: ProfessionNotes, s: QuestieSn
     "## Auctioneers with no friendlyToFaction (kept for both factions)",
     "",
     ...(notes.neutralAuctioneers.length === 0 ? ["None.", ""] : [...notes.neutralAuctioneers.map((id) => `- ${id} ${s.npcs[id]?.name ?? "?"}`), ""]),
+    "## Bankers without spawns (left out)",
+    "",
+    ...list(notes.bankersWithoutSpawns),
+    "## Bankers with no friendlyToFaction (kept for both factions)",
+    "",
+    ...(notes.neutralBankers.length === 0 ? ["None.", ""] : [...notes.neutralBankers.map((id) => `- ${id} ${s.npcs[id]?.name ?? "?"}`), ""]),
     "## Nodes absent from cmangos, classified by the name of a cmangos node",
     "",
     ...(notes.nodesByName.length === 0 ? ["None.", ""] : [...notes.nodesByName.map((id) => `- ${id} ${s.objects[id]?.name ?? "?"}: ${data.nodes[id]}`), ""]),
@@ -225,6 +236,7 @@ async function main(): Promise<void> {
   const empty = Object.entries(data.skillSpells).filter(([, spells]) => spells.length === 0);
   if (empty.length > 0) throw new Error(`gen:professions: no rank spell for ${empty.map(([skill]) => skill).join(", ")}`);
   if (data.auctioneers.length === 0) throw new Error("gen:professions: no auctioneer in the QuestieDB snapshot");
+  if (data.bankers.length === 0) throw new Error("gen:professions: no banker in the QuestieDB snapshot");
   const full: ProfessionData = {
     source: {
       questieDb: QUESTIE_DB.tag,
