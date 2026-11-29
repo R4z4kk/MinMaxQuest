@@ -94,9 +94,7 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
       regionAt: (pos) => world.region(pos),
       pull: (pos, via, goal) => world.pull(pos, via, goal),
       skipAhead: (pos, via, goal, index) => world.skipAhead(pos, via, goal, index),
-      get walkEachRegion() {
-        return world.walkEachRegion;
-      },
+      walkEachRegion: () => world.walkEachRegion,
     },
     db,
   );

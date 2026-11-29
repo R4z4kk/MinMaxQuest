@@ -60,8 +60,9 @@ export interface EngineDeps {
   pull(pos: WorldPos, via: ViaStep[], goal: WorldPos): number;
   // On a tick, the index once the next aim is in sight (light: index).
   skipAhead(pos: WorldPos, via: ViaStep[], goal: WorldPos, index: number): number;
-  // Precise: fetch the walk again once a crossed chokepoint leads into a new region (light: false).
-  walkEachRegion: boolean;
+  // Precise: fetch the walk again once a crossed chokepoint leads into a new region (light: false). A method, read
+  // at call time: TSTL has no object literal getters.
+  walkEachRegion(): boolean;
 }
 
 export interface RefreshProfile {
@@ -328,7 +329,7 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
     if (goal == null) return;
     const next = passedChokes(pos, deps.skipAhead(pos, via, goal, viaIndex));
     if (next === viaIndex) return;
-    const enteredRegion = deps.walkEachRegion && via.slice(viaIndex, next).some((step) => step.region !== viaFrom);
+    const enteredRegion = deps.walkEachRegion() && via.slice(viaIndex, next).some((step) => step.region !== viaFrom);
     viaIndex = next;
     if (enteredRegion) fetchWalk(goal, pos);
     arrow = aimed(arrow.label);

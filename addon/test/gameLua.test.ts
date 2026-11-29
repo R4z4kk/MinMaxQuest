@@ -427,7 +427,7 @@ it("refuses precise data that does not match the passages", async () => {
   }
 });
 
-it("a precise error is reported once and the arrow keeps the light aim", async () => {
+it("a precise error is reported once and the arrow still aims at the target", async () => {
   const arrowTexts = async (s: Awaited<ReturnType<typeof loggedIn>>) => {
     await s.run("player = { 1004, 2006 }; now = 101");
     await s.event(`"QUEST_ACCEPTED", 101`);

@@ -46,6 +46,8 @@ export interface Routing {
   walkVia(from: WorldPos, goal: WorldPos): ViaStep[] | null;
   // Passage region under pos; null without passages or a region.
   regionAt(pos: WorldPos): number | null;
+  // True only while a precise RegionWalk is in use (not when its passages failed to build).
+  preciseActive(): boolean;
   pull: EngineDeps["pull"];
   skipAhead: EngineDeps["skipAhead"];
   quests(): QuestInfo[];
@@ -233,6 +235,7 @@ export function createRouting(
       return field == null ? null : field.via(goal);
     },
     regionAt: (pos) => regionAt(pos),
+    preciseActive: () => preciseWalk() != null,
     // Light: pullIndex. Precise: the farthest aim in grid sight, never past the first choke (a 2D grid line could
     // cross a river under a bridge); pullIndex would pull through walls on the low rests of grid turns.
     pull(pos, via, goal) {
@@ -243,7 +246,7 @@ export function createRouting(
         return 0;
       } catch (error) {
         reportOnce("precise", String(error));
-        return pullIndex(pos, via, goal);
+        return 0;
       }
     },
     // Light: index. Precise: the next aim once it is in grid sight, within the same bound as pull.

@@ -127,7 +127,7 @@ describe("quest 6041 in the engine", () => {
         regionAt: () => null,
         pull: pullIndex,
         skipAhead: (_pos, _via, _goal, index) => index,
-        walkEachRegion: false,
+        walkEachRegion: () => false,
         getQuest: (id) => (id === smokey.id ? smokey : null),
         allQuests: () => [smokey],
         onTargets: () => {},

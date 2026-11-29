@@ -312,6 +312,26 @@ describe("routing precise pathing", () => {
     expect(reported[0]).toContain("no grid for continent");
   });
 
+  it("is precise only while a RegionWalk is in use", () => {
+    const { routing, setPrecise } = precisely();
+    expect(routing.preciseActive()).toBe(true);
+    setPrecise({ ...open, grids: [] });
+    expect(routing.preciseActive()).toBe(false);
+    setPrecise(null);
+    expect(routing.preciseActive()).toBe(false);
+    expect(createRouting(repo, loadCharDb(null), () => [near], NO_TRAVEL, null, null, () => open).preciseActive()).toBe(false);
+  });
+
+  it("a precise pull that throws reports once and aims at the first step", () => {
+    const { routing } = precisely();
+    // The first choke, aimed first: its position throws.
+    const throwing = [via[0], via[1], { get pos(): WorldPos { throw new Error("broken step"); }, rest: 0, region: 636 }];
+    expect(routing.pull(start, throwing, goal)).toBe(0);
+    expect(routing.pull(start, throwing, goal)).toBe(0);
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain("broken step");
+  });
+
   it("keys the graph by the pathing mode", () => {
     const ctx: TravelContext = { speed: 7, knownTaxiNodes: new Set(), faction: "A", hearth: { ready: false, pos: null }, hearthPenaltySec: 0 };
     expect(graphKey(ctx, [1], true)).not.toBe(graphKey(ctx, [1], false));

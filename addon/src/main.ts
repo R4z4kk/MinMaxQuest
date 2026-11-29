@@ -10,7 +10,7 @@ import { PASSAGES } from "./data/generated/passages";
 import { TRAVEL } from "./data/generated/travel";
 import { createQuestRepository, type QuestInfo, type QuestRepository, type RepoResult } from "./data/questRepository";
 import { createCommands } from "./game/commands";
-import { createEngine, describeTarget, sameKey, targetQuest, type Engine, type EngineDeps } from "./game/engine";
+import { createEngine, describeTarget, sameKey, targetQuest, type Engine } from "./game/engine";
 import { clientItemName, createPlayerState, HEARTHSTONE_SPELL_ID, itemCount, playerFaction, type PlayerStateReader } from "./game/playerState";
 import { loadPrecise, type AddonLoader } from "./game/precise";
 import { createPlaceFor, createPositions, createStarterLoot, mapToWorld, uiMapToWorld, worldToMap } from "./game/positions";
@@ -310,7 +310,7 @@ function start(): Game | null {
     planFor,
     starterLoot: createStarterLoot(repo, mapToWorld(repo), (itemId) => clientItemName(itemId) ?? repo.itemName(itemId)),
   });
-  const deps: EngineDeps = {
+  const engine = createEngine({
     now: () => GetTime(),
     readPlayer: () => player.read(),
     readPosition: () => playerPosition(),
@@ -332,9 +332,8 @@ function start(): Game | null {
     // Precise errors are caught inside routing: they never disable the passages or the engine.
     pull: (pos, via, goal) => routing.pull(pos, via, goal),
     skipAhead: (pos, via, goal, index) => routing.skipAhead(pos, via, goal, index),
-    walkEachRegion: activePrecise() != null,
-  };
-  const engine = createEngine(deps, charDb);
+    walkEachRegion: () => routing.preciseActive(),
+  }, charDb);
   const mapPins = guard("mapPins", () =>
     installMapPins({
       db: charDb,
@@ -359,11 +358,8 @@ function start(): Game | null {
     skills,
     quests: () => routing.quests(),
     refreshPins: () => mapPins?.refresh(),
-    // The engine reads walkEachRegion at call time; the new graph key rebuilds the graph on this refresh.
-    pathingChanged() {
-      deps.walkEachRegion = activePrecise() != null;
-      engine.refreshTargets(true);
-    },
+    // The new graph key rebuilds the graph on this refresh.
+    pathingChanged: () => engine.refreshTargets(true),
   };
   game = started;
   const refreshPins = guard("pinButtons", () =>
