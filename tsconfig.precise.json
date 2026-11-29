@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["addon/precise", "addon/src/travel/preciseData.ts", "addon/types"],
+  "tstl": {
+    "luaTarget": "5.1",
+    "luaBundle": "precise/MinMaxQuest_Precise.lua",
+    "luaBundleEntry": "addon/precise/entry.ts",
+    "noImplicitSelf": true
+  }
+}

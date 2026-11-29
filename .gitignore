@@ -1,5 +1,6 @@
 node_modules/
 build/
+/precise/
 .superpowers/
 tools/route-builder/.cache/
 tools/gen-passages/.cache/
