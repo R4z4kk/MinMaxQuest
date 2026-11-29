@@ -3,7 +3,7 @@ import type { PassagesData } from "../../addon/src/data/generated/passages";
 import { coreRegions } from "../../addon/src/travel/passageCore";
 import { encodeRow } from "../../addon/src/travel/passageRows";
 import type { NavMap } from "./nav";
-import { joinPrecise, PreciseMap, type PreciseBaked } from "./precise";
+import { PreciseMap, type PreciseBaked } from "./precise";
 import type { Regions } from "./regions";
 
 export interface BakeMap {
@@ -28,8 +28,8 @@ export interface BakeInput {
   knownNoGridPath: KnownNoGridPath[];
   // Drop the choke edges pruneDominatedEdges finds redundant, after rounding to the shipped yards.
   pruneEdges: boolean;
-  // Also bake the 16 yd walk grid and distance fields (precise.ts); excess yards are rounded up to excessStepYards.
-  precise: { excessStepYards: number } | null;
+  // Also bake the 16 yd walk grid (precise.ts).
+  precise: boolean;
 }
 
 export interface MapStats {
@@ -68,7 +68,7 @@ const CHOKE_YARDS = 16;
 const ROUND = 10;
 
 // Nodes standing for one point, each with its walked yards to that point.
-export interface Spot {
+interface Spot {
   nodes: number[];
   yards: number[];
 }
@@ -81,7 +81,7 @@ export interface FineGraph {
   py: Float64Array;
 }
 
-export function fineGraph(nav: NavMap): FineGraph {
+function fineGraph(nav: NavMap): FineGraph {
   const n = nav.nodeCount;
   const px = new Float64Array(n);
   const py = new Float64Array(n);
@@ -632,7 +632,7 @@ export function bakePassages(input: BakeInput): Baked {
   const knownUsed = new Set<number>();
   const gridWalks = new Set<string>();
   const stats: MapStats[] = [];
-  const preciseMaps: PreciseMap[] = [];
+  const preciseMaps: { grid: PreciseMap; offset: number }[] = [];
   const seen = new Set<number>();
   let regionOffset = 0;
   let chokeOffset = 0;
@@ -678,11 +678,6 @@ export function bakePassages(input: BakeInput): Baked {
     const layer = layerNodes(nav, graph);
     const votes = cellVotes(nav, graph, regions, regionOffset, cellYards, layer);
     grids.push(votes);
-    const preciseMap =
-      input.precise == null
-        ? null
-        : new PreciseMap({ nav, graph, regions, layer, regionOffset, minX: votes.minX, minY: votes.minY, rows: votes.rows * 2, cols: votes.cols * 2, cellYards: cellYards / 2 });
-    if (preciseMap != null) preciseMaps.push(preciseMap);
 
     const spots = chokeSpots(graph, regions);
     const toPlace = new Map<string, number>();
@@ -691,39 +686,36 @@ export function bakePassages(input: BakeInput): Baked {
       for (const region of [choke.a, choke.b]) {
         const others = chokesOf[region].filter((other) => other !== c);
         const otherSpots = others.map((other) => spots[other]);
-        const otherNodes = otherSpots.flatMap((spot) => spot.nodes);
         const placeNodes = placesOf[region].map(nodeOfPlace);
-        if (others.length === 0 && placeNodes.length === 0 && preciseMap == null) continue;
-        const fieldTargets = preciseMap == null ? [] : preciseMap.fieldTargets(region);
-        const dist = search.run(spots[c], region, [...otherNodes, ...placeNodes, ...fieldTargets]);
+        if (others.length === 0 && placeNodes.length === 0) continue;
+        const dist = search.run(spots[c], region, [...otherSpots.flatMap((spot) => spot.nodes), ...placeNodes]);
         const reach = spotYards(otherSpots, dist, 0);
         others.forEach((other, k) => {
           const key = c * regions.chokes.length + other;
           if (reach[k] < (edges.get(key) ?? Infinity)) edges.set(key, reach[k]);
         });
-        placesOf[region].forEach((place, k) => toPlace.set(`${place}:${c}`, dist[otherNodes.length + k]));
-        if (preciseMap != null) preciseMap.chokeField(c, region, dist, otherNodes.length + placeNodes.length);
+        const first = dist.length - placeNodes.length;
+        placesOf[region].forEach((place, k) => toPlace.set(`${place}:${c}`, dist[first + k]));
       }
     });
-    if (preciseMap != null) preciseMap.measureGrid(edges, chokesOf);
+    if (input.precise) {
+      const grid = new PreciseMap({ nav, graph, regions, layer, minX: votes.minX, minY: votes.minY, rows: votes.rows * 2, cols: votes.cols * 2, cellYards: cellYards / 2, edges, chokesOf });
+      preciseMaps.push({ grid, offset: regionOffset });
+    }
     for (const key of [...edges.keys()].sort((a, b) => a - b)) {
       chokeEdges.push(chokeOffset + Math.floor(key / regions.chokes.length), chokeOffset + (key % regions.chokes.length), edges.get(key) ?? Infinity);
     }
     for (const place of places) {
       const region = regions.regionOf[nodeOfPlace(place)];
       const own = chokesOf[region];
-      if (own.length === 0 && preciseMap == null) continue;
+      if (own.length === 0) continue;
       const ownSpots = own.map((c) => spots[c]);
-      const ownNodes = ownSpots.flatMap((spot) => spot.nodes);
-      const fieldTargets = preciseMap == null ? [] : preciseMap.fieldTargets(region);
-      const dist = search.run({ nodes: [nodeOfPlace(place)], yards: [0] }, region, [...ownNodes, ...fieldTargets]);
-      const yards = spotYards(ownSpots, dist, 0);
+      const yards = spotYards(ownSpots, search.run({ nodes: [nodeOfPlace(place)], yards: [0] }, region, ownSpots.flatMap((spot) => spot.nodes)), 0);
       own.forEach((c, k) => {
         const back = toPlace.get(`${place}:${c}`);
         if (back == null) throw new Error(`gen-passages: map ${nav.map} lost the yards from choke ${c} to place ${place}`);
         rawPlaceChokes.push(place, chokeOffset + c, yards[k], back);
       });
-      if (preciseMap != null) preciseMap.placeField(place, walkPlaces[place], region, dist, ownNodes.length);
     }
 
     const mapSamples: number[] = [];
@@ -785,6 +777,8 @@ export function bakePassages(input: BakeInput): Baked {
     maps.push(map);
     stats[k].rowBytes = map.rows.reduce((sum, row) => sum + row.length, 0);
   });
+  const parts = preciseMaps.map(({ grid, offset }, k) => grid.finish(maps[k], offset, core));
+  const precise: PreciseBaked | null = input.precise ? { grids: parts.flatMap((part) => part.grids), stats: parts.flatMap((part) => part.stats) } : null;
   const graph = new ChokeGraph({ chokes, chokeEdges, placeRegion, placeChokes: rawPlaceChokes });
   const unconnected: string[] = [];
   for (let i = 0; i < walks.length; i += 4) {
@@ -814,7 +808,5 @@ export function bakePassages(input: BakeInput): Baked {
     map.keptEdges = 0;
     for (let i = 0; i < shipped.length; i += 3) if (chokes[shipped[i] * 5] === map.continent) map.keptEdges++;
   }
-  const options = input.precise;
-  const precise = options == null ? null : joinPrecise(preciseMaps.map((map) => map.finish(walkScale, options.excessStepYards, walkPlaces.length)), walkPlaces.length);
   return { walkScale, maps, chokes, chokeEdges: shipped, placeRegion, placeChokes, stats, noGridPath, mirroredEdges, mirroredSides, precise };
 }

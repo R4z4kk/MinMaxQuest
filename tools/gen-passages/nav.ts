@@ -19,6 +19,8 @@ export interface NavMap {
   nx: number;
   ny: number;
   cells: number;
+  // Step yards into a water node are multiplied by it.
+  swim: number;
   nodeCount: number;
   node(i: number): NavNode;
   nodePos(i: number): WorldPos;
@@ -463,6 +465,7 @@ export function decodeNavMap(luaFiles: string[], map: number): NavMap {
     nx,
     ny,
     cells: C,
+    swim,
     nodeCount,
     node(i) {
       checkNode(i);

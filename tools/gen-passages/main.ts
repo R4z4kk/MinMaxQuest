@@ -130,7 +130,7 @@ function main(): void {
   const started = Date.now();
   const files = fetchNav(CACHE_DIR);
   const seconds = new Map<number, number>();
-  const baked = bakePassages({ maps: loadMaps(files, seconds), walkPlaces: TRAVEL.walkPlaces, walks: TRAVEL.walks, cellYards: CELL_YARDS, knownNoGridPath: KNOWN_NO_GRID_PATH, pruneEdges: true, precise: null });
+  const baked = bakePassages({ maps: loadMaps(files, seconds), walkPlaces: TRAVEL.walkPlaces, walks: TRAVEL.walks, cellYards: CELL_YARDS, knownNoGridPath: KNOWN_NO_GRID_PATH, pruneEdges: true, precise: false });
   if (baked.noGridPath.length > 0) console.log(`gen-passages: ${baked.noGridPath.length} Walks.lua walks into known unreachable places, left out`);
   const verifiedOn = new Date().toISOString().slice(0, 10);
   const data: PassagesData = {
