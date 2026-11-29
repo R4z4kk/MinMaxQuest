@@ -326,6 +326,7 @@ function acceptQuests(c: Context, d: Draft, b: Block): void {
     const open = b.quests.filter((q) => acceptable(c, d.state, q) && !waitsForKills(c, d.state, q));
     const q = nearest(c, d.state, open, (x) => x.accept.pos);
     if (q == null) return;
+    checkpoint(c, d, q);
     emit(c, d, { type: "accept", place: q.accept, questId: q.id });
   }
 }
@@ -380,6 +381,18 @@ function nextZoneStep(c: Context, d: Draft, b: Block, from: () => TravelView, ta
   return nearest(c, s, steps, (x) => x.place.pos);
 }
 
+// A quest taken right as its level opens gets a level checkpoint first: a no-op in the build scenario, it grinds up
+// a slower scenario or a race that missed a quest instead of losing every later quest that needs the level.
+const CHECKPOINT_MARGIN = 1;
+function checkpoint(c: Context, d: Draft, q: RouteQuest): void {
+  const gap = c.opts.maxLevelGap;
+  const needed = Math.max(q.info.requiredLevel, gap == null ? 0 : q.info.level + gap);
+  if (needed < d.state.level - CHECKPOINT_MARGIN || needed < 2) return;
+  const pick = grindTask(c, d.state);
+  if (pick == null) return;
+  apply(c, d, { type: "grind", place: pick.task.cluster.center, grindToLevel: needed, grindMobLevel: pick.mobLevel, grindSpacingYards: loopSpacing(pick.task.cluster.loop) });
+}
+
 function draft(node: Node): Draft {
   return { state: cloneState(node.state), steps: [...node.steps], blocksDone: new Set(node.blocksDone), hearth: node.hearth };
 }
@@ -417,6 +430,8 @@ function fillZone(c: Context, node: Node, b: Block, inn: Place | null): Node | n
     return view.view;
   };
   for (let step = nextZoneStep(c, d, b, from, taxis); step != null; step = nextZoneStep(c, d, b, from, taxis)) {
+    const accepted = step.type === "accept" ? c.req.world.quests.get(step.questId ?? 0) : null;
+    if (accepted != null) checkpoint(c, d, accepted);
     emit(c, d, step);
     if (step.type === "getFlightPath") taxis = [];
   }

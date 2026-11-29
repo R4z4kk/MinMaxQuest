@@ -38,8 +38,9 @@ function emittedStep(step: RouteStep, world: World, after: SimState | null, outc
     uiMapId: step.place.uiMapId,
     x: step.place.x,
     y: step.place.y,
-    targetLevel: after == null ? 0 : after.level,
-    targetXpIntoLevel: after == null ? 0 : Math.round(after.xp),
+    // A grind step is done at its level, whatever the XP into it: a level checkpoint never asks for more.
+    targetLevel: step.type === "grind" ? (step.grindToLevel ?? 0) : after == null ? 0 : after.level,
+    targetXpIntoLevel: step.type === "grind" || after == null ? 0 : Math.round(after.xp),
     estCostSeconds: Math.round(outcome.seconds),
     estXpGain: Math.round(outcome.xp),
   };

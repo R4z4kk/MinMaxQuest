@@ -287,6 +287,8 @@ export function applyStep(
     const spacing = field(step, "grindSpacingYards");
     if (!Number.isInteger(toLevel) || toLevel > MAX_LEVEL) throw new Error(`grindToLevel must be an integer up to ${MAX_LEVEL}, got ${toLevel}`);
     if (!(Number.isFinite(spacing) && spacing >= 0)) throw new Error(`grindSpacingYards must be a finite number >= 0, got ${spacing}`);
+    // Already at the level: the step is done where the player stands, as in game.
+    if (s.level >= toLevel) return zero();
     travelTo(s, step.place, world, travel);
     xp = grind(s, toLevel, mobLevel, spacing, scenario);
   } else if (step.type === "dungeon") {
