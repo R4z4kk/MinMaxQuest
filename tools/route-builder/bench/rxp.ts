@@ -4,7 +4,7 @@ import { TRAVEL, type TravelData } from "../../../addon/src/data/generated/trave
 import { SCENARIOS, type Scenario } from "../model/constants";
 import type { World } from "../model/world";
 import { segments, type Evaluated, type FactionRoutes } from "../opt/variants";
-import { applyStep, cloneState, initialState, type RouteStep, type SimOptions, type SimState } from "../sim/simulate";
+import { applyStep, cloneState, initialState, UnreachableError, type RouteStep, type SimOptions, type SimState } from "../sim/simulate";
 
 export interface RxpGuideFile { file: string; zone: string; faction: "A" | "H"; finalLevel: number }
 
@@ -22,7 +22,7 @@ export const RXP_GUIDES: RxpGuideFile[] = [
 
 // droppedAt: number of kept steps before each dropped directive.
 export interface ParsedGuide { steps: RouteStep[]; dropped: number; droppedAt: number[] }
-export interface RxpRun { consumed: number; seconds: number; level: number; reached: boolean; skipped: number }
+export interface RxpRun { consumed: number; seconds: number; level: number; reached: boolean; skipped: number; turnedIn: Set<number> }
 export interface BenchRow {
   faction: "A" | "H";
   zone: string;
@@ -36,6 +36,10 @@ export interface BenchRow {
   steps: number;
   dropped: number;
   skipped: number;
+  // Quest coverage up to the compared level: RXP turn-ins, ours, and RXP's that ours also turns in.
+  rxpQuests: number;
+  oursQuests: number;
+  sharedQuests: number;
 }
 
 const DIRECTIVE = /^\s*\.(accept|turnin|complete)\b(.*)$/;
@@ -90,12 +94,19 @@ export function runRxp(
     try {
       applyStep(state, steps[index], world, scenario, opts, travel);
     } catch (error) {
+      // A guide leg our travel data cannot walk (a Skyborne crossing) skips its quest instead of ending the benchmark.
+      const questId = steps[index].questId;
+      if (error instanceof UnreachableError && questId != null) {
+        state.skipped.add(questId);
+        continue;
+      }
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`rxp: step ${index} (${steps[index].type}): ${message}`, { cause: error });
     }
     reached = state.level >= targetLevel;
   }
-  return { consumed, seconds: state.seconds - start.seconds, level: state.level, reached, skipped: state.skipped.size };
+  const turnedIn = new Set([...state.completed].filter((id) => !start.completed.has(id)));
+  return { consumed, seconds: state.seconds - start.seconds, level: state.level, reached, skipped: state.skipped.size, turnedIn };
 }
 
 function medium(): Scenario {
@@ -136,6 +147,7 @@ export function benchmarkRxp(dir: string, world: World, routes: FactionRoutes, t
     const start = initialState(seg.start, seg.level, seg.knownTaxi, seg.hearth?.pos ?? null);
     const run = runRxp(parsed.steps, start, world, medium(), seg.targetLevel, seg.zoneMask, travel);
     const ours = bestOurs(guide.zone, seg.targetLevel, variants);
+    const oursTurnedIn = new Set(variants[ours.variant].steps.flatMap((step) => (step.type === "turnin" && step.questId != null ? [step.questId] : [])));
     rows.push({
       faction: world.faction,
       zone: guide.zone,
@@ -149,6 +161,9 @@ export function benchmarkRxp(dir: string, world: World, routes: FactionRoutes, t
       steps: run.consumed,
       dropped: parsed.droppedAt.filter((at) => (run.reached ? at < run.consumed : at <= run.consumed)).length,
       skipped: run.skipped,
+      rxpQuests: run.turnedIn.size,
+      oursQuests: oursTurnedIn.size,
+      sharedQuests: [...run.turnedIn].filter((id) => oursTurnedIn.has(id)).length,
     });
   }
   return rows;

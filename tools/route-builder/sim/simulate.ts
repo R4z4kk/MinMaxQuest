@@ -134,11 +134,13 @@ export function travelView(s: SimState, world: World, travel: TravelData = TRAVE
   return { graph, plan: solveFrom(graph, from, ctx), ctx };
 }
 
+export class UnreachableError extends Error {}
+
 function travelTo(s: SimState, target: Place, world: World, travel: TravelData): void {
   if (distance(s.pos, target.pos) === 0) return;
   const { graph, plan, ctx } = travelView(s, world, travel);
   const planned = travelTime(plan, graph, target.pos, ctx);
-  if (!Number.isFinite(planned)) throw new Error(`place ${posLabel(target.pos)} unreachable from ${posLabel(s.pos)}`);
+  if (!Number.isFinite(planned)) throw new UnreachableError(`place ${posLabel(target.pos)} unreachable from ${posLabel(s.pos)}`);
   let seconds = planned;
   if (firstHop(plan, graph, target.pos, ctx)?.kind === "hearth") {
     s.hearth.readyAt = s.seconds + CONSTANTS.hearthCooldownSec.value;

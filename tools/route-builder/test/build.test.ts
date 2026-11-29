@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { questXp } from "../../../addon/src/core/questXp";
+import { XP_PER_LEVEL } from "../../../addon/src/core/constants";
 import { BUILDER, SCENARIOS } from "../model/constants";
 import { mobXp } from "../model/mobXp";
 import type { RouteQuest, Task, World } from "../model/world";
-import { buildRoute, grindRate, type BuildRequest, type BuiltRoute, type Variant } from "../opt/build";
+import { buildRoute, grindRate, grindSecondsToTarget, type BuildRequest, type BuiltRoute, type Variant } from "../opt/build";
 import { applyStep, cloneState, grindSecondsPerKill, initialState, MAX_LEVEL, simulate, type RouteStep, type SimOptions, type SimState } from "../sim/simulate";
 import { kill, place, quest, travel, worldOf } from "./fixtures";
 
@@ -50,6 +51,28 @@ describe("grindRate", () => {
     const s = start(7);
     expect(grindRate(s, 30, scenario)).toBe(mobXp(7, 7, false) / grindSecondsPerKill(s, 30, scenario));
     expect(grindRate(s, 30, scenario)).toBeLessThan(grindRate(s, 0, scenario));
+  });
+});
+
+describe("grindSecondsToTarget", () => {
+  it("sums each level at its own walk-free rate, as the simulator grinds it", () => {
+    const s = { ...start(5), xp: 100 };
+    const expected =
+      (XP_PER_LEVEL.values[4] - 100) / grindRate(s, 0, scenario) + XP_PER_LEVEL.values[5] / grindRate({ ...s, level: 6 }, 0, scenario);
+    expect(grindSecondsToTarget(s, 7, scenario)).toBeCloseTo(expected, 6);
+    const ground = cloneState(s);
+    const opts = options(request(worldOf([]), s, 7));
+    for (const level of [5, 6]) {
+      applyStep(ground, { type: "grind", place: place(0, 0, 1), grindToLevel: level + 1, grindMobLevel: level, grindSpacingYards: 0 }, worldOf([]), scenario, opts, data);
+    }
+    expect(Math.abs(ground.seconds - s.seconds - expected)).toBeLessThan(2 * grindSecondsPerKill(s, 0, scenario));
+  });
+
+  it("does not depend on the position or the nearest grind spot", () => {
+    const here = start(12, place(0, 0, 1));
+    const there = start(12, place(5000, 0, 2));
+    expect(grindSecondsToTarget(here, 60, scenario)).toBe(grindSecondsToTarget(there, 60, scenario));
+    expect(grindSecondsToTarget(start(60), 60, scenario)).toBe(0);
   });
 });
 
@@ -179,6 +202,30 @@ describe("buildRoute", () => {
     const route = build(request(worldOf([q]), s, 2));
     expect(accepted(route, [800])).toEqual([800]);
     expect(route.end.completed.has(800)).toBe(true);
+  });
+
+  it("never accepts a red quest, whatever its XP", () => {
+    const red = quest(810, place(0, 0, 1), { level: 8, requiredLevel: 0, baseXp: 90000 }, [kill(place(0, 30, 1))]);
+    const fair = quest(811, place(20, 0, 1), { level: 1, baseXp: 400 }, [kill(place(20, 30, 1))]);
+    const route = build(request(worldOf([red, fair]), start(), 3));
+    expect(accepted(route, [810, 811])).toEqual([811]);
+  });
+
+  it("takes a low-XP opener for the follow-up it unlocks", () => {
+    const report = place(600, 0, 1);
+    const opener = quest(820, place(0, 0, 1), { baseXp: 1, nextInChain: 821 });
+    opener.turnin = report;
+    const follow = quest(821, report, { baseXp: 4000, preSingle: [820] });
+    const route = build(request(worldOf([opener, follow]), start(), 3));
+    expect(accepted(route, [820, 821])).toEqual([820, 821]);
+  });
+
+  it("does not grind while a quest block can still be filled", () => {
+    const quests = [0, 1, 2].map((i) => quest(830 + i, place(i * 300, 0, 1), { baseXp: 260 }, [kill(place(i * 300, 30, 1))]));
+    const route = build(request(worldOf(quests), start(), 4));
+    const lastTurnin = route.steps.map((s) => s.type).lastIndexOf("turnin");
+    expect(route.steps.slice(0, lastTurnin).some((s) => s.type === "grind")).toBe(false);
+    expect([...route.end.completed].sort()).toEqual([830, 831, 832]);
   });
 
   it("learns the zone flight path and marks the flight", () => {

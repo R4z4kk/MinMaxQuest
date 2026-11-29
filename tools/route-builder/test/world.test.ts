@@ -312,8 +312,9 @@ describe("buildWorld with item-started quests", () => {
       37: quest("Rare drop", { startedBy: [[], [], [706]] }),
       38: quest("Lone rare", { startedBy: [[], [], [707]] }),
       39: quest("Ranked rare", { startedBy: [[], [], [708]] }),
+      40: quest("Claw", { objectivesText: ["Bring the Grizzled Paw."], objectives: [null, null, [[705, null, 0]]] }),
     },
-    questXp: { ...base.questXp, 30: [5, 100], 31: [5, 100], 32: [5, 100], 33: [5, 100], 34: [5, 100], 35: [5, 100], 36: [5, 100], 37: [5, 100], 38: [5, 100], 39: [5, 100] },
+    questXp: { ...base.questXp, 30: [5, 100], 31: [5, 100], 32: [5, 100], 33: [5, 100], 34: [5, 100], 35: [5, 100], 36: [5, 100], 37: [5, 100], 38: [5, 100], 39: [5, 100], 40: [5, 100] },
     npcs: {
       ...base.npcs,
       120: npc({ 12: [[70, 70], [71, 70]] }, { name: "Old Grizzled", rank: 1, minLevel: 9, maxLevel: 9, npcFlags: 0 }),
@@ -377,6 +378,11 @@ describe("buildWorld with item-started quests", () => {
   it("marks the quest elite when the dropping mob is", () => {
     expect(w.quests.get(35)!.info.isElite).toBe(true);
     expect(w.quests.get(30)!.info.isElite).toBe(false);
+  });
+
+  it("marks the quest elite when an objective item drops from an elite", () => {
+    expect(w.quests.get(40)!.tasks[0]).toMatchObject({ kind: "collect", elite: true });
+    expect(w.quests.get(40)!.info.isElite).toBe(true);
   });
 
   it("keeps NPC-started quests without a starter task and never starts a zone on a looted item", () => {

@@ -21,6 +21,14 @@ export const BUILDER = {
   segmentEndLevel: dated(10, "MinMaxQuest spec §7.7"),
   // 40 kills at the 0.8 quantile keeps drops of 4 % and more (Westfall Deed); 1 % drops would take 161.
   maxStarterKills: dated(40, "unverified estimate, design 2026-11-28-item-started-quests (no farming a rare starter drop)"),
+  // QuestieDB has no required level for many Forever quests: a red quest is never routed.
+  redQuestLevelDiff: {
+    value: 5,
+    source:
+      "GetRelativeDifficultyColor, levelDiff >= 5 is impossible: https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_FrameXMLUtil/Mainline/DifficultyUtil.lua (branch forever, 1.60.1.71139)",
+    verifiedOn: "2026-11-29",
+    expiresOn: "2026-12-29",
+  } satisfies DatedValue,
 };
 
 export const COLLECT_QUANTILE = 0.8;

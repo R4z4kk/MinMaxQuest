@@ -3,8 +3,9 @@ import { distance, type WorldPos } from "../../../addon/src/core/geometry";
 import { questXp } from "../../../addon/src/core/questXp";
 import { TRAVEL, type TravelData } from "../../../addon/src/data/generated/travel";
 import { isAvailable, passesMaxLevelOption } from "../../../addon/src/quests/availability";
+import { followUps } from "../../../addon/src/quests/followUps";
 import { firstHop, taxiDestination, travelTime } from "../../../addon/src/travel/graph";
-import type { Scenario } from "../model/constants";
+import { BUILDER, type Scenario } from "../model/constants";
 import { mobXp } from "../model/mobXp";
 import { median, type Dungeon, type Place, type RouteQuest, type Task, type World } from "../model/world";
 import {
@@ -70,11 +71,14 @@ export function grindRate(s: SimState, spacingYards: number, scenario: Scenario)
   return mobXp(s.level, s.level, false) / grindSecondsPerKill(s, spacingYards, scenario);
 }
 
-function remainingXp(s: SimState, targetLevel: number): number {
-  if (s.level >= targetLevel) return 0;
-  let xp = -s.xp;
-  for (let level = s.level; level < targetLevel; level++) xp += XP_PER_LEVEL.values[level - 1];
-  return xp;
+// Level by level at the walk-free rate: neither the nearest grind spot nor reaching a higher level lowers it more than grinding there would.
+export function grindSecondsToTarget(s: SimState, targetLevel: number, scenario: Scenario): number {
+  let seconds = 0;
+  for (let level = s.level; level < targetLevel; level++) {
+    const xp = XP_PER_LEVEL.values[level - 1] - (level === s.level ? s.xp : 0);
+    seconds += xp / grindRate({ ...s, level }, 0, scenario);
+  }
+  return seconds;
 }
 
 function compareText(a: string, b: string): number {
@@ -202,9 +206,14 @@ function taxiPlace(c: Context, nodeId: number): Place {
   return place;
 }
 
+// A routing choice, not a game rule: the simulator still accepts a quest that turns red under another scenario.
+function isRed(q: RouteQuest, level: number): boolean {
+  return q.info.level - level >= BUILDER.redQuestLevelDiff.value;
+}
+
 function acceptable(c: Context, s: SimState, q: RouteQuest): boolean {
   const view = questView(s, c.opts);
-  return isAvailable(q.info, view) && passesMaxLevelOption(q.info, view, c.opts.maxLevelGap);
+  return isAvailable(q.info, view) && !isRed(q, s.level) && passesMaxLevelOption(q.info, view, c.opts.maxLevelGap);
 }
 
 function nearest<T>(c: Context, s: SimState, items: T[], at: (item: T) => WorldPos): T | null {
@@ -269,20 +278,32 @@ function grindEstimate(c: Context, s: SimState): number {
   return grindRate(s, pick == null ? 0 : loopSpacing(pick.task.cluster.loop), c.req.scenario);
 }
 
-function worthIt(c: Context, s: SimState, q: RouteQuest, from: TravelView, rate: number): boolean {
-  if (q.info.baseXp == null) throw new Error(`buildRoute: quest ${q.id} has no baseXp`);
+// Worth it when the quest, or the quest with the first of its follow-ups in the block, beats the grind:
+// a 85 XP opener counts with the 1050 XP report it unlocks. The detour is paid once: a block's quests share their trips.
+function worthIt(c: Context, s: SimState, q: RouteQuest, from: TravelView, rate: number, b: Block): boolean {
   const away = (pos: WorldPos): number => travelTime(from.plan, from.graph, pos, from.ctx);
-  let xp = questXp(q.info.baseXp, q.info.level, s.level, MAX_LEVEL);
-  let seconds = 0;
-  let detour = Math.max(away(q.accept.pos), away(q.turnin.pos));
-  const tasks = q.starter == null ? q.tasks : [q.starter, ...q.tasks];
-  for (const t of tasks) {
-    const probe: SimState = { ...s, kills: new Map(s.kills) };
-    xp += doTask(probe, t, c.req.scenario, t === q.starter ? starterCredit(s, t) : 0);
-    seconds += probe.seconds - s.seconds;
-    detour = Math.max(detour, away(t.cluster.center.pos));
+  const chain = [q];
+  for (const f of followUps(q.id, (id) => c.req.world.quests.get(id)?.info ?? null)) {
+    const next = b.quests.find((x) => x.id === f.id);
+    if (next != null) chain.push(next);
   }
-  return xp >= rate * (seconds + 2 * detour);
+  let xp = 0;
+  let seconds = 0;
+  let detour = 0;
+  for (const r of chain) {
+    if (r.info.baseXp == null) throw new Error(`buildRoute: quest ${r.id} has no baseXp`);
+    xp += questXp(r.info.baseXp, r.info.level, s.level, MAX_LEVEL);
+    detour = Math.max(detour, away(r.accept.pos), away(r.turnin.pos));
+    const tasks = r.starter == null ? r.tasks : [r.starter, ...r.tasks];
+    for (const t of tasks) {
+      const probe: SimState = { ...s, kills: new Map(s.kills) };
+      xp += doTask(probe, t, c.req.scenario, t === r.starter ? starterCredit(s, t) : 0);
+      seconds += probe.seconds - s.seconds;
+      detour = Math.max(detour, away(t.cluster.center.pos));
+    }
+    if (xp >= rate * (seconds + detour)) return true;
+  }
+  return false;
 }
 
 // A starter dropped by mobs that a quest in the log still has to kill is looted after those kills.
@@ -301,7 +322,7 @@ function acceptQuests(c: Context, d: Draft, b: Block, filtered: boolean): void {
   while (d.state.inLog.size < QUEST_LOG_SIZE) {
     const rate = from == null ? 0 : grindEstimate(c, d.state);
     const open = b.quests.filter(
-      (q) => acceptable(c, d.state, q) && !waitsForKills(c, d.state, q) && (from == null || worthIt(c, d.state, q, from, rate)),
+      (q) => acceptable(c, d.state, q) && !waitsForKills(c, d.state, q) && (from == null || worthIt(c, d.state, q, from, rate, b)),
     );
     const q = nearest(c, d.state, open, (x) => x.accept.pos);
     if (q == null) return;
@@ -336,8 +357,7 @@ function draft(node: Node): Draft {
 }
 
 function finish(c: Context, d: Draft): Node {
-  const xp = remainingXp(d.state, c.req.targetLevel);
-  return { ...d, score: d.state.seconds + (xp === 0 ? 0 : xp / grindEstimate(c, d.state)) };
+  return { ...d, score: d.state.seconds + grindSecondsToTarget(d.state, c.req.targetLevel, c.req.scenario) };
 }
 
 function fillZone(c: Context, node: Node, b: Block, inn: Place | null): Node | null {
@@ -452,7 +472,8 @@ function children(c: Context, node: Node): Node[] {
         made.push(tryChild(b, node, () => fillZone(c, node, b, inn)));
       }
     }
-    made.push(tryChild(null, node, () => grindChild(c, node)));
+    // Grind only once no quest block can be filled, as human guides do.
+    if (filled === 0) made.push(tryChild(null, node, () => grindChild(c, node)));
   }
   return made.filter((n): n is Node => n != null);
 }

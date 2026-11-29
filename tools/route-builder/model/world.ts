@@ -437,7 +437,8 @@ export function buildWorld(
     if (instance != null && instanceType == null) {
       throw new Error(`world: dungeon ${instance} (${s.dungeons[instance].name}) has no instance type`);
     }
-    const info = starter?.elite === true ? { ...q, isElite: true } : q;
+    // An item dropped only by an elite (Hogger's claw) makes the quest elite too.
+    const info = starter?.elite === true || tasks.some((t) => t.elite) ? { ...q, isElite: true } : q;
     return { id: q.id, info, accept, turnin, tasks, starter, dungeonAreaId, accessChain: false, returnVisit: false };
   };
 

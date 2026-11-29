@@ -61,6 +61,16 @@ describe("runRxp", () => {
     expect(result.seconds).toBeLessThan(all.seconds);
   });
 
+  it("skips a quest whose place the travel data cannot reach", () => {
+    const island = { ...place(10), pos: { continent: 9, x: 10, y: 0 } };
+    const far = quest(4, island, { baseXp: 100000, level: 1 });
+    const world = worldOf([q1, q2, far]);
+    const steps = parseRxpGuide([".accept 4", ".accept 2", ".turnin 2"].join(EOL), world, "g").steps;
+    const run = runRxp(steps, initialState(place(0), 1, [], null), world, medium, 10, 0, travel());
+    expect(run).toMatchObject({ reached: true, skipped: 1 });
+    expect(run.turnedIn).toEqual(new Set([2]));
+  });
+
   it("counts quests skipped by the tolerant simulator", () => {
     const result = runRxp([...steps, ...steps.slice(0, 1)], start(), w, medium, 99, 0, travel());
     expect(result.skipped).toBe(1);
@@ -126,6 +136,14 @@ describe("benchmarkRxp", () => {
       const rows = benchmarkRxp(dir, bw, routesOf(allZones({ e0d0x0: evaluated(1000), e1d0x0: evaluated(500, 9) })), data);
       expect(rows.find((r) => r.zone === zoneKey)).toMatchObject({ level: 10, oursSeconds: 1000, variant: "e0d0x0" });
       expect(() => benchmarkRxp(dir, bw, routesOf(allZones({ e1d0x0: evaluated(500, 9) })), data)).toThrow(/teldrassil.*level 10/);
+    });
+  });
+
+  it("counts RXP turn-ins up to the compared level that our route also turns in", () => {
+    withDir(SNIPPET, (dir) => {
+      const ours: Evaluated = { ...evaluated(1000), steps: [{ type: "turnin", place: q1.turnin, questId: 1 }, { type: "turnin", place: q3.turnin, questId: 3 }] };
+      const row = benchmarkRxp(dir, bw, routesOf(allZones({ e0d0x0: ours })), data).find((r) => r.zone === zoneKey);
+      expect(row).toMatchObject({ reached: true, rxpQuests: 1, oursQuests: 2, sharedQuests: 1 });
     });
   });
 
