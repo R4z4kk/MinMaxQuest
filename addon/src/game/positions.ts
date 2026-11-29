@@ -61,6 +61,11 @@ function friendlyAuctioneers(auctioneers: ProfessionData["auctioneers"], side: "
   return out;
 }
 
+// Auctioneers to buy, bankers to withdraw.
+function serviceNpcs(how: "buy" | "bank", services: Pick<ProfessionData, "auctioneers" | "bankers">, side: "A" | "H" | null): number[] {
+  return friendlyAuctioneers(how === "buy" ? services.auctioneers : services.bankers, side);
+}
+
 // Spawn of the quest's starter, objective source or finisher for route insertion: the one nearest to the
 // player (a battleground quest's finisher stands in every capital), else the first convertible one.
 export function createPlaceFor(
@@ -69,7 +74,7 @@ export function createPlaceFor(
   near: () => WorldPos | null,
   toWorld: (uiMapId: number, x: number, y: number) => WorldPos | null = uiMapToWorld,
   planFor: PlanFor | null = null,
-  auctioneers: ProfessionData["auctioneers"] = PROFESSIONS.auctioneers,
+  services: Pick<ProfessionData, "auctioneers" | "bankers"> = PROFESSIONS,
 ): PlaceFor {
   const first = (points: AreaPoint[]): { uiMapId: number; x: number; y: number } | null => {
     const from = near();
@@ -115,9 +120,9 @@ export function createPlaceFor(
       return from(sources.npcs, sources.objects, false);
     }
     if (plan.how === "gather") return from(plan.npcs, plan.objects, false);
-    if (plan.how !== "buy") return "anywhere";
+    if (plan.how !== "buy" && plan.how !== "bank") return "anywhere";
     const points: AreaPoint[] = [];
-    for (const id of friendlyAuctioneers(auctioneers, faction())) for (const point of repo.npcSpawns(id)) points.push(point);
+    for (const id of serviceNpcs(plan.how, services, faction())) for (const point of repo.npcSpawns(id)) points.push(point);
     return first(points);
   };
 }
@@ -127,7 +132,7 @@ export function createPositions(
   toWorld: AreaToWorld,
   faction: () => "A" | "H" | null,
   planFor: PlanFor | null = null,
-  auctioneers: ProfessionData["auctioneers"] = PROFESSIONS.auctioneers,
+  services: Pick<ProfessionData, "auctioneers" | "bankers"> = PROFESSIONS,
 ): CompletionInput["positionsFor"] {
   const friendly: Record<number, string> = {};
   const npcPoints: Record<number, WorldPos[]> = {};
@@ -185,7 +190,7 @@ export function createPositions(
     const plan = planFor?.(q, objective.index) ?? null;
     if (plan != null) {
       if (plan.how === "gather") return collect(plan.npcs, plan.objects);
-      return plan.how === "buy" ? collect(friendlyAuctioneers(auctioneers, faction()), []) : [];
+      return plan.how === "buy" || plan.how === "bank" ? collect(serviceNpcs(plan.how, services, faction()), []) : [];
     }
     let sources = itemSources[objective.id];
     if (sources == null) {

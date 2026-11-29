@@ -90,7 +90,7 @@ export function snapshotFixture(): QuestieSnapshot {
       206: { name: "Utgarde Keep", altAreaIds: [], parentZone: 495, entrances: [] },
       2717: { name: "Molten Core", altAreaIds: [], parentZone: 46, entrances: [] },
     },
-    npcFlagValues: { innkeeper: 65536, flightMaster: 8192, auctioneer: 4096 },
+    npcFlagValues: { innkeeper: 65536, flightMaster: 8192, auctioneer: 4096, banker: 256 },
     raceMaskById: RACE_MASKS,
   };
 }

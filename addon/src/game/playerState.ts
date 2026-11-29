@@ -101,6 +101,13 @@ export function itemCount(itemId: number): number {
   return count(itemId);
 }
 
+// GetItemCount(id, true) adds the bank, known to the client from login (RXPGuides functions.lua, Attune).
+export function bankCount(itemId: number): number {
+  const count = C_Item?.GetItemCount ?? GetItemCount;
+  if (count == null) throw new Error("no item-count API");
+  return Math.max(count(itemId, true) - count(itemId), 0);
+}
+
 // Same source as Attune: C_Reputation when present, else the classic call. Null for an unknown faction.
 export function repEarned(factionId: number): number | null {
   const byId = C_Reputation?.GetFactionDataByID;

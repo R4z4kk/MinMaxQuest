@@ -435,6 +435,18 @@ describe("profession steps", () => {
     const f = follower(loadCharDb(null), { on: false }, { planFor: () => plan("buy"), positionsFor: () => [{ continent: 1, x: 3000, y: 0 }], timeTo: () => (p) => (p.continent === 1 ? Infinity : 1) });
     expect(f.targets(snap)?.[0]?.obtain).toBeUndefined();
   });
+
+  it("withdraws a banked step at the bank, and keeps the quest objective when no bank is reachable", () => {
+    const snap = setupBuy();
+    const bank = { how: "bank" as const, itemId: 8846, item: "Gromsblood", npcs: [], objects: [], key: "bank", banked: 2 };
+    const at = { continent: 0, x: 3000, y: 0 };
+    const f = follower(loadCharDb(null), { on: false }, { planFor: () => bank, positionsFor: () => [at] });
+    expect(f.targets(snap)?.[0]).toMatchObject({ pos: at, obtain: { how: "bank", count: 2 } });
+    expect(f.view()?.currentText).toContain("Withdraw Gromsblood ×2 from the bank");
+    const none = follower(loadCharDb(null), { on: false }, { planFor: () => bank, positionsFor: () => [] });
+    expect(none.targets(snap)?.[0]?.obtain).toBeUndefined();
+    expect(reports.some((r) => r.includes("no reachable bank to withdraw Gromsblood"))).toBe(true);
+  });
 });
 
 it("points a loot accept at the item's drop spawns and names the item", () => {

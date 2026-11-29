@@ -91,13 +91,14 @@ UnitOnTaxi = function() return onTaxi end
 UnitIsDeadOrGhost = function() return false end
 UnitIsGhost = function() return false end
 hearthCount = 1
--- Bag counts and item spells by item id; the hearthstone count stays hearthCount.
+-- Bag and bank counts and item spells by item id; the hearthstone count stays hearthCount.
 bags = {}
+bank = {}
 itemSpells = {}
 -- Like the client, reject a non-number id: a TSTL self argument passed by mistake must fail here too.
 function needNumber(api, id) if type(id) ~= "number" then error("bad argument #1 to '" .. api .. "'") end end
 C_Item = {
-  GetItemCount = function(id) needNumber("GetItemCount", id) if id == 6948 then return hearthCount end return bags[id] or 0 end,
+  GetItemCount = function(id, includeBank) needNumber("GetItemCount", id) if id == 6948 then return hearthCount end return (bags[id] or 0) + (includeBank and bank[id] or 0) end,
   GetItemSpell = function(id) if itemSpells[id] then return itemSpells[id], 1 end end,
   GetItemIconByID = function(id) return 1000 + id end,
 }

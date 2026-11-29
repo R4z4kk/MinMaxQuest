@@ -15,6 +15,7 @@ export type L10nKey =
   | "targetObjective"
   | "targetTurnin"
   | "obtainBuy"
+  | "obtainBank"
   | "obtainCraft"
   | "obtainFish"
   | "skillsUnknown"
@@ -122,6 +123,7 @@ export type L10nKey =
   | "routeStepsRemoved"
   | "routeStepUnplaced"
   | "noAuctioneer"
+  | "noBanker"
   | "routeChainUnplaceable"
   | "routeReturnUnreadable"
   | "routeChainUnknown"
@@ -175,6 +177,7 @@ const EN: Record<L10nKey, string> = {
   targetObjective: "objective",
   targetTurnin: "turn in",
   obtainBuy: "Buy {item} ×{n} at the Auction House",
+  obtainBank: "Withdraw {item} ×{n} from the bank",
   obtainCraft: "Craft {item} ×{n}",
   obtainFish: "Fish {item} ×{n}",
   skillsUnknown: "professions cannot be read on this client: profession items keep their usual sources",
@@ -282,6 +285,7 @@ const EN: Record<L10nKey, string> = {
   routeStepsRemoved: "{n} route step(s) removed: not doable by this character",
   routeStepUnplaced: "route step {n} has no usable position, skipped",
   noAuctioneer: "no reachable auction house to buy {item}, back to the quest objective",
+  noBanker: "no reachable bank to withdraw {item}, back to the quest objective",
   routeChainUnplaceable: "{name}: {n} quest(s) could not be placed in the route",
   routeReturnUnreadable: "Dungeon return #{id} could not be read and is left out of the route",
   routeChainUnknown: "tracked chain {id} is unknown",
@@ -336,6 +340,7 @@ const FR: Record<L10nKey, string> = {
   targetObjective: "objectif",
   targetTurnin: "rendre",
   obtainBuy: "Achète {item} ×{n} à l'hôtel des ventes",
+  obtainBank: "Retire {item} ×{n} de la banque",
   obtainCraft: "Fabrique {item} ×{n}",
   obtainFish: "Pêche {item} ×{n}",
   skillsUnknown: "métiers illisibles sur ce client : les objets de métier gardent leurs sources habituelles",
@@ -443,6 +448,7 @@ const FR: Record<L10nKey, string> = {
   routeStepsRemoved: "{n} étape(s) de route retirée(s) : impossibles pour ce personnage",
   routeStepUnplaced: "étape de route {n} sans position utilisable, sautée",
   noAuctioneer: "aucun hôtel des ventes accessible pour acheter {item}, retour à l'objectif de la quête",
+  noBanker: "aucune banque accessible pour retirer {item}, retour à l'objectif de la quête",
   routeChainUnplaceable: "{name} : {n} quête(s) impossibles à placer dans la route",
   routeReturnUnreadable: "Le retour en donjon #{id} est illisible et reste hors de la route",
   routeChainUnknown: "chaîne suivie {id} inconnue",
