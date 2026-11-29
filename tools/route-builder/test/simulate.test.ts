@@ -177,14 +177,6 @@ describe("simulate", () => {
     expect(result.state.inLog).toEqual(new Set([61]));
   });
 
-  it("rejects a red quest, 5 levels above, even without a required level", () => {
-    const red = quest(62, place(0), { level: 15, requiredLevel: 0 });
-    const orange = quest(63, place(0), { level: 14, requiredLevel: 0 });
-    const result = simulate([accept(red), accept(orange)], start(10), worldOf([red, orange]), scenario, STRICT, data);
-    expect(result.violations).toEqual(["step 0: accept 62: red"]);
-    expect(result.state.inLog).toEqual(new Set([63]));
-  });
-
   it("hearths when the stone is ready and walks during the cooldown", () => {
     const a = place(0);
     const b = place(3000);

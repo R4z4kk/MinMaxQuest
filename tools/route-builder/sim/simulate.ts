@@ -209,15 +209,10 @@ export function objectivesDone(s: SimState, q: RouteQuest): boolean {
   return q.info.objectives.every((o) => s.done.has(objectiveKey(q.id, o.index)));
 }
 
-export function isRed(q: RouteQuest, level: number): boolean {
-  return q.info.level - level >= BUILDER.redQuestLevelDiff.value;
-}
-
 function rejection(s: SimState, type: StepType, q: RouteQuest, opts: SimOptions): string | null {
   if (type === "accept") {
     if (s.inLog.size >= QUEST_LOG_SIZE) return "logFull";
     if (!isAvailable(q.info, questView(s, opts))) return "unavailable";
-    if (isRed(q, s.level)) return "red";
     if (!passesMaxLevelOption(q.info, questView(s, opts), opts.maxLevelGap)) return "maxLevelGap";
     return null;
   }

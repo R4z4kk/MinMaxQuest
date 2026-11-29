@@ -5,7 +5,7 @@ import { TRAVEL, type TravelData } from "../../../addon/src/data/generated/trave
 import { isAvailable, passesMaxLevelOption } from "../../../addon/src/quests/availability";
 import { followUps } from "../../../addon/src/quests/followUps";
 import { firstHop, taxiDestination, travelTime } from "../../../addon/src/travel/graph";
-import type { Scenario } from "../model/constants";
+import { BUILDER, type Scenario } from "../model/constants";
 import { mobXp } from "../model/mobXp";
 import { median, type Dungeon, type Place, type RouteQuest, type Task, type World } from "../model/world";
 import {
@@ -13,7 +13,6 @@ import {
   cloneState,
   doTask,
   grindSecondsPerKill,
-  isRed,
   loopSpacing,
   MAX_LEVEL,
   objectiveKey,
@@ -205,6 +204,11 @@ function taxiPlace(c: Context, nodeId: number): Place {
   const place = c.req.world.taxiPlaces.get(nodeId);
   if (place == null) throw new Error(`buildRoute: taxi node ${nodeId} has no flight master place`);
   return place;
+}
+
+// A routing choice, not a game rule: the simulator still accepts a quest that turns red under another scenario.
+function isRed(q: RouteQuest, level: number): boolean {
+  return q.info.level - level >= BUILDER.redQuestLevelDiff.value;
 }
 
 function acceptable(c: Context, s: SimState, q: RouteQuest): boolean {
