@@ -1,5 +1,6 @@
 import { CONSTANTS } from "../core/constants";
 import type { WorldPos } from "../core/geometry";
+import { reportOnce } from "../core/report";
 import type { CharDb } from "../core/storage";
 import { PASSAGES } from "../data/generated/passages";
 import { TRAVEL, type TravelData } from "../data/generated/travel";
@@ -21,8 +22,10 @@ import {
   type TravelHop,
   type TravelPlan,
 } from "../travel/graph";
-import { createPassages, type Passages, type ViaStep } from "../travel/passages";
-import type { PlayerSnapshot } from "./engine";
+import { createPassages, type Passages, type RegionWalk, type ViaStep } from "../travel/passages";
+import type { PreciseData } from "../travel/preciseData";
+import { createRegionWalk } from "../travel/regionWalk";
+import { pullIndex, type EngineDeps, type PlayerSnapshot } from "./engine";
 import type { PlanFor } from "./professions";
 
 export interface NearbyScope {
@@ -43,6 +46,8 @@ export interface Routing {
   walkVia(from: WorldPos, goal: WorldPos): ViaStep[] | null;
   // Passage region under pos; null without passages or a region.
   regionAt(pos: WorldPos): number | null;
+  pull: EngineDeps["pull"];
+  skipAhead: EngineDeps["skipAhead"];
   quests(): QuestInfo[];
 }
 
@@ -53,12 +58,31 @@ export function travelSpeed(level: number): number {
 }
 
 let realPassages: Passages | null = null;
+// walk is null when the precise data could not build one: its passages are then the light ones.
+let precisePassages: { data: PreciseData; walk: RegionWalk | null; passages: Passages } | null = null;
 
-// The passages are baked against TRAVEL's walk places: other travel data gets none.
-export function passagesFor(data: TravelData): Passages | null {
-  if (data !== TRAVEL) return null;
+function lightPassages(): Passages {
   if (realPassages == null) realPassages = createPassages(PASSAGES, TRAVEL.walkPlaces);
   return realPassages;
+}
+
+function preciseFor(precise: PreciseData): { walk: RegionWalk | null; passages: Passages } {
+  if (precisePassages != null && precisePassages.data === precise) return precisePassages;
+  const light = lightPassages();
+  try {
+    const walk = createRegionWalk(PASSAGES, precise);
+    precisePassages = { data: precise, walk, passages: createPassages(PASSAGES, TRAVEL.walkPlaces, walk) };
+  } catch (error) {
+    reportOnce("precise", String(error));
+    precisePassages = { data: precise, walk: null, passages: light };
+  }
+  return precisePassages;
+}
+
+// The passages are baked against TRAVEL's walk places: other travel data gets none.
+export function passagesFor(data: TravelData, precise: PreciseData | null = null): Passages | null {
+  if (data !== TRAVEL) return null;
+  return precise == null ? lightPassages() : preciseFor(precise).passages;
 }
 
 function isFinitePos(pos: WorldPos): boolean {
@@ -69,10 +93,20 @@ function samePos(a: WorldPos, b: WorldPos): boolean {
   return a.continent === b.continent && a.x === b.x && a.y === b.y;
 }
 
-export function graphKey(ctx: TravelContext, knownTaxiNodes: number[]): string {
+export function graphKey(ctx: TravelContext, knownTaxiNodes: number[], precise: boolean): string {
   const hearth = ctx.hearth.pos;
   const hearthKey = hearth == null ? "none" : `${hearth.continent}:${hearth.x}:${hearth.y}`;
-  return `${ctx.faction}|${hearthKey}|${knownTaxiNodes.join(",")}`;
+  return `${ctx.faction}|${hearthKey}|${knownTaxiNodes.join(",")}|${precise ? "precise" : "light"}`;
+}
+
+// Precise aims stop at the first step leaving the player's region (the first choke), or the goal (via.length).
+function sightBound(origin: number | null, via: ViaStep[]): number {
+  for (let k = 0; k < via.length; k++) if (via[k].region !== origin) return k;
+  return via.length;
+}
+
+function aimAt(via: ViaStep[], goal: WorldPos, k: number): WorldPos {
+  return k < via.length ? via[k].pos : goal;
 }
 
 export function createRouting(
@@ -82,12 +116,25 @@ export function createRouting(
   data: TravelData = TRAVEL,
   nearby: NearbyScope | null = null,
   planFor: PlanFor | null = null,
+  precise: () => PreciseData | null = () => null,
 ): Routing {
   let quests: QuestInfo[] | null = null;
   let graph: TravelGraph | null = null;
   let builtFor = "";
   let solved: { plan: TravelPlan; graph: TravelGraph; ctx: TravelContext; snap: PlayerSnapshot } | null = null;
   const clusters = new Map<string, SpawnCluster[]>();
+
+  const activePrecise = (): PreciseData | null => (data === TRAVEL ? precise() : null);
+
+  const preciseWalk = (): RegionWalk | null => {
+    const current = activePrecise();
+    return current == null ? null : preciseFor(current).walk;
+  };
+
+  const regionAt = (pos: WorldPos): number | null => {
+    const passages = passagesFor(data);
+    return passages == null || !isFinitePos(pos) ? null : passages.regionAt(pos);
+  };
 
   const allQuests = (): QuestInfo[] => {
     if (quests == null) {
@@ -112,9 +159,10 @@ export function createRouting(
       hearth: snap.hearth,
       hearthPenaltySec: (db.activeMode === "completion" ? CONSTANTS.completionHearthPenaltySec : CONSTANTS.hearthPenaltySec).value,
     };
-    const key = graphKey(ctx, db.knownTaxiNodes);
+    const current = activePrecise();
+    const key = graphKey(ctx, db.knownTaxiNodes, current != null);
     if (graph == null || key !== builtFor) {
-      graph = buildGraph(data, ctx, passagesFor(data));
+      graph = buildGraph(data, ctx, passagesFor(data, current));
       builtFor = key;
     }
     solved = { plan: solveFrom(graph, snap.pos, ctx), graph, ctx, snap };
@@ -178,15 +226,37 @@ export function createRouting(
     },
     taxiLegTo: (pos) => taxiLegTo(pos),
     walkVia(from, goal) {
-      const passages = passagesFor(data);
+      const passages = passagesFor(data, activePrecise());
       if (passages == null || !isFinitePos(from) || !isFinitePos(goal)) return null;
       const origin = solved?.snap.pos ?? null;
       const field = solved != null && origin != null && samePos(origin, from) ? solved.plan.originField : passages.fromPoint(from);
       return field == null ? null : field.via(goal);
     },
-    regionAt(pos) {
-      const passages = passagesFor(data);
-      return passages == null || !isFinitePos(pos) ? null : passages.regionAt(pos);
+    regionAt: (pos) => regionAt(pos),
+    // Light: pullIndex. Precise: the farthest aim in grid sight, never past the first choke (a 2D grid line could
+    // cross a river under a bridge); pullIndex would pull through walls on the low rests of grid turns.
+    pull(pos, via, goal) {
+      const walk = preciseWalk();
+      if (walk == null) return pullIndex(pos, via, goal);
+      try {
+        for (let k = sightBound(regionAt(pos), via); k > 0; k--) if (walk.sees(pos, aimAt(via, goal, k))) return k;
+        return 0;
+      } catch (error) {
+        reportOnce("precise", String(error));
+        return pullIndex(pos, via, goal);
+      }
+    },
+    // Light: index. Precise: the next aim once it is in grid sight, within the same bound as pull.
+    skipAhead(pos, via, goal, index) {
+      const walk = preciseWalk();
+      if (walk == null) return index;
+      try {
+        const next = index + 1;
+        return next <= sightBound(regionAt(pos), via) && walk.sees(pos, aimAt(via, goal, next)) ? next : index;
+      } catch (error) {
+        reportOnce("precise", String(error));
+        return index;
+      }
     },
   };
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PROFESSIONS } from "../src/data/generated/professions";
 import { loggedIn, QUEST_MODE, session } from "./helpers/fakeGame";
@@ -337,6 +338,149 @@ it("sends a player without Herbalism to the auction house for Gromsblood, and on
     await s.cmd("targets");
     expect(await s.printed()).toContain("[4201] The Love Potion · objective 1");
     expect(await s.calls()).toContain("font|SetText|42 m");
+  } finally {
+    s.close();
+  }
+});
+
+const PANEL_FAKES = `
+UISpecialFrames = {}
+Enum = { UIMapType = { Continent = 2 } }
+GetBuildInfo = function() return "1.60.1", "71139", "Nov 1 2026", 16001 end
+date = function() return "2026-11-27" end
+`;
+
+// The client's global LoadAddOn (C_AddOns without it, as on some clients) runs the real precise bundle, then edit.
+function preciseAddon(edit = ""): string {
+  return `
+loadCalls = {}
+local bundle = [=====[${readFileSync("precise/MinMaxQuest_Precise.lua", "utf8")}]=====]
+C_AddOns = {}
+LoadAddOn = function(name)
+  table.insert(loadCalls, name)
+  assert(loadstring(bundle))()
+  local data = MinMaxQuestPreciseData
+  ${edit}
+  return true, nil
+end
+`;
+}
+
+const STORED_PRECISE = `MinMaxQuestCharDB = { pathing = "precise" }`;
+
+async function openNavigation(s: Awaited<ReturnType<typeof loggedIn>>): Promise<void> {
+  await s.cmd("");
+  await s.run(`scripts["MinMaxQuestGear.OnClick"](nil, "LeftButton")`);
+  await s.run(`scripts["MinMaxQuestSettingsSectionnavigation.OnClick"](nil, "LeftButton")`);
+}
+
+it("switching to precise with the addon missing prints the reason and falls back to light", async () => {
+  const s = await loggedIn(`${PANEL_FAKES}
+loadCalls = {}
+C_AddOns = { LoadAddOn = function(name) table.insert(loadCalls, name) return false, "MISSING" end }`);
+  try {
+    await openNavigation(s);
+    await s.printed();
+    await s.run(`scripts["MinMaxQuestPathingprecise.OnClick"](nil, "LeftButton")`);
+    expect(await s.printed()).toBe("MinMaxQuest: Precise pathing could not load (MISSING): using Light");
+    expect(await s.run("return loadCalls[1]")).toBe("MinMaxQuest_Precise");
+    expect(await s.run("return MinMaxQuestCharDB.pathing")).toBe("light");
+    await s.cmd("debug prof");
+    expect(await s.printed()).not.toContain("precise");
+  } finally {
+    s.close();
+  }
+});
+
+it("a stored precise setting loads at login", async () => {
+  const s = await loggedIn(STORED_PRECISE + preciseAddon());
+  try {
+    expect(await s.run("return #loadCalls == 1 and loadCalls[1]")).toBe("MinMaxQuest_Precise");
+    expect(await s.printed()).toBe("");
+    await s.cmd("debug prof");
+    expect(await s.printed()).toMatch(/\nMinMaxQuest: precise: loaded in [\d.]+ ms, -?\d+ kB, \d+ light fallback\(s\)$/);
+    expect(await s.run("return MinMaxQuestCharDB.pathing")).toBe("precise");
+  } finally {
+    s.close();
+  }
+});
+
+it("a stored precise setting that fails at login runs light and stays stored", async () => {
+  const s = await loggedIn(`${STORED_PRECISE}
+C_AddOns = { LoadAddOn = function() return false, "DISABLED" end }`);
+  try {
+    expect(await s.printed()).toBe("MinMaxQuest: Precise pathing could not load (DISABLED): using Light");
+    expect(await s.run("return MinMaxQuestCharDB.pathing")).toBe("precise");
+  } finally {
+    s.close();
+  }
+});
+
+it("refuses precise data that does not match the passages", async () => {
+  const s = await loggedIn(STORED_PRECISE + preciseAddon(`data.source.passagesStamp = "other"`));
+  try {
+    const printed = await s.printed();
+    expect(printed).toContain("MinMaxQuest: Precise pathing could not load (");
+    expect(printed).toContain("does not match passages");
+  } finally {
+    s.close();
+  }
+});
+
+it("a precise error is reported once and the arrow keeps the light aim", async () => {
+  const arrowTexts = async (s: Awaited<ReturnType<typeof loggedIn>>) => {
+    await s.run("player = { 1004, 2006 }; now = 101");
+    await s.event(`"QUEST_ACCEPTED", 101`);
+    await s.tick();
+    await s.run("player = { 1008, 2012 }; now = 102");
+    await s.tick();
+    return (await s.calls()).filter((c) => c.startsWith("font|SetText|"));
+  };
+  const light = await loggedIn();
+  const s = await loggedIn(STORED_PRECISE + preciseAddon(`for i = 1, #data.grids[1].rows do data.grids[1].rows[i] = "!" end`));
+  try {
+    const expected = await arrowTexts(light);
+    expect(await s.run("return MinMaxQuestCharDB.pathing")).toBe("precise");
+    const printed = await s.printed();
+    expect(printed.split("\n")).toHaveLength(1);
+    expect(printed).toContain("MinMaxQuest: ");
+    expect(printed).toContain("decodeRow");
+    expect(await arrowTexts(s)).toEqual(expected);
+    expect(await s.printed()).toBe("");
+  } finally {
+    light.close();
+    s.close();
+  }
+});
+
+it("an expired precise source shows in the banner and precise keeps running", async () => {
+  const s = await loggedIn(PANEL_FAKES + STORED_PRECISE + preciseAddon(`data.source.expiresOn = "2026-11-01"`));
+  try {
+    await s.cmd("");
+    const banner = (await s.calls()).filter((c) => c.startsWith("font|SetText|Expired data: ")).pop();
+    expect(banner).toBe("font|SetText|Expired data: PRECISE");
+    expect(await s.run("return MinMaxQuestCharDB.pathing")).toBe("precise");
+    await s.printed();
+    await s.cmd("debug prof");
+    expect(await s.printed()).toContain("precise: loaded in");
+  } finally {
+    s.close();
+  }
+});
+
+it("switching back to light keeps the data loaded and says it stays in memory", async () => {
+  const s = await loggedIn(PANEL_FAKES + STORED_PRECISE + preciseAddon());
+  try {
+    await openNavigation(s);
+    await s.printed();
+    await s.run(`scripts["MinMaxQuestPathinglight.OnClick"](nil, "LeftButton")`);
+    expect(await s.printed()).toBe("MinMaxQuest: Light pathing on: the precise data stays in memory until you reload the UI");
+    expect(await s.run("return MinMaxQuestCharDB.pathing")).toBe("light");
+    await s.run(`scripts["MinMaxQuestPathinglight.OnClick"](nil, "LeftButton")`);
+    expect(await s.printed()).toBe("");
+    await s.run(`scripts["MinMaxQuestPathingprecise.OnClick"](nil, "LeftButton")`);
+    expect(await s.printed()).toBe("");
+    expect(await s.run("return MinMaxQuestCharDB.pathing .. #loadCalls")).toBe("precise1");
   } finally {
     s.close();
   }

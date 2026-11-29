@@ -1,12 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { CONSTANTS } from "../src/core/constants";
 import type { WorldPos } from "../src/core/geometry";
+import { resetReports, setReportSink } from "../src/core/report";
 import { loadCharDb } from "../src/core/storage";
+import { PASSAGES } from "../src/data/generated/passages";
 import { TRAVEL, type TravelData } from "../src/data/generated/travel";
 import type { QuestInfo, QuestRepository } from "../src/data/questRepository";
-import type { PlayerSnapshot } from "../src/game/engine";
-import { createRouting, passagesFor, travelSpeed } from "../src/game/routing";
-import { passageRuns } from "../src/travel/passages";
+import { pullIndex, type PlayerSnapshot } from "../src/game/engine";
+import { createRouting, graphKey, passagesFor, travelSpeed } from "../src/game/routing";
+import type { TravelContext } from "../src/travel/graph";
+import { passageRuns, type ViaStep } from "../src/travel/passages";
+import { passagesStamp } from "../src/travel/preciseCodec";
+import type { PreciseData } from "../src/travel/preciseData";
+import { checkPrecise } from "../src/travel/regionWalk";
 
 const at = (x: number): WorldPos => ({ continent: 0, x, y: 0 });
 
@@ -234,5 +240,116 @@ describe("hearth penalty by mode", () => {
     expect(routing.timeTo(withHearth())?.(home)).toBeCloseTo(
       CONSTANTS.hearthCastSec.value + CONSTANTS.completionHearthPenaltySec.value,
     );
+  });
+});
+
+// Every cell of every PASSAGES map open in the 8 directions: in-region walks follow the 16 yd grid.
+function openGrid(): PreciseData {
+  const allSteps = (255).toString(36);
+  return checkPrecise(
+    {
+      source: {
+        name: "Shortest Path Forever navmesh", commit: "test", passagesStamp: passagesStamp(PASSAGES), cellYards: 16, verifiedOn: "2026-11-29", expiresOn: "2026-12-29",
+      },
+      grids: PASSAGES.maps.map((map) => ({
+        continent: map.continent, minX: map.minX, minY: map.minY, cellYards: map.cellYards / 2, swim: 3, cols: map.cols * 2,
+        rows: Array.from({ length: map.rows.length * 2 }, () => `${allSteps}*${(map.cols * 2).toString(36)}`),
+      })),
+    },
+    PASSAGES,
+  );
+}
+
+describe("routing precise pathing", () => {
+  const ek = (x: number, y: number): WorldPos => ({ continent: 0, x, y });
+  // Both in passages region 551.
+  const start = ek(1000, 2000);
+  const near = ek(1090, 2090);
+  const open = openGrid();
+  let reported: string[] = [];
+
+  beforeEach(() => {
+    reported = [];
+    resetReports();
+    setReportSink((line) => reported.push(line));
+  });
+
+  const precisely = () => {
+    let precise: PreciseData | null = open;
+    const routing = createRouting(repo, loadCharDb(null), () => [near], TRAVEL, null, null, () => precise);
+    return { routing, setPrecise: (next: PreciseData | null) => (precise = next) };
+  };
+
+  it("precise passages change in-region times", () => {
+    const light = createRouting(repo, loadCharDb(null), () => [near], TRAVEL).timeTo(snapshot(start))?.(near);
+    const { routing } = precisely();
+    const precise = routing.timeTo(snapshot(start))?.(near);
+    if (light == null || precise == null) throw new Error("no time");
+    expect(precise).toBeLessThan(light);
+  });
+
+  it("switching back to light gives light times", () => {
+    const light = createRouting(repo, loadCharDb(null), () => [near], TRAVEL).timeTo(snapshot(start))?.(near);
+    const { routing, setPrecise } = precisely();
+    const precise = routing.timeTo(snapshot(start))?.(near);
+    setPrecise(null);
+    expect(routing.timeTo(snapshot(start))?.(near)).toBe(light);
+    expect(precise).not.toBe(light);
+  });
+
+  it("keeps one precise Passages per precise data", () => {
+    const precise = passagesFor(TRAVEL, open);
+    expect(passagesFor(TRAVEL, open)).toBe(precise);
+    expect(precise).not.toBe(passagesFor(TRAVEL));
+    expect(passagesFor(TRAVEL, openGrid())).not.toBe(precise);
+  });
+
+  it("a precise walk that cannot be built reports once and keeps the light passages", () => {
+    const broken: PreciseData = { ...open, grids: [] };
+    expect(passagesFor(TRAVEL, broken)).toBe(passagesFor(TRAVEL));
+    expect(passagesFor(TRAVEL, broken)).toBe(passagesFor(TRAVEL));
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain("no grid for continent");
+  });
+
+  it("keys the graph by the pathing mode", () => {
+    const ctx: TravelContext = { speed: 7, knownTaxiNodes: new Set(), faction: "A", hearth: { ready: false, pos: null }, hearthPenaltySec: 0 };
+    expect(graphKey(ctx, [1], true)).not.toBe(graphKey(ctx, [1], false));
+  });
+
+  const step = (x: number, y: number, region: number): ViaStep => ({ pos: ek(x, y), rest: 0, region });
+  // Two grid turns in the start region, then a choke into region 636 and one beyond.
+  const via = [step(1020, 1980, 551), step(1040, 1960, 551), step(1060, 1940, 636), step(1080, 1920, 608)];
+  const goal = ek(1100, 1900);
+
+  it("light pull is pullIndex and light skipAhead keeps the index", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [near], TRAVEL);
+    expect(routing.pull(start, via, goal)).toBe(pullIndex(start, via, goal));
+    expect(routing.skipAhead(start, via, goal, 1)).toBe(1);
+  });
+
+  it("precise pull aims at the farthest step in sight up to the first choke", () => {
+    const { routing } = precisely();
+    expect(routing.pull(start, via, goal)).toBe(2);
+    expect(routing.pull(start, via.slice(0, 2), goal)).toBe(2);
+    expect(routing.pull(start, [], goal)).toBe(0);
+  });
+
+  it("precise pull aims at the first step without sight or region", () => {
+    const { routing } = precisely();
+    const closed: PreciseData = { ...open, grids: open.grids.map((grid) => ({ ...grid, rows: grid.rows.map(() => `-*${grid.cols.toString(36)}`) })) };
+    const blind = createRouting(repo, loadCharDb(null), () => [near], TRAVEL, null, null, () => closed);
+    expect(blind.pull(start, via, goal)).toBe(0);
+    expect(routing.pull(ek(Number.NaN, 0), via, goal)).toBe(0);
+    expect(reported).toEqual([]);
+  });
+
+  it("precise skipAhead moves on once the next aim is in sight, never past the first choke", () => {
+    const { routing } = precisely();
+    expect(routing.skipAhead(start, via, goal, 0)).toBe(1);
+    expect(routing.skipAhead(start, via, goal, 1)).toBe(2);
+    expect(routing.skipAhead(start, via, goal, 2)).toBe(2);
+    expect(routing.skipAhead(start, via.slice(0, 2), goal, 1)).toBe(2);
+    expect(routing.skipAhead(start, via.slice(0, 2), goal, 2)).toBe(2);
   });
 });

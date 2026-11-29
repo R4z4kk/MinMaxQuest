@@ -18,6 +18,9 @@ declare const Enum: {
 };
 declare function GetTime(): number;
 declare function debugprofilestop(): number;
+type WowLoadAddOn = (this: void, name: string) => LuaMultiReturn<[boolean, string | null]>;
+declare const C_AddOns: { LoadAddOn: WowLoadAddOn | null } | null;
+declare const LoadAddOn: WowLoadAddOn | null;
 declare function UnitOnTaxi(unit: string): boolean;
 declare function UnitIsGhost(unit: string): boolean;
 declare function UnitIsDeadOrGhost(unit: string): boolean;

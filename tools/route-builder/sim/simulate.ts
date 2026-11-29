@@ -120,7 +120,7 @@ export function travelView(s: SimState, world: World, travel: TravelData = TRAVE
     hearth: { ready: s.seconds >= s.hearth.readyAt, pos: s.hearth.pos },
     hearthPenaltySec: CONSTANTS.hearthPenaltySec.value,
   };
-  const key = graphKey(ctx, [...s.knownTaxi].sort((a, b) => a - b));
+  const key = graphKey(ctx, [...s.knownTaxi].sort((a, b) => a - b), false);
   let byKey = graphs.get(travel);
   if (byKey == null) {
     byKey = new Map();

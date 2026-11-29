@@ -6,11 +6,13 @@ import { applyLanguage, t } from "./core/l10n";
 import { guard, isDisabled, reportOnce } from "./core/report";
 import { pruneAccessState } from "./access/chains";
 import { loadAccountDb, loadCharDb, type AccountDb, type CharDb } from "./core/storage";
+import { PASSAGES } from "./data/generated/passages";
 import { TRAVEL } from "./data/generated/travel";
 import { createQuestRepository, type QuestInfo, type QuestRepository, type RepoResult } from "./data/questRepository";
 import { createCommands } from "./game/commands";
-import { createEngine, describeTarget, pullIndex, sameKey, targetQuest, type Engine } from "./game/engine";
+import { createEngine, describeTarget, sameKey, targetQuest, type Engine, type EngineDeps } from "./game/engine";
 import { clientItemName, createPlayerState, HEARTHSTONE_SPELL_ID, itemCount, playerFaction, type PlayerStateReader } from "./game/playerState";
+import { loadPrecise, type AddonLoader } from "./game/precise";
 import { createPlaceFor, createPositions, createStarterLoot, mapToWorld, uiMapToWorld, worldToMap } from "./game/positions";
 import { clientSpellKnown, createPlanFor, createPlayerSkills, type PlayerSkills } from "./game/professions";
 import { createNeighbourFinder, type HbdMapData } from "./game/neighbours";
@@ -21,6 +23,7 @@ import { installMapPins } from "./map/pins";
 import { installPinButtons } from "./questlog/pinButtons";
 import { createRouteFollower, type RouteFollower } from "./route/follower";
 import { installAutoFly, pickTaxiLeg } from "./taxi/autoFly";
+import type { PreciseData } from "./travel/preciseData";
 import { createUi } from "./ui/ui";
 
 _G.MinMaxQuest = { version: "0.2.0-beta.2" };
@@ -49,6 +52,7 @@ interface Game {
   skills: PlayerSkills;
   quests(): QuestInfo[];
   refreshPins(): void;
+  pathingChanged(): void;
 }
 
 let accountDb: AccountDb | null = null;
@@ -83,6 +87,47 @@ function getRepository(): QuestRepository | null {
     return null;
   }
   return repoResult.repo;
+}
+
+// Loaded at most once per session: WoW cannot unload an addon, so Light keeps it until a reload.
+let precise: { data: PreciseData; ms: number; kb: number } | null = null;
+
+const addonLoader: AddonLoader = {
+  load(name) {
+    const load = C_AddOns?.LoadAddOn ?? LoadAddOn;
+    if (load == null) return { loaded: false, reason: "no LoadAddOn API" };
+    const [loaded, reason] = load(name);
+    return { loaded: loaded === true, reason: typeof reason === "string" ? reason : null };
+  },
+  global: (name) => _G[name],
+  clockMs: () => debugprofilestop(),
+  memoryKb: () => collectgarbage("count"),
+};
+
+function loadPreciseData(): boolean {
+  if (precise != null) return true;
+  const result = loadPrecise(addonLoader, PASSAGES);
+  if (!result.ok) {
+    print(`MinMaxQuest: ${t("preciseLoadFailed").replace("{reason}", result.reason)}`);
+    return false;
+  }
+  precise = { data: result.data, ms: result.ms, kb: result.kb };
+  return true;
+}
+
+// A stored Precise whose load failed at login runs light for the session.
+function activePrecise(): PreciseData | null {
+  return getDb().pathing === "precise" && precise != null ? precise.data : null;
+}
+
+function setPathing(mode: CharDb["pathing"]): void {
+  const charDb = getDb();
+  if (mode === "precise") charDb.pathing = loadPreciseData() ? "precise" : "light";
+  else {
+    if (charDb.pathing === "precise" && precise != null) print(`MinMaxQuest: ${t("preciseLightNote")}`);
+    charDb.pathing = "light";
+  }
+  game?.pathingChanged();
 }
 
 let arrow: ArrowApi | null = null;
@@ -183,13 +228,22 @@ function toggleAll(): void {
   setAllHidden(!getDb().hidden && ui.isShown());
 }
 
-const ui = createUi({ db: () => getDb(), account: () => getAccountDb(), game: () => start(), arrow: () => getArrow(), hideAll: () => setAllHidden(true) });
+const ui = createUi({
+  db: () => getDb(),
+  account: () => getAccountDb(),
+  game: () => start(),
+  arrow: () => getArrow(),
+  hideAll: () => setAllHidden(true),
+  setPathing: (mode) => setPathing(mode),
+  preciseSource: () => activePrecise()?.source ?? null,
+});
 
 const commands = createCommands({
   repository: () => getRepository(),
   arrow: () => getArrow(),
   game: () => start(),
   toggleWindow: () => toggleAll(),
+  precise: () => precise,
 });
 
 function tick(current: Game): void {
@@ -217,6 +271,7 @@ function start(): Game | null {
   const repo = getRepository();
   if (repo == null) return null;
   const charDb = getDb();
+  if (charDb.pathing === "precise") loadPreciseData();
   const player = createPlayerState(_G.LibQuestieDB as LibQuestieDBApi, charDb);
   const skills = createPlayerSkills(() => {
     const known = clientSpellKnown();
@@ -235,7 +290,7 @@ function start(): Game | null {
   const routing = createRouting(repo, charDb, positionsFor, TRAVEL, {
     maps: () => neighbours.around(C_Map.GetBestMapForUnit("player")),
     zoneOf: (uiMapId) => neighbours.zoneOf(uiMapId),
-  }, planFor);
+  }, planFor, () => activePrecise());
   const spf = createSpf({
     api: () => readSpfApi(),
     toMap: (pos) => worldToMap(pos),
@@ -255,32 +310,31 @@ function start(): Game | null {
     planFor,
     starterLoot: createStarterLoot(repo, mapToWorld(repo), (itemId) => clientItemName(itemId) ?? repo.itemName(itemId)),
   });
-  const engine = createEngine(
-    {
-      now: () => GetTime(),
-      readPlayer: () => player.read(),
-      readPosition: () => playerPosition(),
-      completion: (snap) => routing.completion(snap),
-      // A failing route disables itself once; the engine then falls back to completion.
-      route: (snap) => guard("route", () => follower.targets(snap)) ?? null,
-      firstHop: (target) => hopFor(target),
-      getQuest: (id) => repo.get(id),
-      allQuests: () => routing.quests(),
-      onTargets: (_list, current) => {
-        commands.targetChanged(current);
-        syncArrow();
-      },
-      onTaxi: () => UnitOnTaxi("player") === true,
-      clockMs: () => debugprofilestop(),
-      // A failing passage lookup disables itself once; the arrow then walks straight.
-      walkVia: (from, goal) => guard("passages", () => routing.walkVia(from, goal)),
-      regionAt: (pos) => guard("passages", () => routing.regionAt(pos)),
-      pull: (pos, via, goal) => pullIndex(pos, via, goal),
-      skipAhead: (_pos, _via, _goal, index) => index,
-      walkEachRegion: false,
+  const deps: EngineDeps = {
+    now: () => GetTime(),
+    readPlayer: () => player.read(),
+    readPosition: () => playerPosition(),
+    completion: (snap) => routing.completion(snap),
+    // A failing route disables itself once; the engine then falls back to completion.
+    route: (snap) => guard("route", () => follower.targets(snap)) ?? null,
+    firstHop: (target) => hopFor(target),
+    getQuest: (id) => repo.get(id),
+    allQuests: () => routing.quests(),
+    onTargets: (_list, current) => {
+      commands.targetChanged(current);
+      syncArrow();
     },
-    charDb,
-  );
+    onTaxi: () => UnitOnTaxi("player") === true,
+    clockMs: () => debugprofilestop(),
+    // A failing passage lookup disables itself once; the arrow then walks straight.
+    walkVia: (from, goal) => guard("passages", () => routing.walkVia(from, goal)),
+    regionAt: (pos) => guard("passages", () => routing.regionAt(pos)),
+    // Precise errors are caught inside routing: they never disable the passages or the engine.
+    pull: (pos, via, goal) => routing.pull(pos, via, goal),
+    skipAhead: (pos, via, goal, index) => routing.skipAhead(pos, via, goal, index),
+    walkEachRegion: activePrecise() != null,
+  };
+  const engine = createEngine(deps, charDb);
   const mapPins = guard("mapPins", () =>
     installMapPins({
       db: charDb,
@@ -305,6 +359,11 @@ function start(): Game | null {
     skills,
     quests: () => routing.quests(),
     refreshPins: () => mapPins?.refresh(),
+    // The engine reads walkEachRegion at call time; the new graph key rebuilds the graph on this refresh.
+    pathingChanged() {
+      deps.walkEachRegion = activePrecise() != null;
+      engine.refreshTargets(true);
+    },
   };
   game = started;
   const refreshPins = guard("pinButtons", () =>

@@ -5,6 +5,7 @@ import { t } from "../core/l10n";
 import { guard } from "../core/report";
 import type { QuestRepository } from "../data/questRepository";
 import type { Target } from "../targets/completion";
+import { preciseFallbacks } from "../travel/regionWalk";
 import { setBuildOverride } from "./buildOverride";
 import { describeTarget, targetQuest, type Engine } from "./engine";
 
@@ -21,6 +22,8 @@ export interface CommandContext {
   arrow(): ArrowApi;
   game(): CommandGame | null;
   toggleWindow(): void;
+  // Load cost of the precise data, null until it is loaded.
+  precise(): { ms: number; kb: number } | null;
 }
 
 export interface Commands {
@@ -168,11 +171,16 @@ export function createCommands(ctx: CommandContext): Commands {
 
   const profileCommand = (game: CommandGame): void => {
     const { first, last } = game.engine.profile();
-    if (first == null || last == null) {
-      say(t("profileNone"));
-      return;
-    }
-    say(t("profile").replace("{last}", last.toFixed(1)).replace("{first}", first.toFixed(1)));
+    if (first == null || last == null) say(t("profileNone"));
+    else say(t("profile").replace("{last}", last.toFixed(1)).replace("{first}", first.toFixed(1)));
+    const precise = ctx.precise();
+    if (precise == null) return;
+    say(
+      t("profilePrecise")
+        .replace("{ms}", precise.ms.toFixed(1))
+        .replace("{kb}", String(Math.round(precise.kb)))
+        .replace("{fallbacks}", String(preciseFallbacks())),
+    );
   };
 
   const withGame = (run: (game: CommandGame) => void): void => {
