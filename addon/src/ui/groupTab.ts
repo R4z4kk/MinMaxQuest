@@ -4,7 +4,7 @@ import type { CharDb } from "../core/storage";
 import { GROUP_FINDER } from "../data/generated/groupFinder";
 import type { QuestRepository } from "../data/questRepository";
 import type { Engine } from "../game/engine";
-import { clientQuestTitle } from "../game/playerState";
+import { clientQuestTitle, questObjectives } from "../game/playerState";
 import { openInLog, togglePin } from "./completionTab";
 import { createGroupFinderButton, questTagged, writeMessage, type GroupFinderButton } from "./groupFinderButton";
 import { groupLines, type GroupLine, type GroupSection } from "./groupModel";
@@ -19,6 +19,8 @@ export interface GroupDeps {
   engine: Engine;
   repo: QuestRepository;
   areaName(areaId: number): string | null;
+  // Areas of the dungeon the player is in, null outside one.
+  here(): Set<number> | null;
 }
 
 const LIST_HEIGHT = WINDOW_HEIGHT - CONTENT_TOP;
@@ -28,6 +30,7 @@ const GUTTER = 6;
 const ROW_WIDTH = WINDOW_WIDTH - GUTTER;
 const INNER = ROW_WIDTH - 2 * PAD;
 const QUEST_INDENT = 14;
+const OBJECTIVE_INDENT = 2 * QUEST_INDENT;
 const FIND_ROOM = 44;
 const WHEEL_LINES = 3;
 
@@ -36,7 +39,17 @@ interface Row {
   left: WowFontString;
   header: SectionHeader;
   find: Button;
+  map: Button;
   line: GroupLine | null;
+}
+
+// OpenMap shows the dungeon map when the world map opens inside one (its dungeonInside option).
+function openDungeonMap(): void {
+  if (InCombatLockdown()) {
+    print(`MinMaxQuest: ${t("dungeonMapCombat")}`);
+    return;
+  }
+  if (WorldMapFrame?.IsShown() !== true) ToggleWorldMap?.();
 }
 
 export function createGroupTab(deps: GroupDeps): TabView {
@@ -50,7 +63,10 @@ export function createGroupTab(deps: GroupDeps): TabView {
   let offset = 0;
   const open = new Set<GroupSection>(["dungeons", "elites"]);
 
-  const searchOf = (line: GroupLine | null) => (line == null || line.kind === "section" ? null : line.search);
+  // Inside a dungeon its map replaces the group finder.
+  const searchOf = (line: GroupLine | null) =>
+    line == null || line.kind === "section" || line.kind === "objective" || (line.kind === "dungeon" && line.here) ? null : line.search;
+  const hasMap = (line: GroupLine | null): boolean => line?.kind === "dungeon" && line.here && OpenMapAPI != null;
 
   const bind = (row: Row, line: GroupLine | null): void => {
     row.line = line;
@@ -63,6 +79,8 @@ export function createGroupTab(deps: GroupDeps): TabView {
     row.left.Hide();
     if (searchOf(line) == null) row.find.frame.Hide();
     else row.find.frame.Show();
+    if (hasMap(line)) row.map.frame.Show();
+    else row.map.frame.Hide();
     if (line.kind === "section") {
       row.header.set(line.label, `${line.count} ${line.open ? GLYPH.dropdown : GLYPH.current}`);
       row.header.frame.Show();
@@ -75,6 +93,13 @@ export function createGroupTab(deps: GroupDeps): TabView {
       row.left.SetWidth(INNER - FIND_ROOM);
       row.left.SetText(line.name);
       paint(row.left, COLOR.title);
+      return;
+    }
+    if (line.kind === "objective") {
+      row.left.SetPoint("LEFT", row.frame, "LEFT", PAD + OBJECTIVE_INDENT, 0);
+      row.left.SetWidth(INNER - OBJECTIVE_INDENT);
+      row.left.SetText(line.objective.text);
+      paint(row.left, line.objective.done ? COLOR.done : COLOR.sub);
       return;
     }
     const indent = line.search == null ? QUEST_INDENT : 0;
@@ -102,6 +127,8 @@ export function createGroupTab(deps: GroupDeps): TabView {
       questTitle: (id) => clientQuestTitle(id),
       zoneName: (areaId) => deps.areaName(areaId),
       open,
+      here: deps.here(),
+      objectives: (id) => questObjectives(id),
     });
     offset = clampOffset(offset);
     bindAll();
@@ -114,7 +141,7 @@ export function createGroupTab(deps: GroupDeps): TabView {
 
   const clickRow = (row: Row, right: boolean): void => {
     const line = row.line;
-    if (line == null || line.kind === "dungeon") return;
+    if (line == null || line.kind === "dungeon" || line.kind === "objective") return;
     if (line.kind === "section") {
       if (open.has(line.section)) open.delete(line.section);
       else open.add(line.section);
@@ -163,7 +190,18 @@ export function createGroupTab(deps: GroupDeps): TabView {
     find.frame.SetFrameLevel(frame.GetFrameLevel() + 2);
     find.frame.SetScript("OnEnter", () => guard(UI_FEATURE, () => hoverFind(row)));
     find.frame.SetScript("OnLeave", () => guard(UI_FEATURE, () => GameTooltip.Hide()));
-    const row: Row = { frame, left, header, find, line: null };
+    const map = button(frame, `${name}Map`, t("dungeonMap"), () => openDungeonMap());
+    map.frame.SetPoint("RIGHT", frame, "RIGHT", -PAD, 0);
+    map.frame.SetFrameLevel(frame.GetFrameLevel() + 2);
+    map.frame.SetScript("OnEnter", () =>
+      guard(UI_FEATURE, () => {
+        GameTooltip.SetOwner(map.frame, "ANCHOR_RIGHT");
+        GameTooltip.SetText(t("dungeonMapTip"));
+        GameTooltip.Show();
+      }),
+    );
+    map.frame.SetScript("OnLeave", () => guard(UI_FEATURE, () => GameTooltip.Hide()));
+    const row: Row = { frame, left, header, find, map, line: null };
     onRowClick(frame, () => clickRow(row, false), () => clickRow(row, true));
     onWheel(frame);
     return row;

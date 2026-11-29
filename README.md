@@ -49,7 +49,8 @@
 - **Moving it:** drag it with the left mouse button while it is unlocked (the default on a new character). The position is saved. Tick **Lock arrow** in Settings › Navigation (or `/mmq arrow lock`) to freeze it; a locked arrow lets clicks through. `/mmq arrow move` unlocks it. No frame is ever drawn around it. An unlocked arrow with no target stays hidden until you untick **Lock arrow** or use `/mmq arrow move`, which also shows everything again.
 - **Quest item button:** when the arrow's quest has a usable item in your bags (the item the quest giver hands you, then the items the quest requires), a square button with its icon, count, cooldown and tooltip appears to the right of the arrow. It goes away once the quest only needs turning in. Click it to use the item (on release). Works in the Quest and Completion tabs. It is movable on its own: click and drag the icon while the arrow is unlocked, out of combat; its position is saved per character. **Lock arrow** locks it too. A change asked for in combat (new item, lock) is applied when combat ends.
 - **Corpse run:** while dead at your body the arrow hides, silently. Once you release as a ghost it points to your corpse, overriding every other target. If the corpse position is unknown it hides and says so once.
-- **When it hides:** in instances, during flights, and when there is no target.
+- **Inside a dungeon:** the game gives addons no position there, so the arrow shows no direction. It shows the dungeon name and how many of its quests are complete ("The Deadmines: 1/3 quests, see the Group tab"). Once you are outside again, the guide picks up where it left off.
+- **When it hides:** in raids and battlegrounds, during flights, and when there is no target.
 - **Performance:** at most 30 updates per second. Route refreshes are batched: at most one every 2 seconds, skipped while standing still or flying, and immediate when an objective changes.
 
 ### Targeting
@@ -97,6 +98,8 @@
   - right-click writes a ready message in the chat box ("LFG The Deadmines: …" or "LFG <quest> (<zone>)"). Nothing is sent: pick the channel and press Enter;
   - with no group finder filter for the zone, or in combat, the button only writes the message.
 - The game does not let addons create a group finder listing, so the tab searches but never lists you.
+- **Inside a dungeon:** the tab opens by itself. That dungeon comes first, with each quest's objectives and their counts from the quest log ("Defias Pillager slain: 3/10"), shown in green once done. With [OpenMap](https://github.com/openmap-world/openmap) installed, the LFG button is replaced by a **Map** button that opens OpenMap's map of the dungeon (out of combat).
+- **OpenMap card (optional):** with OpenMap installed, its dungeon card gets a MinMaxQuest section that lists the quests and objectives of the dungeon you are in.
 - Click a quest to focus or release it, right-click to open it in the quest log. Both sections collapse and the list scrolls with the mouse wheel.
 - Group finder activities come from the game's GroupFinderActivity data (wago.tools, dated, see Data and safety).
 
@@ -177,6 +180,7 @@
 - WoW: Forever (Interface 16001)
 - [QuestieDB](https://github.com/Questie/QuestieDB)
 - Optional: [Shortest Path Forever](https://github.com/cjber/shortest-path-forever), for trip checks on walks
+- Optional: [OpenMap](https://github.com/openmap-world/openmap), for the dungeon map button and the quest section on its dungeon cards
 
 ## Roadmap
 

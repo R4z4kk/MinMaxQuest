@@ -2,6 +2,7 @@ import { type CharDb } from "../core/storage";
 import { currentLocale, t } from "../core/l10n";
 import { formatDistance, distance, heading, type WorldPos } from "../core/geometry";
 import { isDisabled, reportOnce } from "../core/report";
+import { plain } from "../core/secret";
 
 // pos null: a step without a place (craft, fish); only the label shows.
 export interface ArrowTarget {
@@ -25,7 +26,10 @@ const ARROW_SIZE = 44;
 const KM_MARKER = 1e9;
 
 export function playerPosition(): WorldPos | null {
-  const [x, y, , instance] = UnitPosition("player");
+  const [rawX, rawY, , rawInstance] = UnitPosition("player");
+  const x = plain(rawX);
+  const y = plain(rawY);
+  const instance = plain(rawInstance);
   if (x == null || y == null || instance == null) return null;
   return { continent: instance, x, y };
 }
@@ -80,8 +84,11 @@ export function createArrow(db: CharDb): ArrowApi {
       frame.Show();
       return;
     }
-    const [x, y, , instance] = UnitPosition("player");
-    const facing = GetPlayerFacing();
+    const [rawX, rawY, , rawInstance] = UnitPosition("player");
+    const x = plain(rawX);
+    const y = plain(rawY);
+    const instance = plain(rawInstance);
+    const facing = plain(GetPlayerFacing());
     if (x == null || y == null || instance == null || facing == null) {
       applyVisibility(placing);
       return;

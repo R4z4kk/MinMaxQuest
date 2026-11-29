@@ -131,6 +131,33 @@ it("hides the arrow on a taxi and shows it again after landing", async () => {
   }
 });
 
+it("shows the dungeon quests' progress without a direction inside a dungeon, and the route again outside", async () => {
+  const s = await loggedIn(`quests[101].zoneOrSort = 1581
+    OpenMapAPI = { RegisterDungeonSection = function(owner, fn) section = { owner, fn } end }`);
+  try {
+    await s.run(`logQuests = { 101 }
+      objectives[101] = { { finished = false, text = "Defias slain: 0/5" } }
+      instance = { 36, "The Deadmines" }
+      issecretvalue = function(v) return v == player[1] or v == player[2] end`);
+    await s.event(`"QUEST_LOG_UPDATE"`);
+    await s.event(`"PLAYER_ENTERING_WORLD"`);
+    await s.clearCalls();
+    await s.tick();
+    expect(await s.calls()).toContain("font|SetText|The Deadmines: 0/1 quests, see the Group tab");
+    expect(await s.printed()).toBe("");
+    expect(await s.run(`local title, lines = section[2](); return section[1] .. "|" .. title .. "|" .. table.concat(lines, ";")`)).toBe(
+      "MinMaxQuest|MinMaxQuest: The Deadmines||cffffd100Second|r;|cffd9d9d9  - Defias slain: 0/5|r",
+    );
+    await s.run("instance = nil; issecretvalue = function() return false end");
+    await s.event(`"PLAYER_ENTERING_WORLD"`);
+    await s.clearCalls();
+    await s.tick();
+    expect((await s.calls()).some((c) => c.includes("The Deadmines:"))).toBe(false);
+  } finally {
+    s.close();
+  }
+});
+
 it("prints the refresh durations", async () => {
   const s = await session();
   try {

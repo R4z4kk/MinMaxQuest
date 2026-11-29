@@ -22,10 +22,17 @@ export interface GroupQuest {
   complete: boolean;
 }
 
+export interface GroupObjective {
+  text: string;
+  done: boolean;
+}
+
+// here: the dungeon the player is in; its quests list their objectives.
 export type GroupLine =
   | { kind: "section"; section: GroupSection; label: string; count: number; open: boolean }
-  | { kind: "dungeon"; name: string; search: GroupSearch }
-  | { kind: "quest"; quest: GroupQuest; search: GroupSearch | null };
+  | { kind: "dungeon"; name: string; here: boolean; search: GroupSearch }
+  | { kind: "quest"; quest: GroupQuest; search: GroupSearch | null }
+  | { kind: "objective"; objective: GroupObjective };
 
 export interface GroupInputs {
   inLog: Set<number>;
@@ -36,6 +43,9 @@ export interface GroupInputs {
   questTitle(questId: number): string | null;
   zoneName(areaId: number): string | null;
   open: Set<GroupSection>;
+  // Areas of the dungeon the player is in, null outside one.
+  here: Set<number> | null;
+  objectives(questId: number): GroupObjective[];
 }
 
 function message(template: string, name: string, extra: string, field: "{quests}" | "{zone}"): string {
@@ -65,16 +75,19 @@ export function groupLines(data: GroupFinderData, input: GroupInputs): GroupLine
   }
 
   const lines: GroupLine[] = [];
-  const named = [...dungeons.keys()].map((areaId) => ({ areaId, name: input.zoneName(areaId) ?? `#${areaId}` }));
-  named.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const named = [...dungeons.keys()].map((areaId) => ({ areaId, name: input.zoneName(areaId) ?? `#${areaId}`, here: input.here?.has(areaId) === true }));
+  named.sort((a, b) => (a.here !== b.here ? (a.here ? -1 : 1) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const dungeonsOpen = input.open.has("dungeons");
   lines.push({ kind: "section", section: "dungeons", label: t("dungeons"), count: named.length, open: dungeonsOpen });
   if (dungeonsOpen) {
-    for (const { areaId, name } of named) {
+    for (const { areaId, name, here } of named) {
       const quests = dungeons.get(areaId) ?? [];
       const text = message(t("groupMessageDungeon"), name, quests.map((q) => q.name).join(", "), "{quests}");
-      lines.push({ kind: "dungeon", name, search: { category: data.dungeonCategory, activities: data.dungeons[areaId] ?? [], message: text } });
-      for (const quest of quests) lines.push({ kind: "quest", quest, search: null });
+      lines.push({ kind: "dungeon", name, here, search: { category: data.dungeonCategory, activities: data.dungeons[areaId] ?? [], message: text } });
+      for (const quest of quests) {
+        lines.push({ kind: "quest", quest, search: null });
+        if (here) for (const objective of input.objectives(quest.questId)) lines.push({ kind: "objective", objective });
+      }
     }
   }
   const elitesOpen = input.open.has("elites");
@@ -89,4 +102,38 @@ export function groupLines(data: GroupFinderData, input: GroupInputs): GroupLine
     }
   }
   return lines;
+}
+
+// Quests of the dungeon the player is in, done meaning ready to turn in.
+export function dungeonProgress(input: Pick<GroupInputs, "inLog" | "complete" | "getQuest" | "here">): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const id of input.inLog) {
+    const zone = input.getQuest(id)?.zoneAreaId ?? null;
+    if (zone == null || input.here?.has(zone) !== true) continue;
+    total++;
+    if (input.complete(id)) done++;
+  }
+  return { done, total };
+}
+
+// OpenMapAPI.RegisterDungeonSection shows at most 40 lines (OpenMap/API.lua).
+const SECTION_MAX_LINES = 40;
+const DONE_COLOR = "|cff7fbf7f";
+const OPEN_COLOR = "|cffd9d9d9";
+const QUEST_COLOR = "|cffffd100";
+const COLOR_END = "|r";
+
+// The quests and objectives of the dungeon the player is in, for OpenMap's dungeon card.
+export function hereLines(lines: GroupLine[]): string[] {
+  const out: string[] = [];
+  let inside = false;
+  for (const line of lines) {
+    if (line.kind === "dungeon") inside = line.here;
+    else if (line.kind === "section") inside = false;
+    else if (!inside) continue;
+    else if (line.kind === "quest") out.push((line.quest.complete ? DONE_COLOR : QUEST_COLOR) + line.quest.name + COLOR_END);
+    else out.push((line.objective.done ? DONE_COLOR : OPEN_COLOR) + "  - " + line.objective.text + COLOR_END);
+  }
+  return out.slice(0, SECTION_MAX_LINES);
 }

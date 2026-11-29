@@ -6,6 +6,13 @@ declare function GetCursorPosition(): LuaMultiReturn<[number, number]>;
 declare const UIParent: WowFrame;
 declare function UnitPosition(unit: string): LuaMultiReturn<[number, number, number, number] | []>;
 declare function GetPlayerFacing(): number | null;
+declare function IsInInstance(): LuaMultiReturn<[boolean, string]>;
+declare function GetInstanceInfo(): LuaMultiReturn<[string, string, number, string, number, number, boolean, number]>;
+declare const ToggleWorldMap: ((this: void) => void) | null;
+// OpenMap's public API (OpenMap/API.lua), nil without OpenMap.
+declare const OpenMapAPI: {
+  RegisterDungeonSection: ((this: void, owner: string, fn: (this: void) => LuaMultiReturn<[string, string[]] | []>) => void) | null;
+} | null;
 declare function CreateFrame(kind: "Frame" | "Button", name: string | null, parent: WowFrame): WowFrame;
 declare function CreateFrame(kind: "Button", name: string, parent: WowFrame, template: "SecureActionButtonTemplate"): WowSecureButton;
 declare function CreateFrame(kind: "Cooldown", name: string, parent: WowFrame, template: "CooldownFrameTemplate"): WowCooldown;
@@ -78,6 +85,7 @@ interface WowQuestLogInfo {
 }
 
 interface WowQuestObjective {
+  text?: string;
   finished: boolean;
   numFulfilled?: number;
   numRequired?: number;

@@ -17,6 +17,7 @@ export interface GroupFinderInputs {
 export interface GroupFinderTables {
   dungeons: Record<number, number[]>;
   zones: Record<number, number>;
+  instances: Record<number, number[]>;
 }
 
 export interface GroupFinderNotes {
@@ -70,11 +71,13 @@ export function buildGroupFinder(input: GroupFinderInputs): { tables: GroupFinde
   const areaNames: Record<number, string> = {};
   const nameOf = new Map(areas.map((a) => [a.id, a.name]));
   const reached = new Set<number>();
+  const instances: Record<number, number[]> = {};
   const add = (areaId: number, mapId: number): void => {
     const ids = byMap.get(mapId);
     if (ids == null || instanceType.get(mapId) !== INSTANCE_PARTY) return;
     dungeons[areaId] = ids;
     areaNames[areaId] = nameOf.get(areaId) ?? "?";
+    instances[mapId] = [...(instances[mapId] ?? []), areaId].sort((a, b) => a - b);
     reached.add(mapId);
   };
   for (const area of areas) if (area.parent === 0) add(area.id, area.continent);
@@ -96,5 +99,5 @@ export function buildGroupFinder(input: GroupFinderInputs): { tables: GroupFinde
   }
 
   const dungeonMapsWithoutArea = [...byMap.keys()].filter((mapId) => !reached.has(mapId)).sort((a, b) => a - b);
-  return { tables: { dungeons, zones }, notes: { activityNames, areaNames, unmatchedZones, dungeonMapsWithoutArea } };
+  return { tables: { dungeons, zones, instances }, notes: { activityNames, areaNames, unmatchedZones, dungeonMapsWithoutArea } };
 }

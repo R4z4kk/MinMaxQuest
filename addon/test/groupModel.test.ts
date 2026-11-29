@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setLocale } from "../src/core/l10n";
 import { GROUP_FINDER, type GroupFinderData } from "../src/data/generated/groupFinder";
 import type { QuestInfo } from "../src/data/questRepository";
-import { groupLines, type GroupInputs, type GroupLine, type GroupSection } from "../src/ui/groupModel";
+import { dungeonProgress, groupLines, hereLines, type GroupInputs, type GroupLine, type GroupSection } from "../src/ui/groupModel";
 
 const DEADMINES = 1581;
 const MONASTERY = 796;
@@ -15,6 +15,7 @@ const DATA: GroupFinderData = {
   zoneCategory: 116,
   dungeons: { [DEADMINES]: [799], [MONASTERY]: [805, 827, 828, 829] },
   zones: { [WESTFALL]: 854 },
+  instances: { 36: [DEADMINES], 189: [MONASTERY] },
 };
 
 const QUESTS: Record<number, Partial<QuestInfo>> = {
@@ -37,13 +38,16 @@ function inputs(overrides: Partial<GroupInputs> = {}): GroupInputs {
     questTitle: (id) => (id === 1 ? "Bandanas (client)" : null),
     zoneName: (areaId) => ZONES[areaId] ?? null,
     open: new Set<GroupSection>(["dungeons", "elites"]),
+    here: null,
+    objectives: () => [],
     ...overrides,
   };
 }
 
 function describeLine(line: GroupLine): string {
   if (line.kind === "section") return `section ${line.section} ${line.count}${line.open ? "" : " closed"}`;
-  if (line.kind === "dungeon") return `dungeon ${line.name} ${line.search.category}:${line.search.activities.join(",")} "${line.search.message}"`;
+  if (line.kind === "objective") return `objective ${line.objective.text}${line.objective.done ? " done" : ""}`;
+  if (line.kind === "dungeon") return `dungeon${line.here ? " here" : ""} ${line.name} ${line.search.category}:${line.search.activities.join(",")} "${line.search.message}"`;
   const search = line.search == null ? "" : ` ${line.search.category}:${line.search.activities.join(",")} "${line.search.message}"`;
   return `quest ${line.quest.name}${line.quest.complete ? " done" : ""}${search}`;
 }
@@ -91,7 +95,33 @@ describe("groupLines", () => {
     expect(line.kind === "dungeon" ? line.search.message.length : 0).toBe(255);
   });
 
+  it("puts the dungeon the player is in first, with its quest objectives", () => {
+    const objectives = (id: number) => (id === 1 ? [{ text: "Red Silk Bandana: 3/10", done: false }, { text: "Defias slain: 5/5", done: true }] : []);
+    const lines = groupLines(DATA, inputs({ inLog: new Set([1, 3]), here: new Set([DEADMINES]), objectives }));
+    expect(lines.map(describeLine)).toEqual([
+      "section dungeons 2",
+      'dungeon here The Deadmines 2:799 "LFG The Deadmines: Bandanas (client)"',
+      "quest Bandanas (client)",
+      "objective Red Silk Bandana: 3/10",
+      "objective Defias slain: 5/5 done",
+      'dungeon Scarlet Monastery 2:805,827,828,829 "LFG Scarlet Monastery: In the Name of the Light"',
+      "quest In the Name of the Light",
+      "section elites 0",
+    ]);
+    expect(hereLines(lines)).toEqual([
+      "|cffffd100Bandanas (client)|r",
+      "|cffd9d9d9  - Red Silk Bandana: 3/10|r",
+      "|cff7fbf7f  - Defias slain: 5/5|r",
+    ]);
+  });
+
+  it("counts the quests of the dungeon the player is in", () => {
+    expect(dungeonProgress(inputs({ here: new Set([DEADMINES]) }))).toEqual({ done: 1, total: 2 });
+    expect(dungeonProgress(inputs())).toEqual({ done: 0, total: 0 });
+  });
+
   it("knows the Deadmines and Westfall in the generated data", () => {
+    expect(GROUP_FINDER.instances[36]).toContain(DEADMINES);
     expect(GROUP_FINDER.dungeons[DEADMINES]).toEqual([799]);
     expect(GROUP_FINDER.dungeons[MONASTERY]).toEqual([805, 827, 828, 829]);
     expect(GROUP_FINDER.zones[WESTFALL]).toBe(854);
