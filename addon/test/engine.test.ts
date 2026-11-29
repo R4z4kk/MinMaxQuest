@@ -463,6 +463,31 @@ describe("arrow through chokepoints", () => {
     expect(engine.arrowTarget()?.pos).toEqual(c2);
   });
 
+  it("passes a chokepoint whose far side never shows on the region map once the player walks away from it", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.region = () => 0;
+    world.via = twoChokes;
+    engine.refreshTargets(true);
+    moveTo(world, at(100, 40));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    moveTo(world, at(100, 45));
+    world.clock = 0.7;
+    engine.refreshTargets(false);
+    world.clock = 0.9;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(c1);
+    moveTo(world, at(110, 45));
+    world.clock = 1.1;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(c2);
+    moveTo(world, at(118, 40));
+    world.clock = 3;
+    engine.refreshTargets(true);
+    expect(world.viaCalls).toHaveLength(2);
+    expect(engine.arrowTarget()?.pos).not.toEqual(c1);
+  });
+
   it("does not aim back at a crossed chokepoint the refreshed walk still lists", () => {
     const { engine, world } = setup([far()], [quest(1)]);
     world.via = twoChokes;
