@@ -11,7 +11,8 @@ export interface PassageField {
   // Same nulls for the place's baked region.
   yardsToPlace(place: number): number | null;
   // Chokepoints to cross in order, each with the walking yards left from it to pos and the region it leads into;
-  // [] in the same region; null when pos has no region, sits in a one-way pocket or is not connected.
+  // [] in the same region; null when pos has no region, sits in a one-way pocket or is not connected. A precise
+  // fromPoint puts the grid turns of its own region first, tagged with that region.
   via(pos: WorldPos): ViaStep[] | null;
 }
 
@@ -324,7 +325,21 @@ function dijkstra(net: Network, dist: number[], prev: number[]): void {
   }
 }
 
-export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Passages {
+// Grid turns towards end, each with the walking yards left from it to end plus endRest.
+function turnSteps(turns: WorldPos[], end: WorldPos, endRest: number, region: number, scale: number): ViaStep[] {
+  const steps: ViaStep[] = [];
+  let rest = endRest;
+  let next = end;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    rest += distance(turns[i], next) * scale;
+    steps[i] = { pos: turns[i], rest, region };
+    next = turns[i];
+  }
+  return steps;
+}
+
+// walk (precise mode) refines the legs inside the region of fromPoint's pos; null keeps every answer light.
+export function createPassages(data: PassagesData, walkPlaces: WorldPos[], walk: RegionWalk | null = null): Passages {
   const hash = walkPlacesHash(walkPlaces);
   if (data.source.walkPlacesHash !== hash) {
     fail("baked against other walk places (hash " + data.source.walkPlacesHash + ", travel data has " + hash + "): regenerate passages after gen:travel");
@@ -353,7 +368,7 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
     return region !== NONE && core.has(region) ? region : null;
   };
 
-  const field = (source: WorldPos, region: number, dist: number[]): PassageField => {
+  const field = (source: WorldPos, region: number, dist: number[], grid: RegionField | null): PassageField => {
     const prev = filled(chokeCount, NONE);
     dijkstra(net, dist, prev);
     const arrival = (pos: WorldPos, target: number): Arrival => {
@@ -373,12 +388,13 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
       yardsTo(pos: WorldPos): number | null {
         const target = freeRegion(pos);
         if (target == null) return null;
-        return target === region ? walkYards(source, pos) : arrival(pos, target).yards;
+        if (target !== region) return arrival(pos, target).yards;
+        return (grid == null ? null : grid.yardsTo(pos)) ?? walkYards(source, pos);
       },
       yardsToPlace(place: number): number | null {
         const target = placeFreeRegion(place);
         if (target == null) return null;
-        if (target === region) return walkYards(source, walkPlaces[place]);
+        if (target === region) return (grid == null ? null : grid.yardsTo(walkPlaces[place])) ?? walkYards(source, walkPlaces[place]);
         let best = Infinity;
         for (const at of placeEntries[place]) {
           const toPlace = data.placeChokes[at + 3];
@@ -389,7 +405,10 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
       via(pos: WorldPos): ViaStep[] | null {
         const target = freeRegion(pos);
         if (target == null) return null;
-        if (target === region) return [];
+        if (target === region) {
+          const path = grid == null ? null : grid.pathTo(pos);
+          return path == null ? [] : turnSteps(path, pos, 0, region, data.source.walkScale);
+        }
         const end = arrival(pos, target);
         if (end.yards === Infinity) return null;
         const chain: number[] = [];
@@ -397,7 +416,8 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
         const entered = enteredRegions(data, chain, target);
         const steps: ViaStep[] = [];
         for (let i = 0; i < chain.length; i++) steps.push({ pos: net.chokePos[chain[i]], rest: end.yards - dist[chain[i]], region: entered[i] });
-        return steps;
+        const path = grid == null ? null : grid.pathTo(steps[0].pos);
+        return path == null ? steps : turnSteps(path, steps[0].pos, steps[0].rest, region, data.source.walkScale).concat(steps);
       },
     };
   };
@@ -409,10 +429,11 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
     fromPoint(pos: WorldPos): PassageField | null {
       const region = freeRegion(pos);
       if (region == null) return null;
+      const grid = walk == null ? null : walk.from(pos, region);
       const dist = filled(chokeCount, Infinity);
       const seeds = net.regionChokes.get(region);
-      if (seeds != null) for (const choke of seeds) dist[choke] = walkYards(pos, net.chokePos[choke]);
-      return field(pos, region, dist);
+      if (seeds != null) for (const choke of seeds) dist[choke] = (grid == null ? null : grid.yardsToChoke(choke)) ?? walkYards(pos, net.chokePos[choke]);
+      return field(pos, region, dist, grid);
     },
     fromPlace(place: number): PassageField | null {
       const region = placeFreeRegion(place);
@@ -424,7 +445,7 @@ export function createPassages(data: PassagesData, walkPlaces: WorldPos[]): Pass
         const fromPlace = data.placeChokes[at + 2];
         if (fromPlace !== NONE) dist[data.placeChokes[at + 1]] = fromPlace;
       }
-      const made = field(walkPlaces[place], region, dist);
+      const made = field(walkPlaces[place], region, dist, null);
       placeFields.set(place, made);
       return made;
     },
