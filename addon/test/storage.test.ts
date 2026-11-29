@@ -140,4 +140,9 @@ describe("loadAccountDb", () => {
     for (const opacity of [60, 75, 85, 100]) expect(loadAccountDb({ opacity }).opacity).toBe(opacity);
     for (const opacity of [0, 50, 94.5, 101, "x"]) expect(loadAccountDb({ opacity }).opacity).toBe(94);
   });
+  it("keeps a listed text size and repairs any other", () => {
+    expect(loadAccountDb(null).fontSize).toBe(100);
+    for (const fontSize of [90, 110, 120]) expect(loadAccountDb({ fontSize }).fontSize).toBe(fontSize);
+    for (const fontSize of [0, 105, 130, 110.5, "x"]) expect(loadAccountDb({ fontSize }).fontSize).toBe(100);
+  });
 });

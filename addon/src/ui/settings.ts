@@ -1,7 +1,7 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
 import { currentLocale, resolveLanguage, t, type L10nKey } from "../core/l10n";
-import { OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
-import { setPanelOpacity } from "./theme";
+import { FONT_SIZES, OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
+import { setPanelOpacity, setTextScale } from "./theme";
 
 export interface SettingsContext {
   db: CharDb;
@@ -117,6 +117,16 @@ export const SETTINGS: Setting[] = [
     get: (ctx) => ctx.account.scale,
     set(ctx, value) {
       if (typeof value === "number") ctx.setScale(value);
+    },
+  },
+  {
+    id: "FontSize", section: "display", label: "textSize", kind: "choice",
+    choices: FONT_SIZES.map((percent) => ({ value: percent, caption: fixed(`${percent}%`) })),
+    get: (ctx) => ctx.account.fontSize,
+    set(ctx, value) {
+      if (typeof value !== "number") return;
+      ctx.account.fontSize = value;
+      setTextScale(value / 100);
     },
   },
   {

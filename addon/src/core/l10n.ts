@@ -78,6 +78,7 @@ export type L10nKey =
   | "sectionDisplay"
   | "uiScale"
   | "panelOpacity"
+  | "textSize"
   | "includeElites"
   | "includeDungeons"
   | "autoFly"
@@ -237,6 +238,7 @@ const EN: Record<L10nKey, string> = {
   sectionDisplay: "Display",
   uiScale: "Size",
   panelOpacity: "Background opacity",
+  textSize: "Text size",
   includeElites: "Include elites",
   includeDungeons: "Include dungeons",
   autoFly: "Auto-fly at flight masters",
@@ -397,6 +399,7 @@ const FR: Record<L10nKey, string> = {
   sectionDisplay: "Affichage",
   uiScale: "Taille",
   panelOpacity: "Opacité du fond",
+  textSize: "Taille du texte",
   includeElites: "Inclure les élites",
   includeDungeons: "Inclure les donjons",
   autoFly: "Vol auto aux maîtres de vol",
