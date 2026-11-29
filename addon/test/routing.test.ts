@@ -252,7 +252,7 @@ function openGrid(): PreciseData {
         name: "Shortest Path Forever navmesh", commit: "test", passagesStamp: passagesStamp(PASSAGES), cellYards: 16, verifiedOn: "2026-11-29", expiresOn: "2026-12-29",
       },
       grids: PASSAGES.maps.map((map) => ({
-        continent: map.continent, minX: map.minX, minY: map.minY, cellYards: map.cellYards / 2, swim: 3, cols: map.cols * 2,
+        continent: map.continent, minX: map.minX, minY: map.minY, cellYards: map.cellYards / 2, swim: 3, cols: map.cols * 2, chunkCols: map.cols * 2,
         rows: Array.from({ length: map.rows.length * 2 }, () => `${allSteps}*${(map.cols * 2).toString(36)}`),
       })),
     },

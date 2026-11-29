@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WorldPos } from "../../addon/src/core/geometry";
 import { decodeRow } from "../../addon/src/travel/passageRows";
-import { STEP_COL, STEP_ROW, WATER_BIT } from "../../addon/src/travel/preciseCodec";
+import { encodeChunks, STEP_COL, STEP_ROW, WATER_BIT } from "../../addon/src/travel/preciseCodec";
 import { bakePassages, type BakeMap, type Baked } from "./bake";
 import { gridNav, plain } from "./gridNav";
 import type { NavMap } from "./nav";
@@ -79,10 +79,15 @@ function cellOf(grid: PreciseBaked["grids"][number], pos: WorldPos): [number, nu
   return [Math.floor((pos.x - grid.minX) / grid.cellYards), Math.floor((pos.y - grid.minY) / grid.cellYards)];
 }
 
+function gridRow(grid: PreciseBaked["grids"][number], row: number): number[] {
+  const count = Math.ceil(grid.cols / grid.chunkCols);
+  return grid.rows.slice(row * count, (row + 1) * count).flatMap(decodeRow);
+}
+
 function maskAt(precise: PreciseBaked, pos: WorldPos): number {
   const grid = precise.grids[0];
   const [row, col] = cellOf(grid, pos);
-  return decodeRow(grid.rows[row])[col];
+  return gridRow(grid, row)[col];
 }
 
 // Region 0 is a pocket at x <= 2, 9 <= y <= 13 opening on region 1 through the choke at (2, 11).
@@ -268,6 +273,23 @@ describe("bakePrecise", () => {
     const precise = bake(nav, regionsBy(nav, (x) => (x <= 6 ? 0 : 1), [{ x: 7, y: 6, a: 0, b: 1 }]));
     expect(maskAt(precise, at(7, 6)) & WATER_BIT).toBe(WATER_BIT);
     expect(maskAt(precise, at(9, 5)) & WATER_BIT).toBe(WATER_BIT);
+  });
+
+  it("chunks round-trip to the same masks as one whole row", () => {
+    const row = [-1, -1, 3, 3, 3, 259, 7, -1, -1, -1];
+    for (const size of [1, 3, 4, 10, 64]) expect(encodeChunks(row, size).flatMap(decodeRow)).toEqual(row);
+    expect(encodeChunks(row, 4)).toEqual(["-*2,3*2", "3,77,7,-", "-*2"]);
+    const nav = room(9, 150, () => false);
+    const grid = bake(nav, regionsBy(nav, () => 0, [])).grids[0];
+    const count = Math.ceil(grid.cols / grid.chunkCols);
+    expect(grid.chunkCols).toBe(64);
+    expect(count).toBe(2);
+    for (let r = 0; r < grid.rows.length / count; r++) {
+      const masks = gridRow(grid, r);
+      expect(masks).toHaveLength(grid.cols);
+      expect(grid.rows.slice(r * count, (r + 1) * count)).toEqual(encodeChunks(masks, 64));
+    }
+    expect(maskAt({ grids: [grid], stats: [] }, at(5, 140))).toBeGreaterThan(0);
   });
 
   it("lists one grid per map", () => {

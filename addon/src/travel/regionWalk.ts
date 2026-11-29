@@ -9,8 +9,9 @@ import type { PreciseData } from "./preciseData";
 // Cells one search settles before it stops (about 250 yd around the player); farther cells of the region answer a
 // lower bound. Largest that fits the refresh budgets, measured 2026-11-29 in addon/test/preciseLua.test.ts.
 export const MAX_SEARCH_CELLS = 750;
-// Grid and region map rows kept decoded across calls; past it they are dropped at the next call.
-const MAX_DECODED_ROWS = 256;
+// Grid chunks and region map rows kept decoded across calls; past it they are dropped at the next call. 1024 cuts
+// little time for 1 MB more Lua memory (measured 2026-11-29 in addon/test/preciseLua.test.ts).
+const MAX_DECODED_CHUNKS = 256;
 const SOURCE_NAME = "Shortest Path Forever navmesh";
 const CHOKE_STRIDE = 5;
 const NONE = -1;
@@ -27,9 +28,12 @@ interface Grid {
   swim: number;
   rowCount: number;
   cols: number;
+  chunkCols: number;
+  chunkCount: number;
   rows: string[];
   regionCols: number;
   regionRows: string[];
+  // Decoded grid chunks by chunk index.
   masks: Record<number, number[]>;
   regions: Record<number, number[]>;
   // Regions of the chokes sitting in a cell, by cell.
@@ -117,16 +121,18 @@ function validate(raw: unknown, passages: PassagesData): void {
     if (matching.length !== 1 || !isRecord(grid)) return fail("no single grid for continent " + map.continent);
     const what = "grid of continent " + map.continent;
     const rows = grid.rows;
+    const chunkCols = field(grid, "chunkCols", what);
+    if (!isIndex(chunkCols - 1, Infinity)) fail(what + " chunkCols " + chunkCols + " is not a positive integer");
     if (
       field(grid, "minX", what) !== map.minX ||
       field(grid, "minY", what) !== map.minY ||
       field(grid, "cellYards", what) !== map.cellYards / 2 ||
       field(grid, "cols", what) !== map.cols * 2 ||
       !isList(rows) ||
-      rows.length !== map.rows.length * 2 ||
+      rows.length !== map.rows.length * 2 * Math.ceil((map.cols * 2) / chunkCols) ||
       !rows.every((row) => typeof row === "string")
     ) {
-      fail(what + " is not aligned on its passages map (" + map.rows.length + " x " + map.cols + " of " + map.cellYards + " yd)");
+      fail(what + " is not aligned on its passages map (" + map.rows.length + " x " + map.cols + " of " + map.cellYards + " yd, chunks of " + chunkCols + ")");
     }
     if (!(field(grid, "swim", what) >= 1)) fail(what + " swim is below 1");
     boxes[map.continent] = { minX: map.minX, minY: map.minY, cellYards: map.cellYards / 2, rowCount: map.rows.length * 2, cols: map.cols * 2 };
@@ -140,7 +146,7 @@ function validate(raw: unknown, passages: PassagesData): void {
   }
 }
 
-// Shape and stamp only: rows are decoded on demand.
+// Shape and stamp only: chunks are decoded on demand.
 export function checkPrecise(raw: unknown, passages: PassagesData): PreciseData {
   validate(raw, passages);
   return raw as PreciseData;
@@ -152,14 +158,17 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
   for (const map of passages.maps) {
     const data = precise.grids.find((grid) => grid.continent === map.continent);
     if (data == null) return fail("no grid for continent " + map.continent);
+    const chunkCount = Math.ceil(data.cols / data.chunkCols);
     grids[map.continent] = {
       continent: map.continent,
       minX: data.minX,
       minY: data.minY,
       cellYards: data.cellYards,
       swim: data.swim,
-      rowCount: data.rows.length,
+      rowCount: data.rows.length / chunkCount,
       cols: data.cols,
+      chunkCols: data.chunkCols,
+      chunkCount,
       rows: data.rows,
       regionCols: map.cols,
       regionRows: map.rows,
@@ -190,7 +199,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
   const heapCell: number[] = [];
 
   const trim = (): void => {
-    if (decoded <= MAX_DECODED_ROWS) return;
+    if (decoded <= MAX_DECODED_CHUNKS) return;
     for (const map of passages.maps) {
       grids[map.continent].masks = {};
       grids[map.continent].regions = {};
@@ -200,14 +209,17 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
 
   const maskAt = (grid: Grid, row: number, col: number): number => {
     if (row < 0 || row >= grid.rowCount || col < 0 || col >= grid.cols) return NONE;
-    let masks = grid.masks[row];
+    const chunk = Math.floor(col / grid.chunkCols);
+    const index = row * grid.chunkCount + chunk;
+    let masks = grid.masks[index];
     if (masks == null) {
-      masks = decodeRow(grid.rows[row]);
-      if (masks.length !== grid.cols) fail("grid row " + row + " of continent " + grid.continent + " has " + masks.length + " cells, expected " + grid.cols);
-      grid.masks[row] = masks;
+      masks = decodeRow(grid.rows[index]);
+      const expected = Math.min(grid.chunkCols, grid.cols - chunk * grid.chunkCols);
+      if (masks.length !== expected) fail("grid chunk " + index + " of continent " + grid.continent + " has " + masks.length + " cells, expected " + expected);
+      grid.masks[index] = masks;
       decoded += 1;
     }
-    return masks[col];
+    return masks[col - chunk * grid.chunkCols];
   };
 
   const regionAt = (grid: Grid, row: number, col: number): number => {

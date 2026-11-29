@@ -163,6 +163,36 @@ describe("region walk", () => {
     });
   });
 
+  it("checkPrecise rejects a chunk count that does not match the map", () => {
+    const data = passages(fill(4, 5, 0));
+    const raw = precise(data, WALL, 4);
+    expect(checkPrecise(raw, data)).toBe(raw);
+    expect(raw.grids[0].rows).toHaveLength(8 * 3);
+    expect(() => checkPrecise({ ...raw, grids: [{ ...raw.grids[0], chunkCols: 64 }] }, data)).toThrow(/grid/);
+    expect(() => checkPrecise({ ...raw, grids: [{ ...raw.grids[0], chunkCols: 0 }] }, data)).toThrow(/chunkCols/);
+    expect(() => checkPrecise({ ...raw, grids: [{ ...raw.grids[0], chunkCols: 2.5 }] }, data)).toThrow(/chunkCols/);
+  });
+
+  it("a cell in the last, shorter chunk of a row decodes", () => {
+    const data = passages(fill(4, 5, 0));
+    const chunked = createRegionWalk(data, checkPrecise(precise(data, WALL, 4), data));
+    const field = chunked.from(centre(2, 0), 0);
+    expect(field?.yardsTo(centre(2, 9))).toBeCloseTo(walkOn(WALL, fill(4, 5, 0)).from(centre(2, 0), 0)?.yardsTo(centre(2, 9)) ?? Number.NaN, 9);
+    expect(field?.pathTo(centre(2, 8))).toEqual([centre(4, 4)]);
+    expect(chunked.sees(centre(7, 0), centre(5, 9))).toBe(true);
+    expect(reported).toEqual([]);
+  });
+
+  it("a wrong-length chunk fails precise", () => {
+    const data = passages(fill(4, 5, 0));
+    const raw = precise(data, WALL, 4);
+    const rows = raw.grids[0].rows.map((chunk, index) => (index === 2 * 3 + 2 ? "0*3" : chunk));
+    const walk = createRegionWalk(data, { ...raw, grids: [{ ...raw.grids[0], rows }] });
+    expect(walk.from(centre(2, 0), 0)).toBeNull();
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toMatch(/precise: grid chunk 8 .*3 cells, expected 2/);
+  });
+
   it("an unreadable grid row reports and answers null", () => {
     const data = passages(fill(4, 4, 0));
     const raw = precise(data, OPEN);

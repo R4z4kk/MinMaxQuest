@@ -2,7 +2,7 @@ import type { WorldPos } from "../../src/core/geometry";
 import type { PassagesData } from "../../src/data/generated/passages";
 import { encodeRow } from "../../src/travel/passageRows";
 import type { RegionWalk } from "../../src/travel/passages";
-import { passagesStamp, STEP_COL, STEP_ROW, WATER_BIT } from "../../src/travel/preciseCodec";
+import { encodeChunks, passagesStamp, STEP_COL, STEP_ROW, WATER_BIT } from "../../src/travel/preciseCodec";
 import type { PreciseData } from "../../src/travel/preciseData";
 import { checkPrecise, createRegionWalk } from "../../src/travel/regionWalk";
 
@@ -53,7 +53,7 @@ export function passages(regions: number[][], chokes: number[][] = []): Passages
   };
 }
 
-export function precise(data: PassagesData, picture: string[]): PreciseData {
+export function precise(data: PassagesData, picture: string[], chunkCols = 64): PreciseData {
   return {
     source: {
       name: "Shortest Path Forever navmesh",
@@ -63,7 +63,7 @@ export function precise(data: PassagesData, picture: string[]): PreciseData {
       verifiedOn: "2026-11-29",
       expiresOn: "2026-12-29",
     },
-    grids: [{ continent: 0, minX: 0, minY: 0, cellYards: CELL, swim: SWIM, cols: picture[0].length, rows: masks(picture).map(encodeRow) }],
+    grids: [{ continent: 0, minX: 0, minY: 0, cellYards: CELL, swim: SWIM, cols: picture[0].length, chunkCols, rows: masks(picture).flatMap((row) => encodeChunks(row, chunkCols)) }],
   };
 }
 

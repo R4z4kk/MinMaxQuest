@@ -28,7 +28,7 @@ const MAX_BYTES = 1.5 * 1024 * 1024;
 const PRECISE_FILE = "addon/precise/data.ts";
 const MAX_PRECISE_BYTES = 4 * 1024 * 1024;
 // Logged by addon/test/preciseData.test.ts on precise/MinMaxQuest_Precise.lua; re-measure after every bake.
-const PRECISE_LOAD = "precise/MinMaxQuest_Precise.lua 1722315 bytes, 1.697 MB Lua memory, 0.009 s under wasmoon (measured 2026-11-29)";
+const PRECISE_LOAD = "precise/MinMaxQuest_Precise.lua 2305456 bytes, 2.544 MB Lua memory, 0.017 s under wasmoon (measured 2026-11-29)";
 const VALID_DAYS = 30;
 const MS_PER_DAY = 86400000;
 const SCALE_DIGITS = 10000;

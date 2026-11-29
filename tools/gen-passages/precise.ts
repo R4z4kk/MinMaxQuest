@@ -1,6 +1,6 @@
 import type { PassagesData } from "../../addon/src/data/generated/passages";
-import { decodeRow, encodeRow } from "../../addon/src/travel/passageRows";
-import { cellSteps, cellWater, STEP_COL, STEP_ROW, WATER_BIT } from "../../addon/src/travel/preciseCodec";
+import { decodeRow } from "../../addon/src/travel/passageRows";
+import { cellSteps, cellWater, encodeChunks, STEP_COL, STEP_ROW, WATER_BIT } from "../../addon/src/travel/preciseCodec";
 import type { PreciseData } from "../../addon/src/travel/preciseData";
 import type { FineGraph } from "./bake";
 import type { NavMap } from "./nav";
@@ -43,6 +43,8 @@ export interface PreciseMapInput {
 }
 
 const FALSE_SHORTCUT_RATIO = 0.9;
+// Grid cells per shipped chunk: the runtime decodes one chunk, not a whole row, per cell it reads.
+const CHUNK_COLS = 64;
 // Grid yards run between cell centres, fine yards between choke nodes: up to a cell off at each end.
 const SNAP_CELLS = 2;
 const STEPS = STEP_ROW.length;
@@ -282,9 +284,9 @@ export class PreciseMap {
     });
 
     const gridRows: string[] = [];
-    for (let row = 0; row < rows; row++) gridRows.push(encodeRow(Array.from(masks.subarray(row * cols, (row + 1) * cols))));
+    for (let row = 0; row < rows; row++) gridRows.push(...encodeChunks(Array.from(masks.subarray(row * cols, (row + 1) * cols)), CHUNK_COLS));
     return {
-      grids: [{ continent: this.continent, minX: this.minX, minY: this.minY, cellYards, swim: this.swim, cols, rows: gridRows }],
+      grids: [{ continent: this.continent, minX: this.minX, minY: this.minY, cellYards, swim: this.swim, cols, chunkCols: CHUNK_COLS, rows: gridRows }],
       stats: [
         {
           continent: this.continent,

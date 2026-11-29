@@ -62,9 +62,12 @@ ${data.maps.map(renderMap).join("\n")}
 `;
 }
 
+// One line per grid row, holding its chunks.
 function renderGrid(grid: PreciseData["grids"][number]): string {
-  const rows = grid.rows.map((row) => `      ${JSON.stringify(row)},`).join("\n");
-  return `    { continent: ${grid.continent}, minX: ${grid.minX}, minY: ${grid.minY}, cellYards: ${grid.cellYards}, swim: ${grid.swim}, cols: ${grid.cols}, rows: [\n${rows}\n    ] },`;
+  const count = Math.ceil(grid.cols / grid.chunkCols);
+  const lines: string[] = [];
+  for (let at = 0; at < grid.rows.length; at += count) lines.push(`      ${grid.rows.slice(at, at + count).map((chunk) => JSON.stringify(chunk)).join(", ")},`);
+  return `    { continent: ${grid.continent}, minX: ${grid.minX}, minY: ${grid.minY}, cellYards: ${grid.cellYards}, swim: ${grid.swim}, cols: ${grid.cols}, chunkCols: ${grid.chunkCols}, rows: [\n${lines.join("\n")}\n    ] },`;
 }
 
 export function renderPrecise(data: PreciseData): string {
