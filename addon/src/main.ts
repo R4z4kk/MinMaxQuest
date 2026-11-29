@@ -9,7 +9,7 @@ import { loadAccountDb, loadCharDb, type AccountDb, type CharDb } from "./core/s
 import { TRAVEL } from "./data/generated/travel";
 import { createQuestRepository, type QuestInfo, type QuestRepository, type RepoResult } from "./data/questRepository";
 import { createCommands } from "./game/commands";
-import { createEngine, describeTarget, sameKey, targetQuest, type Engine } from "./game/engine";
+import { createEngine, describeTarget, pullIndex, sameKey, targetQuest, type Engine } from "./game/engine";
 import { clientItemName, createPlayerState, HEARTHSTONE_SPELL_ID, itemCount, playerFaction, type PlayerStateReader } from "./game/playerState";
 import { createPlaceFor, createPositions, createStarterLoot, mapToWorld, uiMapToWorld, worldToMap } from "./game/positions";
 import { clientSpellKnown, createPlanFor, createPlayerSkills, type PlayerSkills } from "./game/professions";
@@ -275,6 +275,9 @@ function start(): Game | null {
       // A failing passage lookup disables itself once; the arrow then walks straight.
       walkVia: (from, goal) => guard("passages", () => routing.walkVia(from, goal)),
       regionAt: (pos) => guard("passages", () => routing.regionAt(pos)),
+      pull: (pos, via, goal) => pullIndex(pos, via, goal),
+      skipAhead: (_pos, _via, _goal, index) => index,
+      walkEachRegion: false,
     },
     charDb,
   );

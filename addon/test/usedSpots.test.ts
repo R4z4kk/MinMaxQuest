@@ -3,7 +3,7 @@ import { distance, type WorldPos } from "../src/core/geometry";
 import { setLocale } from "../src/core/l10n";
 import { loadCharDb } from "../src/core/storage";
 import type { QuestInfo } from "../src/data/questRepository";
-import { createEngine, type PlayerSnapshot } from "../src/game/engine";
+import { createEngine, pullIndex, type PlayerSnapshot } from "../src/game/engine";
 import { selectTargets } from "../src/targets/completion";
 import { objectiveClusters } from "../src/targets/spawns";
 import { recordUsedSpots, unusedClusters, type UsedSpots } from "../src/targets/usedSpots";
@@ -125,6 +125,9 @@ describe("quest 6041 in the engine", () => {
         firstHop: () => null,
         walkVia: () => null,
         regionAt: () => null,
+        pull: pullIndex,
+        skipAhead: (_pos, _via, _goal, index) => index,
+        walkEachRegion: false,
         getQuest: (id) => (id === smokey.id ? smokey : null),
         allQuests: () => [smokey],
         onTargets: () => {},

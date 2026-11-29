@@ -56,6 +56,12 @@ export interface EngineDeps {
   // Chokepoints to cross in walking order, each with the walking yards left from it to goal; null or [] walks straight.
   walkVia(from: WorldPos, goal: WorldPos): ViaStep[] | null;
   regionAt(pos: WorldPos): number | null;
+  // Index aimed at after a refresh fetched via (light: pullIndex).
+  pull(pos: WorldPos, via: ViaStep[], goal: WorldPos): number;
+  // On a tick, the index once the next aim is in sight (light: index).
+  skipAhead(pos: WorldPos, via: ViaStep[], goal: WorldPos, index: number): number;
+  // Precise: fetch the walk again once a crossed chokepoint leads into a new region (light: false).
+  walkEachRegion: boolean;
 }
 
 export interface RefreshProfile {
@@ -241,13 +247,17 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   const aimed = (text: string): ArrowTarget =>
     viaIndex < via.length ? { pos: via[viaIndex].pos, label: text, restYards: via[viaIndex].rest } : { pos: goal, label: text, restYards: 0 };
 
-  // Fetches the walk to the goal once per refresh; ticks only advance through it.
-  const showArrow = (to: WorldPos | null, text: string, pos: WorldPos | null): void => {
-    setGoal(to);
+  const fetchWalk = (to: WorldPos | null, pos: WorldPos | null): void => {
     const fresh = (to != null && pos != null ? deps.walkVia(pos, to) : null) ?? [];
     viaFrom = pos == null || fresh.length === 0 ? null : deps.regionAt(pos);
     via = pos == null ? fresh : uncrossed(fresh, pos);
-    viaIndex = pos == null || to == null ? 0 : passedChokes(pos, pullIndex(pos, via, to));
+    viaIndex = pos == null || to == null ? 0 : passedChokes(pos, deps.pull(pos, via, to));
+  };
+
+  // Fetches the walk to the goal once per refresh; ticks only advance through it.
+  const showArrow = (to: WorldPos | null, text: string, pos: WorldPos | null): void => {
+    setGoal(to);
+    fetchWalk(to, pos);
     const next = aimed(text);
     if (!sameArrow(arrow, next)) arrow = next;
   };
@@ -315,9 +325,12 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
         return;
       }
     }
-    const next = passedChokes(pos, viaIndex);
+    if (goal == null) return;
+    const next = passedChokes(pos, deps.skipAhead(pos, via, goal, viaIndex));
     if (next === viaIndex) return;
+    const enteredRegion = deps.walkEachRegion && via.slice(viaIndex, next).some((step) => step.region !== viaFrom);
     viaIndex = next;
+    if (enteredRegion) fetchWalk(goal, pos);
     arrow = aimed(arrow.label);
   };
 
