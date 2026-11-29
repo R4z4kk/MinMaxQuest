@@ -311,6 +311,19 @@ describe("zoneTotals", () => {
       [20, { done: 1, total: 1 }],
     ]);
   });
+
+  it("only counts quests Completion can suggest, so a zone can reach 100%", () => {
+    const quests = [
+      quest({ id: 1, zoneAreaId: 10 }),
+      quest({ id: 2, zoneAreaId: 10, repeatable: true }),
+      quest({ id: 3, zoneAreaId: 10, hasUnsupportedRequirement: true }),
+      quest({ id: 4, zoneAreaId: 10, exclusiveTo: [5] }),
+      quest({ id: 5, zoneAreaId: 10, exclusiveTo: [4] }),
+      quest({ id: 6, zoneAreaId: 10, requiredLevel: 50 }),
+    ];
+    expect(zoneTotals(quests, new Set([1, 2, 5]), player()).get(10)).toEqual({ done: 2, total: 3 });
+    expect(zoneTotals(quests, new Set(), player()).get(10)).toEqual({ done: 0, total: 4 });
+  });
 });
 
 describe("selectTargets on-the-way cluster", () => {

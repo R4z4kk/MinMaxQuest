@@ -23,8 +23,12 @@ export function maskAllows(required: number, player: number): boolean {
   return required === 0 || masksIntersect(required, player);
 }
 
+export function isSuggestable(q: QuestInfo): boolean {
+  return !q.hasUnsupportedRequirement && !q.repeatable && !q.seasonal && !isQuestBlocked(q.id);
+}
+
 export function isAvailable(q: QuestInfo, p: PlayerQuestState): boolean {
-  if (q.hasUnsupportedRequirement || q.repeatable || q.seasonal || isQuestBlocked(q.id)) return false;
+  if (!isSuggestable(q)) return false;
   if (p.level < q.requiredLevel) return false;
   if (q.requiredMaxLevel != null && p.level > q.requiredMaxLevel) return false;
   if (!maskAllows(q.races, p.raceMask) || !maskAllows(q.classes, p.classMask)) return false;

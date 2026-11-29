@@ -5,6 +5,7 @@ import { NEXT_COUNT, OFF_ROUTE_GAIN_SECONDS, ON_THE_WAY_SECONDS } from "../route
 import type { StepType } from "../route/format";
 import {
   isAvailable,
+  isSuggestable,
   isTrivial,
   maskAllows,
   passesMaxLevelOption,
@@ -293,11 +294,13 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
 
 type Masks = Pick<PlayerQuestState, "raceMask" | "classMask">;
 
+// Counts what Completion can suggest at any level, so a zone can reach 100%.
 export function zoneTotals(quests: QuestInfo[], completed: Set<number>, player: Masks): Map<number, ZoneProgress> {
   const totals = new Map<number, ZoneProgress>();
   for (const q of quests) {
-    if (q.zoneAreaId == null) continue;
+    if (q.zoneAreaId == null || !isSuggestable(q)) continue;
     if (!maskAllows(q.races, player.raceMask) || !maskAllows(q.classes, player.classMask)) continue;
+    if (!completed.has(q.id) && q.exclusiveTo.some((id) => completed.has(id))) continue;
     let zone = totals.get(q.zoneAreaId);
     if (zone == null) {
       zone = { done: 0, total: 0 };

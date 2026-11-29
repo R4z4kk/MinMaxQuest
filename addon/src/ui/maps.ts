@@ -1,4 +1,4 @@
-import type { QuestRepository } from "../data/questRepository";
+import type { QuestInfo, QuestRepository } from "../data/questRepository";
 import type { ZoneProgress } from "../targets/completion";
 
 export interface MapInfo {
@@ -84,14 +84,36 @@ export function createZoneIndex(areaIds: number[], deps: MapDeps): ZoneIndex {
   };
 }
 
-export function zoneEntries(totals: Map<number, ZoneProgress>, index: ZoneIndex): { areaId: number; name: string }[] {
-  const entries: { areaId: number; name: string }[] = [];
+export interface ZoneEntry {
+  areaId: number;
+  name: string;
+  progress: ZoneProgress;
+  current: boolean;
+}
+
+// The player's zone comes first, then the others by name.
+export function zoneEntries(totals: Map<number, ZoneProgress>, index: ZoneIndex, current: number | null): ZoneEntry[] {
+  const entries: ZoneEntry[] = [];
   for (const [areaId, zone] of totals) {
     const name = index.name(areaId);
-    if (zone.total > 0 && name != null) entries.push({ areaId, name });
+    if (zone.total > 0 && name != null) entries.push({ areaId, name, progress: zone, current: areaId === current });
   }
-  entries.sort((a, b) => (a.name !== b.name ? (a.name < b.name ? -1 : 1) : a.areaId - b.areaId));
+  entries.sort((a, b) => {
+    if (a.current !== b.current) return a.current ? -1 : 1;
+    return a.name !== b.name ? (a.name < b.name ? -1 : 1) : a.areaId - b.areaId;
+  });
   return entries;
+}
+
+export function questZoneIndex(quests: QuestInfo[], deps: MapDeps): ZoneIndex {
+  const areaIds = new Set<number>();
+  for (const q of quests) if (q.zoneAreaId != null) areaIds.add(q.zoneAreaId);
+  return createZoneIndex([...areaIds], deps);
+}
+
+export function playerZone(index: ZoneIndex): number | null {
+  const uiMap = C_Map.GetBestMapForUnit("player");
+  return uiMap == null ? null : index.zoneOfMap(uiMap);
 }
 
 export function wowMapDeps(repo: QuestRepository): MapDeps {

@@ -781,6 +781,36 @@ it("shows expired constants in the banner", async () => {
   }
 });
 
+const TWO_ZONES = `quests[101].zoneOrSort = 14
+C_QuestLog.GetAllCompletedQuestIDs = function() return { 100 } end
+local areaInfo = C_Map.GetAreaInfo
+C_Map.GetAreaInfo = function(id) if id == 14 then return "Durotar" end return areaInfo(id) end`;
+
+it("opens Zone mode on the player's zone and lists it first with each zone's percent", async () => {
+  const s = await ui(`${TWO_ZONES}
+MinMaxQuestCharDB = { completion = { mode = "zone", zoneAreaId = 14 } }`);
+  const zoneId = () => s.run("return MinMaxQuestCharDB.completion.zoneAreaId");
+  try {
+    expect(await zoneId()).toBe(12);
+    await s.run("MinMaxQuestCharDB.completion.zoneAreaId = 14");
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    await s.click("MinMaxQuestCompletionTabproximity");
+    await s.click("MinMaxQuestCompletionTabzone");
+    expect(await zoneId()).toBe(12);
+    await s.clearCalls();
+    await s.click("MinMaxQuestCompletionZone");
+    expect((await s.texts()).slice(0, 4)).toEqual(["» Elwynn Forest", "50%", "Durotar", "0%"]);
+    await s.click("MinMaxQuestZonePickerRow2");
+    expect(await zoneId()).toBe(14);
+    await s.event(`"ZONE_CHANGED_NEW_AREA"`);
+    expect(await zoneId()).toBe(12);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
 it("opens the zone picker when the Zone sub-tab has no zone to use", async () => {
   const s = await ui("C_Map.GetBestMapForUnit = function() return nil end");
   try {

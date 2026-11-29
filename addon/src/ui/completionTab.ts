@@ -5,7 +5,7 @@ import type { QuestInfo, QuestRepository } from "../data/questRepository";
 import { questLabel, type Engine } from "../game/engine";
 import { openQuestLog } from "../questlog/openQuestLog";
 import { zoneTotals, type ZoneProgress } from "../targets/completion";
-import { createZoneIndex, zoneEntries, type MapDeps, type ZoneIndex } from "./maps";
+import { playerZone, zoneEntries, type ZoneIndex } from "./maps";
 import { confirmSkip } from "./skipDialog";
 import {
   bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, hline, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
@@ -13,7 +13,7 @@ import {
 } from "./theme";
 import { CONTENT_TOP, createTabButton, placeTabs, TAB_HEIGHT, type TabButton, type TabView } from "./window";
 import {
-  completionLines, footerTexts, formatCount, headerZone, logCountText, logStep, modeText, MODES, percentText, progressText, zoneLabel,
+  completionLines, focusZone, footerTexts, formatCount, headerZone, logCountText, logStep, modeText, MODES, percentText, progressText, zoneLabel,
   type CompletionLine, type Mode,
 } from "./viewModel";
 import { createZonePicker } from "./zonePicker";
@@ -23,7 +23,7 @@ export interface CompletionDeps {
   engine: Engine;
   repo: QuestRepository;
   quests(): QuestInfo[];
-  maps: MapDeps;
+  zones(): ZoneIndex;
 }
 
 const LINE_HEIGHT = 18;
@@ -151,13 +151,10 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     if (key === totalsKey) return;
     totalsKey = key;
     totals = zoneTotals(quests, completed, snap.state);
-    if (index == null) index = createZoneIndex([...totals.keys()], deps.maps);
+    if (index == null) index = deps.zones();
   };
 
-  const currentZone = (): number | null => {
-    const uiMap = C_Map.GetBestMapForUnit("player");
-    return uiMap == null || index == null ? null : index.zoneOfMap(uiMap);
-  };
+  const currentZone = (): number | null => (index == null ? null : playerZone(index));
 
   // A forced refresh that changes the list already redraws through onChange.
   const applyOptions = (): void => {
@@ -168,10 +165,9 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
 
   const selectMode = (mode: Mode, askZone: () => void): void => {
     db.completion.mode = mode;
-    const needsZone = mode === "zone" && db.completion.zoneAreaId == null;
-    if (needsZone) db.completion.zoneAreaId = currentZone();
+    focusZone(db.completion, currentZone());
     applyOptions();
-    if (needsZone && db.completion.zoneAreaId == null) askZone();
+    if (mode === "zone" && db.completion.zoneAreaId == null) askZone();
   };
 
   const onSkip = (): void => skipCurrent(engine, repo, draw);
@@ -185,7 +181,7 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     let anchor: WowFrame = parent;
     const openPicker = (): void => {
       if (index == null) return;
-      picker.toggle(anchor, zoneEntries(totals, index), (areaId) => {
+      picker.toggle(anchor, zoneEntries(totals, index, currentZone()), (areaId) => {
         db.completion.zoneAreaId = areaId;
         db.completion.mode = "zone";
         applyOptions();
