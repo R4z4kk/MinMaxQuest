@@ -127,32 +127,67 @@ local ids = { 100, 101, 102 }
 for _, id in ipairs({ ${log.join(", ")} }) do table.insert(ids, id) end
 LibQuestieDB.Quest.GetAllIds = function() return ids end
 logQuests = { ${log.join(", ")} }
-C_Map.GetWorldPosFromMapPos = function(map, v) return 0, { x = ${LOG_BOX.minX} + v.x * ${LOG_BOX.spanX}, y = ${LOG_BOX.minY} + v.y * ${LOG_BOX.spanY} } end
+-- Map positions converted to world positions, for the check that every objective became a target position.
+convertedSpawns = {}
+C_Map.GetWorldPosFromMapPos = function(map, v)
+  convertedSpawns[string.format("%.3f,%.3f", v.x * 100, v.y * 100)] = true
+  return 0, { x = ${LOG_BOX.minX} + v.x * ${LOG_BOX.spanX}, y = ${LOG_BOX.minY} + v.y * ${LOG_BOX.spanY} }
+end
 `;
 }
 
+function spawnKey(pos: WorldPos): string {
+  return `${(((pos.x - LOG_BOX.minX) / LOG_BOX.spanX) * 100).toFixed(3)},${(((pos.y - LOG_BOX.minY) / LOG_BOX.spanY) * 100).toFixed(3)}`;
+}
+
+const SKIPPED = "refresh skipped";
+const NOISE = "printed during the panel:";
+
 // One Lua call per panel run: wasmoon 1.16 corrupts its state after about 60 async doString calls that return values.
+// Each refresh must run (raceCalls counts full refreshes, see gameLua.test.ts); anything printed outside the profile
+// command, such as a precise report or an error, is returned on the last line.
 function panelRun(positions: WorldPos[]): string {
   const list = positions.map((pos) => `{ ${pos.x}, ${pos.y}, ${pos.continent} }`).join(", ");
   return `
 local out = {}
-for i, p in ipairs({ ${list} }) do
+local noise = {}
+local function drain()
+  for _, line in ipairs(printed) do table.insert(noise, line) end
+  printed = {}
+end
+local function refresh(p)
   player = p
   now = now + ${REFRESH_SECONDS}
+  local before = raceCalls
   ticker()
-  printed = {}
+  local ran = raceCalls > before
+  drain()
   SlashCmdList.MMQ("debug prof")
-  local cold = table.concat(printed, "|")
-  player = { p[1] + ${WARM_STEP_YARDS}, p[2], p[3] }
-  now = now + ${REFRESH_SECONDS}
-  ticker()
+  local line = table.concat(printed, "|") .. (ran and "" or "|${SKIPPED}")
   printed = {}
-  SlashCmdList.MMQ("debug prof")
-  out[i] = cold .. "#" .. table.concat(printed, "|")
+  return line
 end
-printed = {}
+drain()
+for i, p in ipairs({ ${list} }) do
+  local cold = refresh(p)
+  out[i] = cold .. "#" .. refresh({ p[1] + ${WARM_STEP_YARDS}, p[2], p[3] })
+end
+table.insert(out, "${NOISE}" .. table.concat(noise, " // "))
 return table.concat(out, "\\n")
 `;
+}
+
+// Every refresh ran, nothing was printed, and only the precise session runs precise.
+function expectClean(lines: string[], precise: boolean, positions: { name: string }[]): void {
+  expect(lines[lines.length - 1]).toBe(NOISE);
+  for (let i = 0; i < positions.length; i++) {
+    expect(lines[i], positions[i].name).not.toContain(SKIPPED);
+    const [cold, warm] = lines[i].split("#");
+    for (const line of [cold, warm]) {
+      if (precise) expect(line, positions[i].name).toMatch(/precise: loaded in [\d.]+ ms/);
+      else expect(line, positions[i].name).not.toContain("precise:");
+    }
+  }
 }
 
 function refreshMs(line: string): number {
@@ -161,7 +196,7 @@ function refreshMs(line: string): number {
   return Number(match[1]);
 }
 
-async function measure(positions: { name: string; pos: WorldPos }[], setup: string): Promise<Measured> {
+async function measure(positions: { name: string; pos: WorldPos }[], setup: string, expectedSpawns: string[]): Promise<Measured> {
   const light = await loggedIn(PANEL_SETUP + setup);
   const precise = await loggedIn(PANEL_SETUP + setup + STORED_PRECISE + preciseAddon());
   try {
@@ -176,6 +211,8 @@ async function measure(positions: { name: string; pos: WorldPos }[], setup: stri
     for (let run = 0; run < RUNS; run++) {
       const lightLines = String(await light.run(code)).split("\n");
       const preciseLines = String(await precise.run(code)).split("\n");
+      expectClean(lightLines, false, positions);
+      expectClean(preciseLines, true, positions);
       for (let i = 0; i < positions.length; i++) {
         const [lightCold, lightWarm] = lightLines[i].split("#");
         const [preciseCold, preciseWarm] = preciseLines[i].split("#");
@@ -183,6 +220,10 @@ async function measure(positions: { name: string; pos: WorldPos }[], setup: stri
         colds[i].push(refreshMs(preciseCold) - refreshMs(lightCold));
         warms[i].push(refreshMs(preciseWarm) - refreshMs(lightWarm));
       }
+    }
+    for (const s of [light, precise]) {
+      const converted = String(await s.run(`local keys = {} for key in pairs(convertedSpawns or {}) do table.insert(keys, key) end return table.concat(keys, ";")`)).split(";");
+      expect(expectedSpawns.filter((key) => !converted.includes(key))).toEqual([]);
     }
     const memoryKb = async (s: typeof light) => Number(await s.run(`collectgarbage("collect"); return collectgarbage("count")`));
     const memoryMb = ((await memoryKb(precise)) - (await memoryKb(light))) / 1024;
@@ -201,9 +242,9 @@ function withinBudget(m: Measured): boolean {
 }
 
 // CI noise: the whole panel gets one retry before the budget fails.
-async function measureWithRetry(name: string, positions: { name: string; pos: WorldPos }[], setup = ""): Promise<Measured> {
-  let measured = await measure(positions, setup);
-  if (!withinBudget(measured)) measured = await measure(positions, setup);
+async function measureWithRetry(name: string, positions: { name: string; pos: WorldPos }[], setup = "", expectedSpawns: string[] = []): Promise<Measured> {
+  let measured = await measure(positions, setup, expectedSpawns);
+  if (!withinBudget(measured)) measured = await measure(positions, setup, expectedSpawns);
   measured.lines.forEach((line) => console.log(`${name} | ${line}`));
   console.log(
     `${name}: cold median ${measured.coldMedian.toFixed(1)} ms, worst ${measured.coldWorst.toFixed(1)} ms; warm median ${measured.warmMedian.toFixed(1)} ms, worst ${measured.warmWorst.toFixed(1)} ms; Lua memory +${measured.memoryMb.toFixed(2)} MB`,
@@ -242,6 +283,8 @@ it("precise refresh overhead with a full quest log far in the player's region", 
   const half = (LOG_QUESTS * OBJECTIVES_PER_QUEST) / 2;
   const [inElwynn, inLargest] = [farthest(elwynn, half), farthest(largest, half)];
   const objectives = inElwynn.flatMap((pos, k) => [pos, inLargest[k]]);
-  const measured = await measureWithRetry("full quest log", [...nearest(elwynn, LOG_POSITIONS_PER_REGION), ...nearest(largest, LOG_POSITIONS_PER_REGION)], questLogSetup(objectives));
+  const spawns = objectives.map(spawnKey);
+  expect(new Set(spawns).size).toBe(LOG_QUESTS * OBJECTIVES_PER_QUEST);
+  const measured = await measureWithRetry("full quest log", [...nearest(elwynn, LOG_POSITIONS_PER_REGION), ...nearest(largest, LOG_POSITIONS_PER_REGION)], questLogSetup(objectives), spawns);
   expectWithinBudget(measured);
 });

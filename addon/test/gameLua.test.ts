@@ -349,7 +349,6 @@ GetBuildInfo = function() return "1.60.1", "71139", "Nov 1 2026", 16001 end
 date = function() return "2026-11-27" end
 `;
 
-
 async function openNavigation(s: Awaited<ReturnType<typeof loggedIn>>): Promise<void> {
   await s.cmd("");
   await s.run(`scripts["MinMaxQuestGear.OnClick"](nil, "LeftButton")`);
