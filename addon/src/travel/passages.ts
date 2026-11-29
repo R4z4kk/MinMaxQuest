@@ -33,7 +33,7 @@ export interface Passages {
 // Precise mode (travel/regionWalk.ts): one 16 yd grid search from a source, bounded to its region.
 export interface RegionField {
   // Grid yards to pos's cell plus the straight line inside it; null when that cell is closed or not reached. Past a
-  // truncated search, an open cell of the region answers max(frontier, straight line) instead.
+  // truncated search, an open cell of the region answers max(frontier x walkScale, straight line x detourFactor).
   yardsTo(pos: WorldPos): number | null;
   yardsToChoke(choke: number): number | null;
   // Turns at cell centres from the source towards pos, simplified by grid sight, pos excluded.

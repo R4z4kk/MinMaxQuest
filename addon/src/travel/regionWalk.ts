@@ -1,3 +1,4 @@
+import { CONSTANTS } from "../core/constants";
 import { distance, type WorldPos } from "../core/geometry";
 import { reportOnce } from "../core/report";
 import type { PassagesData } from "../data/generated/passages";
@@ -379,7 +380,8 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
       const key = cell.row * grid.cols + cell.col;
       return dist[key] == null ? null : key;
     };
-    // A truncated search walks at least to its frontier before reaching an open cell of its domain.
+    // A truncated search walks at least to its frontier before reaching an open cell of its domain; past it, a target
+    // is priced no lower than light prices it.
     const beyond = (pos: WorldPos): boolean => {
       if (!done.truncated || pos.continent !== grid.continent) return false;
       const cell = cellOf(grid, pos.x, pos.y);
@@ -387,7 +389,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     };
     const yards = (pos: WorldPos): number | null => {
       const cell = reached(pos);
-      if (cell == null) return beyond(pos) ? Math.max(done.frontier, distance(origin, pos)) * walkScale : miss();
+      if (cell == null) return beyond(pos) ? Math.max(done.frontier * walkScale, distance(origin, pos) * CONSTANTS.detourFactor.value) : miss();
       if (cell === source) return distance(origin, pos) * walkScale;
       return (dist[cell] + distance(centre(grid, cell), pos)) * walkScale;
     };
@@ -414,7 +416,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         try {
           trim();
           const target = reached(pos);
-          if (target == null) return miss();
+          if (target == null) return beyond(pos) ? null : miss();
           const chain: number[] = [];
           for (let cell = target; cell !== NONE; cell = prev[cell]) chain.push(cell);
           chain.reverse();

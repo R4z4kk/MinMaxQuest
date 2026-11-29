@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { CONSTANTS } from "../src/core/constants";
 import { resetReports, setReportSink } from "../src/core/report";
 import { checkPrecise, createRegionWalk, MAX_SEARCH_CELLS, preciseFallbacks } from "../src/travel/regionWalk";
 import { CELL, centre, fill, passages, pos, precise, straight, SWIM, WALK_SCALE, walkOn } from "./helpers/preciseGrid";
@@ -130,16 +131,20 @@ describe("region walk", () => {
       expect(reported).toEqual([]);
     });
 
-    it("an unreached cell past the cap answers max(frontier, straight) x walkScale", () => {
+    it("an unreached cell past the cap answers max(frontier x walkScale, straight x detourFactor)", () => {
       const field = fieldOf();
       const before = preciseFallbacks();
       let lowerBounds = 0;
       for (let row = 0; row < side; row++) {
         for (let col = 0; col < side - 2; col++) {
           const grid = octile(row, col);
-          const expected = grid <= frontier + 1e-6 ? grid : Math.max(frontier, straight(centre(0, 0), centre(row, col)));
+          const far = Math.max(frontier * WALK_SCALE, straight(centre(0, 0), centre(row, col)) * CONSTANTS.detourFactor.value);
+          const yards = field.yardsTo(centre(row, col));
+          if (yards == null) throw new Error("no yards");
+          // A cell tied with the frontier may be settled or not.
+          if (Math.abs(grid - frontier) <= 1e-6) expect(Math.min(Math.abs(yards - grid * WALK_SCALE), Math.abs(yards - far))).toBeLessThan(1e-6);
+          else expect(yards).toBeCloseTo(grid < frontier ? grid * WALK_SCALE : far, 6);
           if (grid > frontier + 1e-6) lowerBounds += 1;
-          expect(field.yardsTo(centre(row, col))).toBeCloseTo(expected * WALK_SCALE, 6);
         }
       }
       expect(lowerBounds).toBeGreaterThan(0);
@@ -155,10 +160,25 @@ describe("region walk", () => {
       expect(reported).toEqual([]);
     });
 
-    it("pathTo past the cap answers null", () => {
+    it("a cell behind a wall past the cap answers the frontier", () => {
+      // Col 2 closed but on the last row: (0, 3) and (1, 3) are 3 cells away in a straight line, far on the grid.
+      const picture = Array.from({ length: side }, (_, row) => (row < side - 1 ? "..#" + ".".repeat(side - 3) : ".".repeat(side)));
+      const field = walkOn(picture, regions).from(centre(0, 0), 0);
+      if (field == null) throw new Error("no field");
+      const near = field.yardsTo(centre(0, 3));
+      if (near == null) throw new Error("no yards");
+      expect(near).toBeGreaterThan(10 * CELL * WALK_SCALE);
+      expect(field.yardsTo(centre(1, 3))).toBeCloseTo(near, 9);
+    });
+
+    it("pathTo past the cap answers null without a fallback", () => {
       const field = fieldOf();
       expect(field.pathTo(centre(0, 2))).toEqual([]);
+      const before = preciseFallbacks();
       expect(field.pathTo(centre(side - 1, side - 3))).toBeNull();
+      expect(preciseFallbacks()).toBe(before);
+      expect(field.pathTo(centre(0, side - 1))).toBeNull();
+      expect(preciseFallbacks()).toBe(before + 1);
       expect(reported).toEqual([]);
     });
   });
@@ -168,7 +188,7 @@ describe("region walk", () => {
     const raw = precise(data, WALL, 4);
     expect(checkPrecise(raw, data)).toBe(raw);
     expect(raw.grids[0].rows).toHaveLength(8 * 3);
-    expect(() => checkPrecise({ ...raw, grids: [{ ...raw.grids[0], chunkCols: 64 }] }, data)).toThrow(/grid/);
+    expect(() => checkPrecise({ ...raw, grids: [{ ...raw.grids[0], chunkCols: 64 }] }, data)).toThrow(/not aligned/);
     expect(() => checkPrecise({ ...raw, grids: [{ ...raw.grids[0], chunkCols: 0 }] }, data)).toThrow(/chunkCols/);
     expect(() => checkPrecise({ ...raw, grids: [{ ...raw.grids[0], chunkCols: 2.5 }] }, data)).toThrow(/chunkCols/);
   });
