@@ -143,10 +143,12 @@ export function createPositions(
     return out;
   };
 
-  const cached = (cache: Record<number, WorldPos[]>, id: number, read: (id: number) => AreaPoint[]): WorldPos[] => {
+  // No outdoor spawn: the entrances of its dungeon, as Questie does.
+  const cached = (cache: Record<number, WorldPos[]>, kind: "npc" | "object", id: number, read: (id: number) => AreaPoint[]): WorldPos[] => {
     let points = cache[id];
     if (points == null) {
       points = convert(read(id));
+      if (points.length === 0) points = convert(repo.instanceEntrances(kind, id));
       cache[id] = points;
     }
     return points;
@@ -154,8 +156,8 @@ export function createPositions(
 
   const collect = (npcs: number[], objects: number[]): WorldPos[] => {
     const out: WorldPos[] = [];
-    for (const id of npcs) for (const pos of cached(npcPoints, id, (n) => repo.npcSpawns(n))) out.push(pos);
-    for (const id of objects) for (const pos of cached(objectPoints, id, (o) => repo.objectSpawns(o))) out.push(pos);
+    for (const id of npcs) for (const pos of cached(npcPoints, "npc", id, (n) => repo.npcSpawns(n))) out.push(pos);
+    for (const id of objects) for (const pos of cached(objectPoints, "object", id, (o) => repo.objectSpawns(o))) out.push(pos);
     return out;
   };
 

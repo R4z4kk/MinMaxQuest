@@ -101,6 +101,7 @@ function repo(): QuestRepository {
     allIds: () => [],
     npcSpawns: (id) => SPAWNS[id] ?? [],
     objectSpawns: (id) => SPAWNS[id] ?? [],
+    instanceEntrances: () => [],
     itemSources: () => ({ npcs: [12258], objects: [142145] }),
     uiMapIdForArea: () => 7,
     npcFriendlyTo: () => null,

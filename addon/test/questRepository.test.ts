@@ -13,7 +13,11 @@ const NO_HINTS = (): LibQuestieDBApi["ObjectiveFirst"] => ({
   spellObjectiveFirst: {},
 });
 
-const TABLE_ZONES: QuestieDBZonePrivate = { areaIdToUiMapId: { 12: 1429, 14: 1 }, areaIdToUiMapIdOverride: { 14: 1411 } };
+const TABLE_ZONES: QuestieDBZonePrivate = {
+  areaIdToUiMapId: { 12: 1429, 14: 1 },
+  areaIdToUiMapIdOverride: { 14: 1411 },
+  dungeons: { 1581: ["The Deadmines", [10029], 40, [[40, 42.5, 71.7]]], 2017: ["Stratholme", null, 139, [[139, 26.5, 10.4], [139, 41.5, 17.7]]] },
+};
 
 function fakeLib(
   quests: Record<number, Row>,
@@ -205,6 +209,43 @@ describe("createQuestRepository", () => {
     ]);
   });
 
+  const SPAWNS_BY_ID: Record<number, unknown> = {
+    1: { 1581: [[-1, -1]] },
+    2: { 10029: [[-1, -1], [-1, -1]], 1581: [[-1, -1]] },
+    3: { 2017: [[-1, -1]], 12: [[10, 20]] },
+    4: { 999: [[-1, -1]] },
+  };
+  const withSpawns = (zones: QuestieDBZonePrivate = TABLE_ZONES): LibQuestieDBApi => {
+    const lib = fakeLib({}, {}, zones);
+    lib.Npc.Get = (id, field) => (field === "spawns" ? (SPAWNS_BY_ID[id] ?? null) : null);
+    return lib;
+  };
+
+  it("maps in-instance spawns to the dungeon entrances, alternative area ids included", () => {
+    const repo = repoFor(withSpawns());
+    const deadmines = [{ areaId: 40, x: 42.5, y: 71.7 }];
+    expect(repo.instanceEntrances("npc", 1)).toEqual(deadmines);
+    expect(repo.instanceEntrances("npc", 2)).toEqual(deadmines);
+    expect(repo.instanceEntrances("npc", 3)).toEqual([{ areaId: 139, x: 26.5, y: 10.4 }, { areaId: 139, x: 41.5, y: 17.7 }]);
+    expect(repo.instanceEntrances("object", 1)).toEqual([]);
+    expect(reported).toEqual([]);
+  });
+
+  it("reports a dungeon without a known entrance once", () => {
+    const repo = repoFor(withSpawns());
+    expect(repo.instanceEntrances("npc", 4)).toEqual([]);
+    expect(repo.instanceEntrances("npc", 4)).toEqual([]);
+    expect(reported).toEqual(["MinMaxQuest: No entrance known for dungeon area 999: its objectives cannot be shown"]);
+  });
+
+  it("reports a missing dungeon table once", () => {
+    const repo = repoFor(withSpawns({ ...TABLE_ZONES, dungeons: null } as unknown as QuestieDBZonePrivate));
+    expect(repo.instanceEntrances("npc", 1)).toEqual([]);
+    expect(repo.instanceEntrances("npc", 4)).toEqual([]);
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain("QuestieDB read failed (dungeons)");
+  });
+
   function repoFor(lib: LibQuestieDBApi) {
     const result = createQuestRepository(lib);
     if (!result.ok) throw new Error(result.message);
@@ -360,7 +401,7 @@ describe("createQuestRepository", () => {
   });
 
   it("reports a zone map that does not compile", () => {
-    const repo = repoFor(fakeLib({}, {}, { areaIdToUiMapId: "return {", areaIdToUiMapIdOverride: "return {}" }));
+    const repo = repoFor(fakeLib({}, {}, { areaIdToUiMapId: "return {", areaIdToUiMapIdOverride: "return {}", dungeons: {} }));
     expect(repo.uiMapIdForArea(12)).toBeNull();
     expect(repo.lastError()).toContain("ZoneDB.private.areaIdToUiMapId does not compile");
     expect(reported).toHaveLength(1);

@@ -69,6 +69,8 @@ export interface QuestRepository {
   allIds(): number[];
   npcSpawns(npcId: number): AreaPoint[];
   objectSpawns(objectId: number): AreaPoint[];
+  // Entrances of the dungeons where the entity spawns inside the instance.
+  instanceEntrances(kind: "npc" | "object", id: number): AreaPoint[];
   itemSources(itemId: number): { npcs: number[]; objects: number[] };
   uiMapIdForArea(areaId: number): number | null;
   npcFriendlyTo(npcId: number): "A" | "H" | "AH" | null;
@@ -147,6 +149,36 @@ function readSpawns(spawns: unknown): AreaPoint[] {
     }
   }
   return points;
+}
+
+// QuestieDB stores in-instance spawns as [-1, -1] in the dungeon's area.
+function instanceAreas(spawns: unknown): number[] {
+  if (spawns == null || typeof spawns !== "object") return [];
+  const areas: number[] = [];
+  for (const [key, list] of Object.entries(spawns as QuestieDBSpawnList)) {
+    const areaId = Number(key);
+    if (Number.isFinite(areaId) && entries(list).some((c) => num(slot(c, 0)) === -1 && num(slot(c, 1)) === -1)) areas.push(areaId);
+  }
+  return areas;
+}
+
+// As Questie ZoneDB:GetDungeonLocation; alternative area ids share the entry, a main id always wins.
+function readDungeonEntrances(dungeons: QuestieDBIdMap<QuestieDBDungeon>): Record<number, AreaPoint[]> {
+  const byArea: Record<number, AreaPoint[]> = {};
+  const alternatives: [number, AreaPoint[]][] = [];
+  for (const [key, dungeon] of Object.entries(dungeons)) {
+    const points: AreaPoint[] = [];
+    for (const location of entries(slot(dungeon, 3))) {
+      const areaId = num(slot(location, 0));
+      const x = num(slot(location, 1));
+      const y = num(slot(location, 2));
+      if (areaId != null && x != null && y != null) points.push({ areaId, x, y });
+    }
+    byArea[Number(key)] = points;
+    for (const alt of numList(slot(dungeon, 1))) alternatives.push([alt, points]);
+  }
+  for (const [alt, points] of alternatives) if (byArea[alt] == null) byArea[alt] = points;
+  return byArea;
 }
 
 // Same order as Questie QuestieDB.GetQuest ObjectiveData, so indexes match the quest log objective rows.
@@ -233,6 +265,33 @@ function buildRepository(lib: LibQuestieDBApi): QuestRepository {
     return name === "" ? null : name;
   };
   let ids: number[] | null = null;
+  // Read on first use: the route builder never needs it.
+  let entrancesRead = false;
+  let entranceByArea: Record<number, AreaPoint[]> | null = null;
+  const entrancesOf = (spawns: unknown): AreaPoint[] => {
+    const areas = instanceAreas(spawns);
+    if (areas.length === 0) return [];
+    if (!entrancesRead) {
+      entrancesRead = true;
+      entranceByArea = safe<Record<number, AreaPoint[]> | null>("dungeons", null, () =>
+        readDungeonEntrances(present(lib.Support.Get("ZoneDB").private.dungeons, "ZoneDB.private.dungeons")),
+      );
+    }
+    const byArea = entranceByArea;
+    if (byArea == null) return [];
+    const out: AreaPoint[] = [];
+    const seen = new Set<AreaPoint[]>();
+    for (const areaId of areas) {
+      const points = byArea[areaId];
+      if (points == null || points.length === 0) {
+        reportOnce(`dungeonEntrance:${areaId}`, t("dungeonEntranceMissing").replace("{area}", String(areaId)));
+      } else if (!seen.has(points)) {
+        seen.add(points);
+        for (const p of points) out.push(p);
+      }
+    }
+    return out;
+  };
   const field = (id: number, name: string): unknown => lib.Quest.Get(id, name);
 
   const isEliteNpc = (npcId: number): boolean => {
@@ -315,6 +374,10 @@ function buildRepository(lib: LibQuestieDBApi): QuestRepository {
     npcSpawns: (npcId) => safe<AreaPoint[]>("npcSpawns", [], () => readSpawns(lib.Npc.Get(npcId, "spawns"))),
     objectSpawns: (objectId) =>
       safe<AreaPoint[]>("objectSpawns", [], () => readSpawns(lib.Object.Get(objectId, "spawns"))),
+    instanceEntrances: (kind, id) =>
+      safe<AreaPoint[]>("instanceEntrances", [], () =>
+        entrancesOf(kind === "npc" ? lib.Npc.Get(id, "spawns") : lib.Object.Get(id, "spawns")),
+      ),
     itemSources: (itemId) =>
       safe<{ npcs: number[]; objects: number[] }>("itemSources", { npcs: [], objects: [] }, () => ({
         npcs: numList(lib.Item.Get(itemId, "npcDrops")),

@@ -22,6 +22,7 @@ const FRIENDLY: Record<number, "A" | "H" | "AH"> = { 12: "H", 13: "AH" };
 NPC_SPAWNS[12] = [{ areaId: 1, x: 70, y: 0 }];
 NPC_SPAWNS[13] = [{ areaId: 1, x: 80, y: 0 }];
 NPC_SPAWNS[14] = [{ areaId: 1, x: 90, y: 0 }];
+const NPC_ENTRANCES: Record<number, AreaPoint[]> = { 11: [{ areaId: 1, x: 5, y: 5 }], 15: [{ areaId: 1, x: 42, y: 71 }] };
 
 function repo(calls: { items: number }): QuestRepository {
   return {
@@ -29,6 +30,7 @@ function repo(calls: { items: number }): QuestRepository {
     allIds: () => [],
     npcSpawns: (id) => NPC_SPAWNS[id] ?? [],
     objectSpawns: (id) => OBJECT_SPAWNS[id] ?? [],
+    instanceEntrances: (kind, id) => (kind === "npc" ? (NPC_ENTRANCES[id] ?? []) : []),
     itemSources: (id) => (calls.items++, id === 7 ? { npcs: [11], objects: [50] } : { npcs: [], objects: [] }),
     uiMapIdForArea: () => null,
     npcFriendlyTo: (id) => FRIENDLY[id] ?? null,
@@ -102,6 +104,13 @@ describe("positionsFor", () => {
     positionsFor(q, "objective", 1);
     positionsFor(q, "objective", 1);
     expect(calls.items).toBe(1);
+  });
+
+  it("points in-instance NPCs at their dungeon entrance, outdoor spawns first", () => {
+    const { positionsFor } = setup();
+    const q = quest({ objectives: [{ kind: "npc", id: 15, required: 1, index: 1 }, { kind: "npc", id: 11, required: 1, index: 2 }] });
+    expect(xs(positionsFor(q, "objective", 1))).toEqual([42]);
+    expect(xs(positionsFor(q, "objective", 2))).toEqual([30]);
   });
 });
 
