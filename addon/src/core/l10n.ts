@@ -152,7 +152,11 @@ export type L10nKey =
   | "groupSearchFailed"
   | "groupMessageDungeon"
   | "groupMessageElite"
-  | "groupEmpty";
+  | "groupEmpty"
+  | "dungeonArrow"
+  | "dungeonMap"
+  | "dungeonMapTip"
+  | "dungeonMapCombat";
 
 const EN: Record<L10nKey, string> = {
   questieMissing: "QuestieDB is required",
@@ -307,6 +311,10 @@ const EN: Record<L10nKey, string> = {
   groupMessageDungeon: "LFG {name}: {quests}",
   groupMessageElite: "LFG {name} ({zone})",
   groupEmpty: "No dungeon or elite quest in your quest log.",
+  dungeonArrow: "{name}: {done}/{total} quests, see the Group tab",
+  dungeonMap: "Map",
+  dungeonMapTip: "Open the dungeon map (OpenMap).",
+  dungeonMapCombat: "Not in combat: the map opens out of combat.",
 };
 
 const FR: Record<L10nKey, string> = {
@@ -462,6 +470,10 @@ const FR: Record<L10nKey, string> = {
   groupMessageDungeon: "Cherche groupe {name} : {quests}",
   groupMessageElite: "Cherche groupe {name} ({zone})",
   groupEmpty: "Aucune quête de donjon ou élite dans ton journal.",
+  dungeonArrow: "{name} : {done}/{total} quêtes, voir l'onglet Groupe",
+  dungeonMap: "Carte",
+  dungeonMapTip: "Ouvrir la carte du donjon (OpenMap).",
+  dungeonMapCombat: "Pas en combat : la carte s'ouvre hors combat.",
 };
 
 let french: boolean | null = null;

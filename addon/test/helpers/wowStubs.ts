@@ -15,6 +15,7 @@ local function newStub()
   })
   return stub
 end
+issecretvalue = function() return false end
 setmetatable(_G, {
   __index = function(t, k)
     local stub = newStub()

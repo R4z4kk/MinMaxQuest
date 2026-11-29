@@ -1,4 +1,5 @@
 import { playerPosition } from "../arrow/arrowFrame";
+import { plain } from "../core/secret";
 import type { CharDb } from "../core/storage";
 import type { CompletionInput } from "../targets/completion";
 import type { PlayerSnapshot } from "./engine";
@@ -119,6 +120,19 @@ export function clientQuestTitle(questId: number): string | null {
   return title == null ? null : named(title(questId));
 }
 
+// Objective rows as the client words them ("Defias Pillager slain: 3/10"); unreadable rows are left out.
+export function questObjectives(questId: number): { text: string; done: boolean }[] {
+  const out: { text: string; done: boolean }[] = [];
+  const rows = C_QuestLog.GetQuestObjectives(questId);
+  if (rows == null) return out;
+  for (const row of rows) {
+    const text = plain(row.text ?? null);
+    if (typeof text !== "string" || text === "") continue;
+    out.push({ text, done: plain(row.finished) === true });
+  }
+  return out;
+}
+
 export function clientItemName(itemId: number): string | null {
   const name = C_Item?.GetItemNameByID;
   return name == null ? null : named(name(itemId));
@@ -141,7 +155,10 @@ export function itemCooldown(itemId: number): LuaMultiReturn<[number, number, nu
 
 export function hearthReady(): boolean {
   if (!(itemCount(HEARTHSTONE_ITEM_ID) > 0)) return false;
-  const [start, duration] = itemCooldown(HEARTHSTONE_ITEM_ID);
+  const [rawStart, rawDuration] = itemCooldown(HEARTHSTONE_ITEM_ID);
+  const start = plain(rawStart);
+  const duration = plain(rawDuration);
+  if (start == null || duration == null) return false;
   return start === 0 || start + duration <= GetTime();
 }
 
@@ -157,6 +174,7 @@ export function createPlayerState(lib: LibQuestieDBApi, db: CharDb): PlayerState
   let log: QuestLogState | null = null;
   let hearthCastAt: number | null = null;
   let eventLevel: number | null = null;
+  let lastXp: number | null = null;
 
   const recordHearth = (): void => {
     const pos = playerPosition();
@@ -177,8 +195,11 @@ export function createPlayerState(lib: LibQuestieDBApi, db: CharDb): PlayerState
       // UnitLevel can still return the old level during PLAYER_LEVEL_UP.
       const level = eventLevel == null ? UnitLevel("player") : Math.max(eventLevel, UnitLevel("player"));
       eventLevel = null;
-      const xpIntoLevel = UnitXP("player");
-      if (typeof xpIntoLevel !== "number") throw new Error("UnitXP returned no number");
+      const xp = UnitXP("player");
+      if (typeof xp !== "number") throw new Error("UnitXP returned no number");
+      // Secret inside Forever instances: only route progress reads it, and the route waits for a position there.
+      const xpIntoLevel = plain(xp) ?? lastXp ?? 0;
+      lastXp = xpIntoLevel;
       return {
         pos: playerPosition(),
         state: { level, raceMask, classMask, completed, inLog: log.ids },

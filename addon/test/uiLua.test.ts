@@ -1835,3 +1835,32 @@ it("lists dungeon and group quests in the Group tab and searches the group finde
     s.close();
   }
 });
+
+it("opens the Group tab inside a dungeon with its objectives and a map button instead of the group finder", async () => {
+  const s = await ui(`${GROUP_SETUP}
+objectives[100] = { { finished = false, text = "Defias slain: 2/5" } }
+OpenMapAPI = { RegisterDungeonSection = function() end }
+mapToggles = 0
+ToggleWorldMap = function() mapToggles = mapToggles + 1 end
+WorldMapFrame.IsShown = function() return false end`);
+  try {
+    await s.cmd("");
+    expect(await s.run("return MinMaxQuestCharDB.tab")).not.toBe("group");
+    await s.run(`instance = { 36, "The Deadmines" }`);
+    await s.event(`"PLAYER_ENTERING_WORLD"`);
+    await s.clearCalls();
+    await s.tick();
+    expect(await s.run("return MinMaxQuestCharDB.tab")).toBe("group");
+    expect(await s.texts()).toContain("Defias slain: 2/5");
+    expect(await s.visibilityOf("MinMaxQuestGroupRow2Map")).toBe("MinMaxQuestGroupRow2Map|Show");
+    expect(await s.visibilityOf("MinMaxQuestGroupRow2Find")).toBe("MinMaxQuestGroupRow2Find|Hide");
+    await s.click("MinMaxQuestGroupRow2Map");
+    expect(await s.run("return mapToggles")).toBe(1);
+    await s.run(`inCombat = true`);
+    await s.click("MinMaxQuestGroupRow2Map");
+    expect(await s.run("return mapToggles")).toBe(1);
+    expect(await s.printed()).toBe("MinMaxQuest: Not in combat: the map opens out of combat.");
+  } finally {
+    s.close();
+  }
+});

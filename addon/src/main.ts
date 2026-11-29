@@ -9,8 +9,12 @@ import { loadAccountDb, loadCharDb, type AccountDb, type CharDb } from "./core/s
 import { TRAVEL } from "./data/generated/travel";
 import { createQuestRepository, type QuestInfo, type QuestRepository, type RepoResult } from "./data/questRepository";
 import { createCommands } from "./game/commands";
-import { createEngine, describeTarget, sameKey, targetQuest, type Engine } from "./game/engine";
-import { clientItemName, createPlayerState, HEARTHSTONE_SPELL_ID, itemCount, playerFaction, type PlayerStateReader } from "./game/playerState";
+import { GROUP_FINDER } from "./data/generated/groupFinder";
+import { createEngine, describeTarget, sameKey, targetQuest, type Engine, type PlayerSnapshot } from "./game/engine";
+import { currentDungeon, type DungeonHere } from "./game/instance";
+import {
+  clientItemName, clientQuestTitle, createPlayerState, HEARTHSTONE_SPELL_ID, itemCount, playerFaction, questObjectives, type PlayerStateReader,
+} from "./game/playerState";
 import { createPlaceFor, createPositions, createStarterLoot, mapToWorld, uiMapToWorld, worldToMap } from "./game/positions";
 import { clientSpellKnown, createPlanFor, createPlayerSkills, type PlayerSkills } from "./game/professions";
 import { createNeighbourFinder, type HbdMapData } from "./game/neighbours";
@@ -21,6 +25,7 @@ import { installMapPins } from "./map/pins";
 import { installPinButtons } from "./questlog/pinButtons";
 import { createRouteFollower, type RouteFollower } from "./route/follower";
 import { installAutoFly, pickTaxiLeg } from "./taxi/autoFly";
+import { dungeonProgress, groupLines, hereLines, type GroupInputs, type GroupSection } from "./ui/groupModel";
 import { playerZone, questZoneIndex, wowMapDeps, type ZoneIndex } from "./ui/maps";
 import { createUi } from "./ui/ui";
 import { focusZone } from "./ui/viewModel";
@@ -39,6 +44,7 @@ const FORCING_EVENTS = [
   "PLAYER_ALIVE",
   "PLAYER_UNGHOST",
 ];
+const OPENMAP_OWNER = "MinMaxQuest";
 const ITEM_EVENTS = ["BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN"];
 const ITEM_INFO_EVENT = "GET_ITEM_INFO_RECEIVED";
 const SKILLS_EVENT = "SKILL_LINES_CHANGED";
@@ -137,6 +143,9 @@ let logDirty = true;
 // Item names arrive in bursts: the Access tab redraws once on the next tick.
 let itemInfoPending = false;
 let lastMode: CharDb["activeMode"] | null = null;
+// Inside a dungeon the client gives no position: the arrow only shows the progress of its quests.
+let dungeon: DungeonHere | null = null;
+let dungeonArrow: ArrowTarget | null = null;
 
 const corpseDeps: CorpseDeps = {
   isDead: () => UnitIsDeadOrGhost("player") === true,
@@ -147,7 +156,60 @@ const corpseDeps: CorpseDeps = {
   toWorld: (uiMapId, x, y) => uiMapToWorld(uiMapId, x, y),
 };
 
+function dungeonInputs(current: Game, snap: PlayerSnapshot, here: DungeonHere): Pick<GroupInputs, "inLog" | "complete" | "getQuest" | "here"> {
+  return {
+    inLog: snap.state.inLog,
+    complete: (id) => snap.log.get(id)?.complete === true,
+    getQuest: (id) => current.repo.get(id),
+    here: here.areas,
+  };
+}
+
+function dungeonTarget(current: Game, here: DungeonHere): ArrowTarget | null {
+  const snap = current.engine.snapshot();
+  if (snap == null) return null;
+  const { done, total } = dungeonProgress(dungeonInputs(current, snap, here));
+  const label = t("dungeonArrow")
+    .replace("{name}", here.name ?? `#${here.mapId}`)
+    .replace("{done}", String(done))
+    .replace("{total}", String(total));
+  if (dungeonArrow?.label !== label) dungeonArrow = { pos: null, label };
+  return dungeonArrow;
+}
+
+// OpenMap's dungeon card: the quests of the dungeon the player is in.
+function openMapSection(): string[] | null {
+  const current = game;
+  const here = dungeon;
+  const snap = current?.engine.snapshot() ?? null;
+  if (current == null || here == null || snap == null) return null;
+  const lines = groupLines(GROUP_FINDER, {
+    ...dungeonInputs(current, snap, here),
+    tagged: () => false,
+    questTitle: (id) => clientQuestTitle(id),
+    zoneName: () => null,
+    open: new Set<GroupSection>(["dungeons"]),
+    objectives: (id) => questObjectives(id),
+  });
+  const out = hereLines(lines);
+  return out.length === 0 ? null : out;
+}
+
+// Registering again redraws OpenMap's card when it is shown.
+function registerOpenMap(): void {
+  const register = OpenMapAPI?.RegisterDungeonSection;
+  if (register == null) return;
+  guard("openMap", () =>
+    register(OPENMAP_OWNER, () => {
+      const lines = guard("openMap", () => openMapSection());
+      if (lines == null) return $multi();
+      return $multi(`MinMaxQuest: ${dungeon?.name ?? ""}`, lines);
+    }),
+  );
+}
+
 function currentTarget(current: Game): ArrowTarget | null {
+  if (dungeon != null) return dungeonTarget(current, dungeon);
   if (!corpseDeps.isDead()) return current.engine.arrowTarget();
   const corpse = guard("corpseArrow", () => corpseTarget(corpseDeps, t("corpse")));
   if (corpse?.kind === "corpse") return corpse.target;
@@ -187,7 +249,14 @@ function toggleAll(): void {
   setAllHidden(!getDb().hidden && ui.isShown());
 }
 
-const ui = createUi({ db: () => getDb(), account: () => getAccountDb(), game: () => start(), arrow: () => getArrow(), hideAll: () => setAllHidden(true) });
+const ui = createUi({
+  db: () => getDb(),
+  account: () => getAccountDb(),
+  game: () => start(),
+  arrow: () => getArrow(),
+  hideAll: () => setAllHidden(true),
+  dungeonAreas: () => dungeon?.areas ?? null,
+});
 
 const commands = createCommands({
   repository: () => getRepository(),
@@ -206,6 +275,13 @@ function tick(current: Game): void {
   const force = forcePending || mode !== lastMode;
   lastMode = mode;
   forcePending = false;
+  const was = dungeon;
+  dungeon = guard("dungeon", () => currentDungeon());
+  if (dungeon != null && dungeon.mapId !== was?.mapId) ui.showGroup();
+  if (dungeon != null && (force || was == null)) {
+    ui.refreshGroup();
+    registerOpenMap();
+  }
   current.engine.refreshTargets(force);
   syncArrow();
   // Objective counts on the farm area label change without a new target.
@@ -333,6 +409,7 @@ function start(): Game | null {
     guard("engine", () => tick(started));
     if (isDisabled("engine")) clearArrow();
   });
+  registerOpenMap();
   ensureItemButton();
   return started;
 }

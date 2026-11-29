@@ -35,6 +35,10 @@ describe("buildGroupFinder", () => {
     expect(build().tables.dungeons).toEqual({ 1581: [799], 1583: [812, 837] });
   });
 
+  it("maps each dungeon instance map to its areas", () => {
+    expect(build().tables.instances).toEqual({ 36: [1581], 229: [1583] });
+  });
+
   it("maps outdoor zones by name, the article dropped, and lists the zone activities it cannot place", () => {
     const { tables, notes } = build();
     expect(tables.zones).toEqual({ 47: 868 });

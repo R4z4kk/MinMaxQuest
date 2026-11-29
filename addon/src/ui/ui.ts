@@ -30,6 +30,8 @@ export interface UiContext {
   game(): UiGame | null;
   arrow(): ArrowApi;
   hideAll(): void;
+  // Areas of the dungeon the player is in, null outside one.
+  dungeonAreas(): Set<number> | null;
 }
 
 export interface Ui {
@@ -38,6 +40,9 @@ export interface Ui {
   // Redraws the Access tab if it is shown, e.g. once item names reach the client cache.
   refreshAccess(): void;
   refreshCompletion(): void;
+  // Shows the Group tab on entering a dungeon, and redraws it there when the quest log changes.
+  showGroup(): void;
+  refreshGroup(): void;
 }
 
 function noticeTab(message: string): TabView {
@@ -51,7 +56,7 @@ function noticeTab(message: string): TabView {
   };
 }
 
-function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void): Record<TabId, TabView> {
+function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void, dungeonAreas: () => Set<number> | null): Record<TabId, TabView> {
   const { engine, repo } = game;
   const maps = wowMapDeps(repo);
   return {
@@ -66,14 +71,14 @@ function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void): Recor
     }),
     access: createAccessTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
     completion: createCompletionTab({ db, engine, repo, quests: () => game.quests(), zones: () => game.zones() }),
-    group: createGroupTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
+    group: createGroupTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId), here: () => dungeonAreas() }),
   };
 }
 
 export function createUi(ctx: UiContext): Ui {
-  let built: { window: WindowApi; banner: Banner; access: TabView; completion: TabView } | null = null;
+  let built: { window: WindowApi; banner: Banner; access: TabView; completion: TabView; group: TabView } | null = null;
 
-  const build = (): { window: WindowApi; banner: Banner; access: TabView; completion: TabView } => {
+  const build = (): { window: WindowApi; banner: Banner; access: TabView; completion: TabView; group: TabView } => {
     const db = ctx.db();
     const account = ctx.account();
     const game = ctx.game();
@@ -84,7 +89,7 @@ export function createUi(ctx: UiContext): Ui {
     const tabs =
       game == null
         ? { quest: notice, access: notice, completion: notice, group: notice }
-        : gameTabs(db, game, (tab) => window?.setTab(tab));
+        : gameTabs(db, game, (tab) => window?.setTab(tab), () => ctx.dungeonAreas());
     window = createWindow(
       db,
       account,
@@ -108,7 +113,7 @@ export function createUi(ctx: UiContext): Ui {
     });
     game?.engine.onChange(() => guard(UI_FEATURE, () => shown.syncQuestTab()));
     const banner = createBanner(window.frame, () => (game == null ? null : game.follower.routesBuild()));
-    return { window, banner, access: tabs.access, completion: tabs.completion };
+    return { window, banner, access: tabs.access, completion: tabs.completion, group: tabs.group };
   };
 
   return {
@@ -129,6 +134,14 @@ export function createUi(ctx: UiContext): Ui {
     refreshCompletion() {
       const ui = built;
       if (ui != null) guard(UI_FEATURE, () => ui.completion.refresh());
+    },
+    showGroup() {
+      const ui = built;
+      if (ui != null) guard(UI_FEATURE, () => ui.window.setTab("group"));
+    },
+    refreshGroup() {
+      const ui = built;
+      if (ui != null) guard(UI_FEATURE, () => ui.group.refresh());
     },
   };
 }

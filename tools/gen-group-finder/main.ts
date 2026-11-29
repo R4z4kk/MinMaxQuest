@@ -19,6 +19,8 @@ const INTERFACE_TEXT = `export interface GroupFinderData {
   dungeons: Record<number, number[]>;
   // Outdoor zone areaId -> its Quests & Zones activity.
   zones: Record<number, number>;
+  // Instance map ID (GetInstanceInfo, 8th return) -> its dungeon areaIds.
+  instances: Record<number, number[]>;
 }
 `;
 
@@ -45,6 +47,9 @@ function renderGroupFinder(data: GroupFinderData): string {
     "  },",
     "  zones: {",
     ...ids(data.zones).map((id) => `    [${id}]: ${data.zones[id]},`),
+    "  },",
+    "  instances: {",
+    ...ids(data.instances).map((id) => `    [${id}]: [${data.instances[id].join(", ")}],`),
     "  },",
     "};",
     "",

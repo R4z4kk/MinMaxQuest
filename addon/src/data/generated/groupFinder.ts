@@ -8,6 +8,8 @@ export interface GroupFinderData {
   dungeons: Record<number, number[]>;
   // Outdoor zone areaId -> its Quests & Zones activity.
   zones: Record<number, number>;
+  // Instance map ID (GetInstanceInfo, 8th return) -> its dungeon areaIds.
+  instances: Record<number, number[]>;
 }
 
 export const GROUP_FINDER: GroupFinderData = {
@@ -98,5 +100,37 @@ export const GROUP_FINDER: GroupFinderData = {
     [1377]: 884,
     [16591]: 1989,
     [16593]: 1990,
+  },
+  instances: {
+    [33]: [209],
+    [34]: [717],
+    [36]: [206, 207, 208, 210, 1581],
+    [43]: [718],
+    [47]: [491],
+    [48]: [719],
+    [70]: [1337],
+    [90]: [721],
+    [109]: [1417, 1477],
+    [129]: [722],
+    [189]: [796],
+    [209]: [1176],
+    [229]: [1583, 17804],
+    [230]: [1584, 17803],
+    [289]: [2057],
+    [329]: [2017],
+    [349]: [2100],
+    [389]: [2437],
+    [429]: [2557],
+    [2784]: [15475],
+    [2875]: [16074],
+    [2959]: [16544, 16560, 16562],
+    [2970]: [16550],
+    [2974]: [16554],
+    [2994]: [16620],
+    [2998]: [16732],
+    [2999]: [16611],
+    [3001]: [16619, 16667],
+    [3039]: [16842],
+    [3065]: [16919],
   },
 };

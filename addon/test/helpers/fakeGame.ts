@@ -111,6 +111,11 @@ GetFactionInfoByID = function() end
 player = { 1000, 2000 }
 UnitPosition = function() return player[1], player[2], 0, 0 end
 GetPlayerFacing = function() return 0 end
+-- { mapId, name } while in a 5-player dungeon.
+instance = nil
+IsInInstance = function() if instance then return true, "party" end return false, "none" end
+GetInstanceInfo = function() if instance then return instance[2], "party", 1, "Normal", 5, 0, false, instance[1] end return "Azeroth", "none", 0, "", 0, 0, false, 0 end
+OpenMapAPI = nil
 UnitLevel = function() return 10 end
 UnitXP = function() return 0 end
 raceCalls = 0
