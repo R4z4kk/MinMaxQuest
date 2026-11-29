@@ -220,6 +220,22 @@ describe("buildRoute", () => {
     expect(accepted(route, [820, 821])).toEqual([820, 821]);
   });
 
+  it("carries a delivery to its turn-in zone and hands it in on that zone's visit", () => {
+    const delivery = quest(850, place(0, 0, 1), { baseXp: 400 });
+    delivery.turnin = place(3000, 0, 2);
+    const there = quest(851, place(3020, 0, 2), { baseXp: 400 }, [kill(place(3020, 30, 2))]);
+    const route = build(request(worldOf([delivery, there]), start(), 3));
+    const handIn = route.steps.findIndex((s) => s.type === "turnin" && s.questId === 850);
+    let first = handIn;
+    while (first > 0 && route.steps[first - 1].place.uiMapId === 2) first--;
+    let last = handIn;
+    while (last + 1 < route.steps.length && route.steps[last + 1].place.uiMapId === 2) last++;
+    const visit = route.steps.slice(first, last + 1);
+    expect(handIn).toBeGreaterThan(0);
+    expect(visit.some((s) => s.type === "accept" && s.questId === 851)).toBe(true);
+    expect(route.end.completed.has(850)).toBe(true);
+  });
+
   it("does not grind while a quest block can still be filled", () => {
     const quests = [0, 1, 2].map((i) => quest(830 + i, place(i * 300, 0, 1), { baseXp: 260 }, [kill(place(i * 300, 30, 1))]));
     const route = build(request(worldOf(quests), start(), 4));
@@ -228,7 +244,7 @@ describe("buildRoute", () => {
     expect([...route.end.completed].sort()).toEqual([830, 831, 832]);
   });
 
-  it("learns the zone flight path and marks the flight", () => {
+  it("learns the zone flight path on the way and marks the flight", () => {
     const flights = travel({
       taxiNodes: [
         { id: 1, name: "A", pos: { continent: 0, x: 5, y: 5 }, faction: "A" },
@@ -249,8 +265,10 @@ describe("buildRoute", () => {
     const route = buildRoute(req, flights);
     const result = simulate(route.steps, req.start, w, scenario, options(req), flights);
     expect(result.violations).toEqual([]);
-    expect(route.steps[0]).toMatchObject({ type: "getFlightPath", taxiNodeId: 1 });
+    const learn = route.steps.findIndex((s) => s.type === "getFlightPath" && s.taxiNodeId === 1);
     const fly = route.steps.findIndex((s) => s.type === "fly");
+    expect(learn).toBeGreaterThanOrEqual(0);
+    expect(learn).toBeLessThan(fly);
     expect(route.steps[fly]).toMatchObject({ taxiNodeId: 2, place: { uiMapId: 1 } });
     expect(route.steps[fly + 1]).toMatchObject({ type: "accept", place: { uiMapId: 2 } });
   });

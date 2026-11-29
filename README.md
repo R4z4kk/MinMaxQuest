@@ -107,6 +107,8 @@
 ### Quest tab
 - Precomputed routes from level 1 to 60, by faction and starting zone. The arrow follows your current route step.
 - **Quests first:** a route only grinds when no quest nearby is worth more than killing mobs. A short quest counts with the follow-ups it unlocks (a delivery that opens a big report). Quests 5 or more levels above you (red) are never routed, and a quest whose item drops from an elite counts as an elite quest.
+- **Path order in a zone:** pick-ups, objectives and turn-ins follow one nearest-first path through the zone instead of separate passes, and an unknown flight path is learned on the way.
+- **Deliveries are carried:** a quest turned in or done in another zone stays in your log and is handed in when the route goes there, instead of an extra round trip.
 - Sections: **Current step** and **Next** with step icons, then **Dungeons** as a collapsible section.
 - **Current step:** what to do now, with the objective progress (for example 6/10) and a **Skip** button.
 - **Next:** the following step with its distance, plus the two steps after it.

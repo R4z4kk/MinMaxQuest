@@ -141,7 +141,9 @@ describe("scenario selection", () => {
   };
 
   it("keeps the candidate with the lowest average over the three scenarios", () => {
-    const w = trunkOnly([mk(1, 0, 900000, 1), mk(2, 40, 900000, 1), mk(3, 80, 900000, 1), mk(4, 120, 900000, 1), mk(5, 2400, 300, 40), mk(6, 2440, 300, 40)]);
+    // A marginal quest alone in its zone, its giver far from its mobs: whether its detour beats the grind depends on the scenario.
+    const marginal = quest(5, place(2400, 0, 3), { ...big, baseXp: 300 }, [{ ...kill(place(5200, 30, 3), 60), count: 40 }]);
+    const w = trunkOnly([mk(1, 0, 900000, 1), mk(2, 40, 900000, 1), mk(3, 80, 900000, 1), mk(4, 120, 900000, 1), marginal]);
     const routes = buildFaction(w, { beamWidth: 4, branching: 3 }, data);
     let differing = 0;
     for (const variant of allVariants()) {
