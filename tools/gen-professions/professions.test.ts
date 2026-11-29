@@ -98,9 +98,10 @@ function inputs(overrides: Partial<ProfessionInputs> = {}): ProfessionInputs {
         15659: { name: "Auctioneer Jaxon", spawns: { 1519: [[61, 70]] }, rank: 0, friendlyToFaction: "A", minLevel: 40, maxLevel: 40, npcFlags: 4096 + 1 },
         8670: { name: "Auctioneer Chilton", spawns: { 1519: [[61, 71]] }, rank: 0, friendlyToFaction: null, minLevel: 40, maxLevel: 40, npcFlags: 4096 },
         9999: { name: "Hidden Auctioneer", spawns: null, rank: 0, friendlyToFaction: "H", minLevel: 40, maxLevel: 40, npcFlags: 4096 },
+        2455: { name: "Olivia Burnside", spawns: { 1519: [[62, 72]] }, rank: 0, friendlyToFaction: "A", minLevel: 30, maxLevel: 30, npcFlags: 256 + 1 },
         12258: { name: "Razorlash", spawns: { 405: [[50, 50]] }, rank: 0, friendlyToFaction: null, minLevel: 40, maxLevel: 40, npcFlags: 0 },
       },
-      npcFlagValues: { innkeeper: 128, flightMaster: 8, auctioneer: 4096 },
+      npcFlagValues: { innkeeper: 128, flightMaster: 8, auctioneer: 4096, banker: 256 },
     }),
     ...overrides,
   };
@@ -169,6 +170,10 @@ describe("buildProfessions", () => {
     expect(notes.auctioneersWithoutSpawns).toEqual([9999]);
   });
 
+  it("lists bankers apart from auctioneers", () => {
+    expect(buildProfessions(inputs()).data.bankers).toEqual([{ npcId: 2455, faction: "A" }]);
+  });
+
   it("derives the rank spells of each profession from SkillLineAbility and the skill effect", () => {
     const { data } = buildProfessions(inputs());
     expect(data.skillSpells.herbalism).toEqual([2366, 2368]);
@@ -214,5 +219,7 @@ describe("generated professions", () => {
     for (const spells of Object.values(PROFESSIONS.skillSpells)) expect(spells.length).toBeGreaterThan(0);
     expect(PROFESSIONS.auctioneers.some((a) => a.faction !== "H")).toBe(true);
     expect(PROFESSIONS.auctioneers.some((a) => a.faction !== "A")).toBe(true);
+    expect(PROFESSIONS.bankers.some((a) => a.faction !== "H")).toBe(true);
+    expect(PROFESSIONS.bankers.some((a) => a.faction !== "A")).toBe(true);
   });
 });

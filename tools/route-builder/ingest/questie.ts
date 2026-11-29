@@ -227,10 +227,12 @@ local INNKEEPER = assert(npcFlags and npcFlags.INNKEEPER, "Enum.npcFlags.INNKEEP
 local FLIGHT_MASTER = assert(npcFlags and npcFlags.FLIGHT_MASTER, "Enum.npcFlags.FLIGHT_MASTER is missing")
 -- AUCTIONEER = 4096 in QuestieDB v1.1.6 src/corrections/enum/expansions.lua (Forever npcFlags).
 local AUCTIONEER = assert(npcFlags and npcFlags.AUCTIONEER, "Enum.npcFlags.AUCTIONEER is missing")
+-- BANKER = 256 in the same file.
+local BANKER = assert(npcFlags and npcFlags.BANKER, "Enum.npcFlags.BANKER is missing")
 for _, id in ipairs(db.Npc.GetAllIds()) do
   local flags = math.tointeger(db.Npc.Get(id, "npcFlags") or 0)
   if flags == nil then error("npc " .. id .. " npcFlags: not an integer", 0) end
-  if flags & (INNKEEPER | FLIGHT_MASTER | AUCTIONEER) ~= 0 then npcSet[id] = true end
+  if flags & (INNKEEPER | FLIGHT_MASTER | AUCTIONEER | BANKER) ~= 0 then npcSet[id] = true end
 end
 
 field("npcs") put("{")
@@ -349,7 +351,7 @@ field("dungeons") map(assert(zoneDb.private.dungeons, "ZoneDB.private.dungeons i
   put("]}")
 end) put(",")
 
-field("npcFlagValues") put("{") field("innkeeper") num(INNKEEPER, "INNKEEPER") put(",") field("flightMaster") num(FLIGHT_MASTER, "FLIGHT_MASTER") put(",") field("auctioneer") num(AUCTIONEER, "AUCTIONEER") put("},")
+field("npcFlagValues") put("{") field("innkeeper") num(INNKEEPER, "INNKEEPER") put(",") field("flightMaster") num(FLIGHT_MASTER, "FLIGHT_MASTER") put(",") field("auctioneer") num(AUCTIONEER, "AUCTIONEER") put(",") field("banker") num(BANKER, "BANKER") put("},")
 field("raceMaskById") map(assert(db.Enum.raceMaskById, "Enum.raceMaskById is missing"), "raceMaskById", value)
 put("}")
 return table.concat(buf)
@@ -502,6 +504,7 @@ export function validateSnapshot(raw: unknown, label: string): QuestieSnapshot {
       innkeeper: finite(flags.innkeeper, label, "npcFlagValues.innkeeper"),
       flightMaster: finite(flags.flightMaster, label, "npcFlagValues.flightMaster"),
       auctioneer: finite(flags.auctioneer, label, "npcFlagValues.auctioneer"),
+      banker: finite(flags.banker, label, "npcFlagValues.banker"),
     },
     raceMaskById: idEntries(root.raceMaskById, label, "raceMaskById", (entry, id) => finite(entry, label, `raceMaskById ${id}`)),
   };
@@ -550,6 +553,7 @@ function staleField(raw: unknown): string | null {
   for (const table of ["npcs", "objects", "items"]) if (missing(raw[table], "name")) return `${table}[].name`;
   if (missing(raw.items, "class")) return "items[].class";
   if (isRecord(raw.npcFlagValues) && !("auctioneer" in raw.npcFlagValues)) return "npcFlagValues.auctioneer";
+  if (isRecord(raw.npcFlagValues) && !("banker" in raw.npcFlagValues)) return "npcFlagValues.banker";
   return null;
 }
 

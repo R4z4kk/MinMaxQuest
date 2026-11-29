@@ -30,6 +30,7 @@ export interface ProfessionData {
   // Creatures whose skinning loot holds the item.
   skinned: Record<number, number[]>;
   auctioneers: { npcId: number; faction: "A" | "H" | "AH" }[];
+  bankers: { npcId: number; faction: "A" | "H" | "AH" }[];
   // Rank spells (Apprentice to Artisan) per profession, for IsPlayerSpell.
   skillSpells: Record<Skill, number[]>;
 }
@@ -485,6 +486,39 @@ export const PROFESSIONS: ProfessionData = {
     {"npcId":15686,"faction":"H"},
     {"npcId":257037,"faction":"AH"},
     {"npcId":258878,"faction":"AH"},
+  ],
+  bankers: [
+    {"npcId":2455,"faction":"A"},
+    {"npcId":2456,"faction":"A"},
+    {"npcId":2457,"faction":"A"},
+    {"npcId":2458,"faction":"H"},
+    {"npcId":2459,"faction":"H"},
+    {"npcId":2460,"faction":"A"},
+    {"npcId":2461,"faction":"A"},
+    {"npcId":2625,"faction":"AH"},
+    {"npcId":2996,"faction":"H"},
+    {"npcId":3309,"faction":"H"},
+    {"npcId":3318,"faction":"H"},
+    {"npcId":3320,"faction":"H"},
+    {"npcId":3496,"faction":"AH"},
+    {"npcId":4155,"faction":"A"},
+    {"npcId":4208,"faction":"A"},
+    {"npcId":4209,"faction":"A"},
+    {"npcId":4549,"faction":"H"},
+    {"npcId":4550,"faction":"H"},
+    {"npcId":5099,"faction":"A"},
+    {"npcId":7799,"faction":"AH"},
+    {"npcId":8119,"faction":"AH"},
+    {"npcId":8123,"faction":"AH"},
+    {"npcId":8124,"faction":"AH"},
+    {"npcId":8356,"faction":"H"},
+    {"npcId":8357,"faction":"H"},
+    {"npcId":13917,"faction":"AH"},
+    {"npcId":257036,"faction":"AH"},
+    {"npcId":257292,"faction":"AH"},
+    {"npcId":257294,"faction":"AH"},
+    {"npcId":258880,"faction":"AH"},
+    {"npcId":260543,"faction":"AH"},
   ],
   skillSpells: {
     herbalism: [2366, 2368, 3570, 11993, 1235236, 1240949, 1240960, 1240971, 1240984],

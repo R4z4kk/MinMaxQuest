@@ -305,8 +305,9 @@ export function createRouteFollower(deps: FollowerDeps): RouteFollower {
           pos = chosen.center;
         }
       }
-      if (obtain != null && obtain.how === "buy" && (cluster == null || timeTo(cluster.center) === Infinity)) {
-        reportOnce(`noAuctioneer:${obtain.item}`, t("noAuctioneer").replace("{item}", obtain.item));
+      if (obtain != null && (obtain.how === "buy" || obtain.how === "bank") && (cluster == null || timeTo(cluster.center) === Infinity)) {
+        const key = obtain.how === "buy" ? "noAuctioneer" : "noBanker";
+        reportOnce(`${key}:${obtain.item}`, t(key).replace("{item}", obtain.item));
         obtain = null;
         cluster = null;
       } else if (plan != null) pos = cluster?.center ?? (obtain != null ? null : stepPos);

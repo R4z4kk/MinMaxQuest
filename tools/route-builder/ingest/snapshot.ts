@@ -12,7 +12,7 @@ export interface QuestieSnapshot {
   objectiveFirst: Record<string, Record<number, boolean>>;
   dropRates: Record<number, Record<number, number>>;
   dungeons: Record<number, { name: string; altAreaIds: number[]; parentZone: number; entrances: { areaId: number; x: number; y: number }[] }>;
-  npcFlagValues: { innkeeper: number; flightMaster: number; auctioneer: number };
+  npcFlagValues: { innkeeper: number; flightMaster: number; auctioneer: number; banker: number };
   raceMaskById: Record<number, number>;
 }
 

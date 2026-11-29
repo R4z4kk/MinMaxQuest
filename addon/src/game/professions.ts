@@ -1,7 +1,7 @@
 import { PROFESSIONS, type ProfessionData, type Skill } from "../data/generated/professions";
 import type { QuestInfo } from "../data/questRepository";
 
-export type ObtainHow = "gather" | "craft" | "fish" | "buy";
+export type ObtainHow = "gather" | "craft" | "fish" | "buy" | "bank";
 
 export interface ObtainSources {
   how: ObtainHow;
@@ -14,6 +14,8 @@ export interface ObtainPlan extends ObtainSources {
   item: string;
   // Changes with the player's skills: cached spawn clusters are keyed by it.
   key: string;
+  // Bank plan only: how many the bank holds.
+  banked?: number;
 }
 
 export type PlanFor = (q: QuestInfo, objectiveIndex: number) => ObtainPlan | null;
@@ -99,20 +101,24 @@ export function createPlayerSkills(known: () => SpellKnown | null, data: Profess
   };
 }
 
+// Any item objective held in the bank is withdrawn first; the usual plan covers what is still missing.
 export function createPlanFor(
   itemSources: (itemId: number) => { npcs: number[]; objects: number[] },
   skills: () => ReadonlySet<Skill> | null,
   itemName: (itemId: number) => string | null,
   data: ProfessionData = PROFESSIONS,
+  bankCount: (itemId: number) => number = () => 0,
 ): PlanFor {
   let cachedFor: ReadonlySet<Skill> | null = null;
   let signature = "";
   let plans: Record<number, ObtainPlan | false> = {};
   return (q, objectiveIndex) => {
-    const current = skills();
-    if (current == null) return null;
     const objective = q.objectives.find((o) => o.index === objectiveIndex);
-    if (objective == null || objective.kind !== "item" || data.items[objective.id] == null) return null;
+    if (objective == null || objective.kind !== "item") return null;
+    const banked = bankCount(objective.id);
+    if (banked > 0) return { how: "bank", npcs: NONE, objects: NONE, itemId: objective.id, item: itemName(objective.id) ?? `#${objective.id}`, key: "bank", banked };
+    const current = skills();
+    if (current == null || data.items[objective.id] == null) return null;
     if (current !== cachedFor) {
       cachedFor = current;
       const names: string[] = [];

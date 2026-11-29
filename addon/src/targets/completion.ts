@@ -102,7 +102,8 @@ export function clusterKey(questId: number, objectiveIndex: number, plan: Obtain
 
 export function targetObtain(plan: ObtainPlan | null, required: number, count: { have: number; need: number } | null): TargetObtain | null {
   if (plan == null || plan.how === "gather") return null;
-  return { how: plan.how, item: plan.item, count: count == null ? required : Math.max(count.need - count.have, 0) };
+  const missing = count == null ? required : Math.max(count.need - count.have, 0);
+  return { how: plan.how, item: plan.item, count: plan.banked == null ? missing : Math.min(missing, plan.banked) };
 }
 
 // Seconds added by going through cluster on the way to the cheapest of others.
@@ -230,7 +231,7 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
         if (cluster != null) {
           const target = push(q, trivial, "objective", obj.index, cluster.center, cluster, clusters.length - 1, obtain);
           if (plan == null && clusters.length > 1) choices.set(target, clusters);
-        } else if (obtain != null && obtain.how !== "buy") push(q, trivial, "objective", obj.index, null, null, 0, obtain);
+        } else if (obtain != null && obtain.how !== "buy" && obtain.how !== "bank") push(q, trivial, "objective", obj.index, null, null, 0, obtain);
       }
     }
   }

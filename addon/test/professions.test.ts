@@ -20,6 +20,7 @@ const DATA: ProfessionData = {
   nodes: { 142145: "herbalism" },
   skinned: { 2318: [113, 118] },
   auctioneers: [{ npcId: 8670, faction: "A" }],
+  bankers: [{ npcId: 2455, faction: "A" }],
   skillSpells: NONE,
 };
 
@@ -116,6 +117,16 @@ describe("createPlanFor", () => {
 
   it("keeps today's behaviour while the skills are unknown", () => {
     expect(createPlanFor(sources, () => null, () => "Gromsblood", DATA)(love, 1)).toBeNull();
+  });
+
+  it("withdraws any banked item objective first, skills known or not, then replans when the bank is empty", () => {
+    const banked: Record<number, number> = { 8846: 2, 11405: 1 };
+    const planFor = createPlanFor(sources, () => null, () => "Gromsblood", DATA, (id) => banked[id] ?? 0);
+    expect(planFor(love, 1)).toEqual({ how: "bank", itemId: 8846, item: "Gromsblood", npcs: [], objects: [], key: "bank", banked: 2 });
+    expect(planFor(love, 2)).toMatchObject({ how: "bank", itemId: 11405, banked: 1 });
+    expect(planFor(love, 3)).toBeNull();
+    banked[8846] = 0;
+    expect(planFor(love, 1)).toBeNull();
   });
 
   it("falls back to the item id for a name and replans when the skills change", () => {

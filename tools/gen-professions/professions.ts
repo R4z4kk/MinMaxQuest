@@ -32,6 +32,8 @@ export interface ProfessionNotes {
   unknownBonding: number[];
   auctioneersWithoutSpawns: number[];
   neutralAuctioneers: number[];
+  bankersWithoutSpawns: number[];
+  neutralBankers: number[];
   droppedObjects: { itemId: number; objects: number[] }[];
   // QuestieDB objects absent from cmangos, named like a cmangos node (Forever re-spawned nodes).
   nodesByName: number[];
@@ -137,6 +139,26 @@ function lootItems(rows: LootRow[], references: Map<number, LootRow[]>): Map<num
   return out;
 }
 
+// NPCs offering a service (npcFlags bit), with spawns; nil friendlyToFaction is friendly to both, as Questie IsFriendlyToPlayer.
+function serviceNpcs(s: QuestieSnapshot, flag: number, withoutSpawns: number[], neutral: number[]): ProfessionData["auctioneers"] {
+  const out: ProfessionData["auctioneers"] = [];
+  for (const key of Object.keys(s.npcs)) {
+    const npcId = Number(key);
+    const npc = s.npcs[npcId];
+    if (Math.floor((npc.npcFlags ?? 0) / flag) % 2 !== 1) continue;
+    const spawns = npc.spawns;
+    if (spawns == null || typeof spawns !== "object" || Object.keys(spawns).length === 0) {
+      withoutSpawns.push(npcId);
+      continue;
+    }
+    const faction = npc.friendlyToFaction;
+    if (faction !== null && faction !== "A" && faction !== "H" && faction !== "AH") throw new Error(`npc ${npcId}: friendlyToFaction "${faction}"`);
+    if (faction === null) neutral.push(npcId);
+    out.push({ npcId, faction: faction ?? "AH" });
+  }
+  return out.sort((a, b) => a.npcId - b.npcId);
+}
+
 export function buildProfessions(input: ProfessionInputs): { data: Omit<ProfessionData, "source">; notes: ProfessionNotes } {
   const s = input.snapshot;
   const lineSkill = skillOfLines(input.skillLines);
@@ -219,6 +241,8 @@ export function buildProfessions(input: ProfessionInputs): { data: Omit<Professi
     unknownBonding: [],
     auctioneersWithoutSpawns: [],
     neutralAuctioneers: [],
+    bankersWithoutSpawns: [],
+    neutralBankers: [],
     droppedObjects: [],
     nodesByName: byName,
     lockTypes: Object.fromEntries([...lockTypes].map(([type, skill]) => [String(type), skill])),
@@ -260,26 +284,10 @@ export function buildProfessions(input: ProfessionInputs): { data: Omit<Professi
     if (creatures != null) skinned[id] = sorted(creatures);
   }
 
-  const auctioneers: ProfessionData["auctioneers"] = [];
-  for (const key of Object.keys(s.npcs)) {
-    const npcId = Number(key);
-    const npc = s.npcs[npcId];
-    const flags = npc.npcFlags ?? 0;
-    if (Math.floor(flags / s.npcFlagValues.auctioneer) % 2 !== 1) continue;
-    const spawns = npc.spawns;
-    if (spawns == null || typeof spawns !== "object" || Object.keys(spawns).length === 0) {
-      notes.auctioneersWithoutSpawns.push(npcId);
-      continue;
-    }
-    const faction = npc.friendlyToFaction;
-    if (faction !== null && faction !== "A" && faction !== "H" && faction !== "AH") throw new Error(`npc ${npcId}: friendlyToFaction "${faction}"`);
-    // As Questie IsFriendlyToPlayer: nil friendlyToFaction is friendly to both.
-    if (faction === null) notes.neutralAuctioneers.push(npcId);
-    auctioneers.push({ npcId, faction: faction ?? "AH" });
-  }
-  auctioneers.sort((a, b) => a.npcId - b.npcId);
+  const auctioneers = serviceNpcs(s, s.npcFlagValues.auctioneer, notes.auctioneersWithoutSpawns, notes.neutralAuctioneers);
+  const bankers = serviceNpcs(s, s.npcFlagValues.banker, notes.bankersWithoutSpawns, notes.neutralBankers);
 
   const spells = {} as Record<Skill, number[]>;
   for (const skill of SKILLS) spells[skill] = sorted(skillSpells.get(skill) ?? []);
-  return { data: { items, nodes, skinned, auctioneers, skillSpells: spells }, notes };
+  return { data: { items, nodes, skinned, auctioneers, bankers, skillSpells: spells }, notes };
 }
