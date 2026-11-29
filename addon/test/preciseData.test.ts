@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { LuaFactory } from "wasmoon";
 import { describe, expect, it } from "vitest";
@@ -8,6 +9,8 @@ import { LUA51_MAX_CONSTANTS, LUA51_MAX_LOCALS, LUA51_MAX_UPVALUES, luaFunctionL
 
 const MAIN_BUNDLE = "build/MinMaxQuest.lua";
 const PRECISE_BUNDLE = "precise/MinMaxQuest_Precise.lua";
+const PRECISE_TOC = "precise/MinMaxQuest_Precise_Camelot.toc";
+const MAIN_TOC = "MinMaxQuest_Camelot.toc";
 // build/MinMaxQuest.lua at 39eca4d, measured 2026-11-29.
 const MAIN_BUNDLE_BYTES = 4339145;
 const MAIN_BUNDLE_SLACK = 100 * 1024;
@@ -64,3 +67,43 @@ describe("precise bundle", () => {
     expect(PRECISE.source.passagesStamp).toBe(passagesStamp(PASSAGES));
   });
 });
+
+describe("precise addon packaging", () => {
+  it("the main TOC never loads precise files", () => {
+    const lines = readFileSync(MAIN_TOC, "utf8").split(/\r?\n/);
+    expect(lines.filter((line) => line.toLowerCase().includes("precise"))).toEqual([]);
+  });
+
+  it("the precise TOC is LoadOnDemand and lists its bundle", () => {
+    const lines = readFileSync(PRECISE_TOC, "utf8").split(/\r?\n/).map((line) => line.trim());
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        "## Interface: 16001",
+        "## Title: MinMaxQuest Precise",
+        "## LoadOnDemand: 1",
+        "## Dependencies: MinMaxQuest",
+        "## X-License: GPL-3.0",
+        "MinMaxQuest_Precise.lua",
+      ]),
+    );
+  });
+
+  it(".pkgmeta moves precise to MinMaxQuest_Precise", () => {
+    expect(readFileSync(".pkgmeta", "utf8")).toMatch(
+      /^move-folders:\r?\n\s+MinMaxQuest\/precise: MinMaxQuest_Precise\s*$/m,
+    );
+  });
+
+  it(".gitignore ignores the bundle but tracks the precise TOC", () => {
+    expect(gitIgnored(PRECISE_BUNDLE)).toBe(true);
+    expect(gitIgnored(PRECISE_TOC)).toBe(false);
+  });
+});
+
+function gitIgnored(path: string): boolean {
+  const result = spawnSync("git", ["check-ignore", "-q", path]);
+  if (result.error) throw result.error;
+  if (result.status === 0) return true;
+  if (result.status === 1) return false;
+  throw new Error(`git check-ignore ${path} exited ${String(result.status)}`);
+}

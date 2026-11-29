@@ -1,6 +1,6 @@
 node_modules/
 build/
-/precise/
+/precise/MinMaxQuest_Precise.lua
 .superpowers/
 tools/route-builder/.cache/
 tools/gen-passages/.cache/

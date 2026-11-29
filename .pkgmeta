@@ -14,3 +14,6 @@ ignore:
   - package-lock.json
   - tsconfig.json
   - vitest.config.ts
+
+move-folders:
+  MinMaxQuest/precise: MinMaxQuest_Precise

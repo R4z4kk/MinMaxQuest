@@ -175,6 +175,7 @@
 
 - **Source:** TypeScript compiled to a single Lua 5.1 file with TypeScriptToLua.
 - **Build and test:** `npm ci` then `npm test`. This compiles `build/MinMaxQuest.lua` and runs the unit tests plus the compiled addon in a Lua VM.
+- **Precise addon:** link it into the AddOns folder with `mklink /J MinMaxQuest_Precise MinMaxQuest\precise` (run in AddOns) to test the load-on-demand data.
 - **Generated data:** run `npm run gen:passages` after every `npm run gen:travel`. The passages are baked against the travel data's walk places, and the addon refuses passages baked against other ones.
 - **Release:** push a tag `vX.Y.Z` for a release, or `vX.Y.Z-beta.N` / `vX.Y.Z-alpha.N` for a test version. CI packages the addon and uploads it to CurseForge, Wago and GitHub Releases.
 
