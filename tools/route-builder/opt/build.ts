@@ -279,7 +279,7 @@ function grindEstimate(c: Context, s: SimState): number {
 }
 
 // Worth it when the quest, or the quest with the first of its follow-ups in the block, beats the grind:
-// a 85 XP opener counts with the 1050 XP report it unlocks.
+// a 85 XP opener counts with the 1050 XP report it unlocks. The detour is paid once: a block's quests share their trips.
 function worthIt(c: Context, s: SimState, q: RouteQuest, from: TravelView, rate: number, b: Block): boolean {
   const away = (pos: WorldPos): number => travelTime(from.plan, from.graph, pos, from.ctx);
   const chain = [q];
@@ -301,7 +301,7 @@ function worthIt(c: Context, s: SimState, q: RouteQuest, from: TravelView, rate:
       seconds += probe.seconds - s.seconds;
       detour = Math.max(detour, away(t.cluster.center.pos));
     }
-    if (xp >= rate * (seconds + 2 * detour)) return true;
+    if (xp >= rate * (seconds + detour)) return true;
   }
   return false;
 }

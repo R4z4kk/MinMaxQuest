@@ -141,7 +141,7 @@ describe("scenario selection", () => {
   };
 
   it("keeps the candidate with the lowest average over the three scenarios", () => {
-    const w = trunkOnly([mk(1, 0, 900000, 1), mk(2, 40, 900000, 1), mk(3, 80, 900000, 1), mk(4, 120, 900000, 1), mk(5, 1200, 300, 40), mk(6, 1240, 300, 40)]);
+    const w = trunkOnly([mk(1, 0, 900000, 1), mk(2, 40, 900000, 1), mk(3, 80, 900000, 1), mk(4, 120, 900000, 1), mk(5, 2400, 300, 40), mk(6, 2440, 300, 40)]);
     const routes = buildFaction(w, { beamWidth: 4, branching: 3 }, data);
     let differing = 0;
     for (const variant of allVariants()) {
