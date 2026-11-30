@@ -7,12 +7,13 @@ import { PASSAGES } from "../src/data/generated/passages";
 import { TRAVEL, type TravelData } from "../src/data/generated/travel";
 import type { QuestInfo, QuestRepository } from "../src/data/questRepository";
 import { pullIndex, type PlayerSnapshot } from "../src/game/engine";
-import { createRouting, graphKey, passagesFor, travelSpeed } from "../src/game/routing";
+import { PRECISE } from "../precise/data";
+import { AIM_GROW_CELLS, createRouting, graphKey, passagesFor, travelSpeed } from "../src/game/routing";
 import type { TravelContext } from "../src/travel/graph";
 import { passageRuns, type ViaStep } from "../src/travel/passages";
 import { passagesStamp } from "../src/travel/preciseCodec";
 import type { PreciseData } from "../src/travel/preciseData";
-import { checkPrecise } from "../src/travel/regionWalk";
+import { checkPrecise, MAX_TARGET_CELLS } from "../src/travel/regionWalk";
 
 const at = (x: number): WorldPos => ({ continent: 0, x, y: 0 });
 
@@ -371,5 +372,58 @@ describe("routing precise pathing", () => {
     expect(routing.skipAhead(start, via, goal, 2)).toBe(2);
     expect(routing.skipAhead(start, via.slice(0, 2), goal, 1)).toBe(2);
     expect(routing.skipAhead(start, via.slice(0, 2), goal, 2)).toBe(2);
+  });
+});
+
+describe("routing aim along the target field", () => {
+  // The Undercity flight master (taxi node 11) to a point 340 yd east in its region (665), out of grid sight and past
+  // the player search: found by a script over town flight masters (2026-11-30).
+  const UNDERCITY_TAXI: WorldPos = { continent: 0, x: 1568.6, y: 268 };
+  const EAST: WorldPos = { continent: 0, x: 1824.6, y: 44 };
+  const real = checkPrecise(PRECISE, PASSAGES);
+  const ticks = Math.ceil(MAX_TARGET_CELLS / AIM_GROW_CELLS) + 2;
+  let reported: string[] = [];
+
+  beforeEach(() => {
+    reported = [];
+    resetReports();
+    setReportSink((line) => reported.push(line));
+  });
+
+  it("grows the aim's field per tick, says once when it reaches the player, then walks its grid turns", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL, null, null, () => real);
+    expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual([]);
+    const ready: number[] = [];
+    for (let tick = 0; tick < ticks; tick++) if (routing.tickAim(UNDERCITY_TAXI)) ready.push(tick);
+    expect(ready).toHaveLength(1);
+    const via = routing.walkVia(UNDERCITY_TAXI, EAST);
+    if (via == null) throw new Error("no via");
+    expect(via.length).toBeGreaterThan(0);
+    expect(via.every((step) => step.region === routing.regionAt(UNDERCITY_TAXI))).toBe(true);
+    for (let i = 1; i < via.length; i++) expect(via[i].rest).toBeLessThan(via[i - 1].rest);
+    expect(reported).toEqual([]);
+  });
+
+  it("keeps the first choke and later steps when the goal is in another region", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL, null, null, () => real);
+    const far: WorldPos = { continent: 0, x: 2200, y: 300 };
+    const before = routing.walkVia(UNDERCITY_TAXI, far);
+    if (before == null) throw new Error("no via");
+    const origin = routing.regionAt(UNDERCITY_TAXI);
+    const chokes = before.filter((step) => step.region !== origin);
+    expect(chokes.length).toBeGreaterThan(0);
+    for (let tick = 0; tick < ticks; tick++) routing.tickAim(UNDERCITY_TAXI);
+    const after = routing.walkVia(UNDERCITY_TAXI, far);
+    if (after == null) throw new Error("no via");
+    expect(after.filter((step) => step.region !== origin)).toEqual(chokes);
+    expect(reported).toEqual([]);
+  });
+
+  it("light: tickAim is always false and walkVia is unchanged", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL);
+    const light = passagesFor(TRAVEL)?.fromPoint(UNDERCITY_TAXI)?.via(EAST);
+    expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual(light);
+    for (let tick = 0; tick < ticks; tick++) expect(routing.tickAim(UNDERCITY_TAXI)).toBe(false);
+    expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual(light);
   });
 });

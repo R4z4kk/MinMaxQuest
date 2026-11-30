@@ -22,7 +22,7 @@ import {
   type TravelHop,
   type TravelPlan,
 } from "../travel/graph";
-import { createPassages, type Passages, type RegionWalk, type ViaStep } from "../travel/passages";
+import { createPassages, turnSteps, type Passages, type RegionWalk, type TargetField, type ViaStep } from "../travel/passages";
 import type { PreciseData } from "../travel/preciseData";
 import { createRegionWalk } from "../travel/regionWalk";
 import { pullIndex, type EngineDeps, type PlayerSnapshot } from "./engine";
@@ -50,8 +50,12 @@ export interface Routing {
   preciseActive(): boolean;
   pull: EngineDeps["pull"];
   skipAhead: EngineDeps["skipAhead"];
+  tickAim: EngineDeps["tickAim"];
   quests(): QuestInfo[];
 }
+
+// Cells the arrow's target field settles per tick. TO MEASURE in addon/test/preciseLua.test.ts.
+export const AIM_GROW_CELLS = 500;
 
 export function travelSpeed(level: number): number {
   if (level >= CONSTANTS.epicMountLevel.value) return CONSTANTS.epicMountSpeed.value;
@@ -111,6 +115,17 @@ function aimAt(via: ViaStep[], goal: WorldPos, k: number): WorldPos {
   return k < via.length ? via[k].pos : goal;
 }
 
+// Target field of the arrow's aim (the goal in the player's region, else the first choke); reached once a walk or a
+// tick found pos's cell settled.
+interface Aim {
+  key: string;
+  region: number;
+  walk: RegionWalk;
+  field: TargetField;
+  complete: boolean;
+  reached: boolean;
+}
+
 export function createRouting(
   repo: QuestRepository,
   db: CharDb,
@@ -125,6 +140,7 @@ export function createRouting(
   let builtFor = "";
   let solved: { plan: TravelPlan; graph: TravelGraph; ctx: TravelContext; snap: PlayerSnapshot } | null = null;
   const clusters = new Map<string, SpawnCluster[]>();
+  let aim: Aim | null = null;
 
   const activePrecise = (): PreciseData | null => (data === TRAVEL ? precise() : null);
 
@@ -136,6 +152,26 @@ export function createRouting(
   const regionAt = (pos: WorldPos): number | null => {
     const passages = passagesFor(data);
     return passages == null || !isFinitePos(pos) ? null : passages.regionAt(pos);
+  };
+
+  // Precise: the turns of from's region come from the aim's target field once from's cell is settled in it.
+  const alongAim = (walk: RegionWalk, from: WorldPos, goal: WorldPos, via: ViaStep[]): ViaStep[] => {
+    const region = regionAt(from);
+    if (region == null) return via;
+    const choke = sightBound(region, via);
+    const toGoal = regionAt(goal) === region;
+    if (!toGoal && choke === via.length) return via;
+    const target = toGoal ? goal : via[choke].pos;
+    const key = `${target.continent}:${target.x}:${target.y}`;
+    if (aim == null || aim.key !== key || aim.region !== region || aim.walk !== walk) {
+      const field = walk.toward(target, region);
+      aim = field == null ? null : { key, region, walk, field, complete: false, reached: false };
+    }
+    const turns = aim == null ? null : aim.field.pathFrom(from);
+    if (aim == null || turns == null) return via;
+    aim.reached = true;
+    const rest = toGoal ? 0 : via[choke].rest;
+    return turnSteps(turns, target, rest, region, PASSAGES.source.walkScale).concat(toGoal ? [] : via.slice(choke));
   };
 
   const allQuests = (): QuestInfo[] => {
@@ -232,7 +268,15 @@ export function createRouting(
       if (passages == null || !isFinitePos(from) || !isFinitePos(goal)) return null;
       const origin = solved?.snap.pos ?? null;
       const field = solved != null && origin != null && samePos(origin, from) ? solved.plan.originField : passages.fromPoint(from);
-      return field == null ? null : field.via(goal);
+      const via = field == null ? null : field.via(goal);
+      const walk = preciseWalk();
+      if (via == null || walk == null) return via;
+      try {
+        return alongAim(walk, from, goal, via);
+      } catch (error) {
+        reportOnce("precise", String(error));
+        return via;
+      }
     },
     regionAt: (pos) => regionAt(pos),
     preciseActive: () => preciseWalk() != null,
@@ -247,6 +291,20 @@ export function createRouting(
       } catch (error) {
         reportOnce("precise", String(error));
         return 0;
+      }
+    },
+    // Light: false. Precise: grows the aim's field; true on the tick pos's cell is first found settled in it.
+    tickAim(pos) {
+      const current = aim;
+      if (current == null || preciseWalk() !== current.walk) return false;
+      try {
+        if (!current.complete) current.complete = current.field.grow(AIM_GROW_CELLS);
+        if (current.reached || current.field.pathFrom(pos) == null) return false;
+        current.reached = true;
+        return true;
+      } catch (error) {
+        reportOnce("precise", String(error));
+        return false;
       }
     },
     // Light: index. Precise: the next aim once it is in grid sight, within the same bound as pull.
