@@ -195,7 +195,7 @@
 
 - **Source:** TypeScript compiled to a single Lua 5.1 file with TypeScriptToLua.
 - **Build and test:** `npm ci` then `npm test`. This compiles `build/MinMaxQuest.lua` and runs the unit tests plus the compiled addon in a Lua VM.
-- **Release:** push a tag `vX.Y.Z` for a release, or `vX.Y.Z-beta.N` / `vX.Y.Z-alpha.N` for a test version. CI packages the addon and uploads it to CurseForge, Wago and GitHub Releases.
+- **Release:** every merge to `main` uploads an alpha to CurseForge and Wago. Push a tag `vX.Y.Z` for a release, or `vX.Y.Z-beta.N` / `vX.Y.Z-alpha.N` for a test version. CI packages the addon and uploads it to CurseForge, Wago and GitHub Releases.
 
 ## Credits and license
 
