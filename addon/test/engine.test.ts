@@ -65,7 +65,8 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
     pull: pullIndex as (pos: WorldPos, via: ViaStep[], goal: WorldPos) => number,
     skipAhead: ((_pos, _via, _goal, index) => index) as (pos: WorldPos, via: ViaStep[], goal: WorldPos, index: number) => number,
     walkEachRegion: false,
-    tickAim: (() => false) as (pos: WorldPos) => boolean,
+    tickAim: (() => false) as (pos: WorldPos, goal: WorldPos | null) => boolean,
+    aimGoals: [] as (WorldPos | null)[],
   };
   const byId = new Map(quests.map((q) => [q.id, q]));
   const db = loadCharDb(null);
@@ -96,7 +97,10 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
       pull: (pos, via, goal) => world.pull(pos, via, goal),
       skipAhead: (pos, via, goal, index) => world.skipAhead(pos, via, goal, index),
       walkEachRegion: () => world.walkEachRegion,
-      tickAim: (pos) => world.tickAim(pos),
+      tickAim: (pos, goal) => {
+        world.aimGoals.push(goal);
+        return world.tickAim(pos, goal);
+      },
     },
     db,
   );
@@ -567,6 +571,19 @@ describe("arrow through chokepoints", () => {
     engine.refreshTargets(false);
     expect(world.viaCalls).toHaveLength(2);
     expect(engine.arrowTarget()).toMatchObject({ pos: turn, restYards: 280 });
+    expect(world.aimGoals).toEqual([at(300), at(300)]);
+  });
+
+  it("ticks the aim with no goal once the arrow is cleared", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    engine.refreshTargets(true);
+    world.list = [];
+    world.clock = 2;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toBeNull();
+    world.clock = 2.5;
+    engine.refreshTargets(false);
+    expect(world.aimGoals).toEqual([null]);
   });
 
   describe("walkEachRegion", () => {

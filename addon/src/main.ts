@@ -333,7 +333,7 @@ function start(): Game | null {
     pull: (pos, via, goal) => routing.pull(pos, via, goal),
     skipAhead: (pos, via, goal, index) => routing.skipAhead(pos, via, goal, index),
     walkEachRegion: () => routing.preciseActive(),
-    tickAim: (pos) => routing.tickAim(pos),
+    tickAim: (pos, goal) => routing.tickAim(pos, goal),
   }, charDb);
   const mapPins = guard("mapPins", () =>
     installMapPins({

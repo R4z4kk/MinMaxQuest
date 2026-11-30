@@ -63,8 +63,9 @@ export interface EngineDeps {
   // Precise: fetch the walk again once a crossed chokepoint leads into a new region (light: false). A method, read
   // at call time: TSTL has no object literal getters.
   walkEachRegion(): boolean;
-  // Precise: grows the arrow's target field on a tick; true once it reaches pos, to fetch the walk again (light: false).
-  tickAim(pos: WorldPos): boolean;
+  // Precise: grows the arrow's target field towards goal on a tick; true once it reaches pos, to fetch the walk again.
+  // A null goal (no arrow, or an arrow without a position) drops it (light: false).
+  tickAim(pos: WorldPos, goal: WorldPos | null): boolean;
 }
 
 export interface RefreshProfile {
@@ -316,7 +317,11 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
 
   // A new loop point drops the walk until the next refresh fetches it.
   const advance = (pos: WorldPos | null): void => {
-    if (pos == null || arrow == null) return;
+    if (pos == null) return;
+    if (arrow == null) {
+      deps.tickAim(pos, null);
+      return;
+    }
     if (loop != null && loop.length > 0) {
       const next = nextLoopIndex(loop, loopIndex, pos, LOOP_ADVANCE_YARDS);
       if (next !== loopIndex) {
@@ -328,8 +333,11 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
         return;
       }
     }
-    if (goal == null) return;
-    if (deps.tickAim(pos)) {
+    if (goal == null) {
+      deps.tickAim(pos, null);
+      return;
+    }
+    if (deps.tickAim(pos, goal)) {
       fetchWalk(goal, pos);
       arrow = aimed(arrow.label);
       return;

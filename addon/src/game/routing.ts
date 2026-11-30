@@ -119,10 +119,15 @@ function aimAt(via: ViaStep[], goal: WorldPos, k: number): WorldPos {
   return k < via.length ? via[k].pos : goal;
 }
 
-// Target field of the arrow's aim (the goal in the player's region, else the first choke); reached once a walk or a
-// tick found pos's cell settled.
+function posKey(pos: WorldPos): string {
+  return `${pos.continent}:${pos.x}:${pos.y}`;
+}
+
+// Target field of the arrow's aim (the goal in the player's region, else the first choke) for the walk to goal;
+// reached once a walk or a tick found pos's cell settled.
 interface Aim {
   key: string;
+  goal: string;
   region: number;
   walk: RegionWalk;
   field: TargetField;
@@ -158,22 +163,34 @@ export function createRouting(
     return passages == null || !isFinitePos(pos) ? null : passages.regionAt(pos);
   };
 
-  // Precise: the turns of from's region come from the aim's target field once from's cell is settled in it.
-  const alongAim = (walk: RegionWalk, from: WorldPos, goal: WorldPos, via: ViaStep[]): ViaStep[] => {
+  // The aim for this walk: last when its target, region and walk match, else a new one; null without one.
+  const aimFor = (last: Aim | null, walk: RegionWalk, from: WorldPos, goal: WorldPos, via: ViaStep[]): Aim | null => {
     const region = regionAt(from);
-    if (region == null) return via;
+    if (region == null) return null;
     const choke = sightBound(region, via);
     const toGoal = regionAt(goal) === region;
-    if (!toGoal && choke === via.length) return via;
-    const target = toGoal ? goal : via[choke].pos;
-    const key = `${target.continent}:${target.x}:${target.y}`;
-    if (aim == null || aim.key !== key || aim.region !== region || aim.walk !== walk) {
-      const field = walk.toward(target, region);
-      aim = field == null ? null : { key, region, walk, field, complete: false, reached: false };
+    if (!toGoal && choke === via.length) return null;
+    const key = posKey(toGoal ? goal : via[choke].pos);
+    if (last != null && last.key === key && last.region === region && last.walk === walk) {
+      last.goal = posKey(goal);
+      return last;
     }
-    const turns = aim == null ? null : aim.field.pathFrom(from);
-    if (aim == null || turns == null) return via;
-    aim.reached = true;
+    const field = walk.toward(toGoal ? goal : via[choke].pos, region);
+    return field == null ? null : { key, goal: posKey(goal), region, walk, field, complete: false, reached: false };
+  };
+
+  // Precise: the turns of from's region come from the aim's target field once from's cell is settled in it.
+  const alongAim = (last: Aim | null, walk: RegionWalk, from: WorldPos, goal: WorldPos, via: ViaStep[]): ViaStep[] => {
+    const current = aimFor(last, walk, from, goal, via);
+    aim = current;
+    if (current == null) return via;
+    const region = current.region;
+    const choke = sightBound(region, via);
+    const toGoal = choke === via.length;
+    const target = toGoal ? goal : via[choke].pos;
+    const turns = current.field.pathFrom(from);
+    if (turns == null) return via;
+    current.reached = true;
     const rest = toGoal ? 0 : via[choke].rest;
     return turnSteps(turns, target, rest, region, PASSAGES.source.walkScale).concat(toGoal ? [] : via.slice(choke));
   };
@@ -269,6 +286,9 @@ export function createRouting(
     taxiLegTo: (pos) => taxiLegTo(pos),
     walkVia(from, goal) {
       const passages = passagesFor(data, activePrecise());
+      // Any walk without an aim drops the last one: nothing grows a field the arrow no longer follows.
+      const last = aim;
+      aim = null;
       if (passages == null || !isFinitePos(from) || !isFinitePos(goal)) return null;
       const origin = solved?.snap.pos ?? null;
       const field = solved != null && origin != null && samePos(origin, from) ? solved.plan.originField : passages.fromPoint(from);
@@ -276,8 +296,9 @@ export function createRouting(
       const walk = preciseWalk();
       if (via == null || walk == null) return via;
       try {
-        return alongAim(walk, from, goal, via);
+        return alongAim(last, walk, from, goal, via);
       } catch (error) {
+        aim = null;
         reportOnce("precise", String(error));
         return via;
       }
@@ -297,13 +318,18 @@ export function createRouting(
         return 0;
       }
     },
-    // Light: false. Precise: grows the aim's field; true on the tick pos's cell is first found settled in it.
-    tickAim(pos) {
+    // Light: false. Precise: grows the aim's field; true on the tick pos's cell is first found settled in it. A goal
+    // other than the aim's walk's (a new loop point, or none once the arrow is cleared) drops the aim.
+    tickAim(pos, goal) {
       const current = aim;
-      if (current == null || preciseWalk() !== current.walk) return false;
+      if (current == null) return false;
+      if (goal == null || posKey(goal) !== current.goal || preciseWalk() !== current.walk) {
+        aim = null;
+        return false;
+      }
       try {
         if (!current.complete) current.complete = current.field.grow(AIM_GROW_CELLS);
-        if (current.reached || current.field.pathFrom(pos) == null) return false;
+        if (current.reached || !current.field.reaches(pos)) return false;
         current.reached = true;
         return true;
       } catch (error) {

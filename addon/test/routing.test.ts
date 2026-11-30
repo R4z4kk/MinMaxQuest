@@ -13,7 +13,7 @@ import type { TravelContext } from "../src/travel/graph";
 import { passageRuns, type ViaStep } from "../src/travel/passages";
 import { passagesStamp } from "../src/travel/preciseCodec";
 import type { PreciseData } from "../src/travel/preciseData";
-import { checkPrecise, MAX_TARGET_CELLS } from "../src/travel/regionWalk";
+import { checkPrecise, createRegionWalk, MAX_TARGET_CELLS } from "../src/travel/regionWalk";
 
 const at = (x: number): WorldPos => ({ continent: 0, x, y: 0 });
 
@@ -394,7 +394,7 @@ describe("routing aim along the target field", () => {
     const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL, null, null, () => real);
     expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual([]);
     const ready: number[] = [];
-    for (let tick = 0; tick < ticks; tick++) if (routing.tickAim(UNDERCITY_TAXI)) ready.push(tick);
+    for (let tick = 0; tick < ticks; tick++) if (routing.tickAim(UNDERCITY_TAXI, EAST)) ready.push(tick);
     expect(ready).toHaveLength(1);
     const via = routing.walkVia(UNDERCITY_TAXI, EAST);
     if (via == null) throw new Error("no via");
@@ -411,11 +411,38 @@ describe("routing aim along the target field", () => {
     if (before == null) throw new Error("no via");
     const origin = routing.regionAt(UNDERCITY_TAXI);
     const chokes = before.filter((step) => step.region !== origin);
-    expect(chokes.length).toBeGreaterThan(0);
-    for (let tick = 0; tick < ticks; tick++) routing.tickAim(UNDERCITY_TAXI);
+    if (origin == null || chokes.length === 0) throw new Error("no choke out of the region");
+    for (let tick = 0; tick < ticks; tick++) routing.tickAim(UNDERCITY_TAXI, far);
     const after = routing.walkVia(UNDERCITY_TAXI, far);
     if (after == null) throw new Error("no via");
     expect(after.filter((step) => step.region !== origin)).toEqual(chokes);
+    // The turns before the first choke are the target field's, rooted at that choke.
+    const field = createRegionWalk(PASSAGES, real).toward(chokes[0].pos, origin);
+    if (field == null) throw new Error("no target field");
+    field.grow(Infinity);
+    const turns = field.pathFrom(UNDERCITY_TAXI);
+    if (turns == null || turns.length === 0) throw new Error("no field turns to compare");
+    expect(after.filter((step) => step.region === origin).map((step) => step.pos)).toEqual(turns);
+    expect(reported).toEqual([]);
+  });
+
+  it("drops the aim when walkVia gives no walk, and when the goal changes or the arrow clears", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL, null, null, () => real);
+    const reachedAfter = (goal: WorldPos | null): number => {
+      for (let tick = 0; tick < ticks; tick++) if (routing.tickAim(UNDERCITY_TAXI, goal)) return tick;
+      return -1;
+    };
+    routing.walkVia(UNDERCITY_TAXI, EAST);
+    expect(routing.walkVia({ continent: 0, x: Number.NaN, y: 0 }, EAST)).toBeNull();
+    expect(reachedAfter(EAST)).toBe(-1);
+    routing.walkVia(UNDERCITY_TAXI, EAST);
+    expect(reachedAfter({ ...EAST, x: EAST.x + 1 })).toBe(-1);
+    expect(reachedAfter(EAST)).toBe(-1);
+    routing.walkVia(UNDERCITY_TAXI, EAST);
+    expect(reachedAfter(null)).toBe(-1);
+    expect(reachedAfter(EAST)).toBe(-1);
+    routing.walkVia(UNDERCITY_TAXI, EAST);
+    expect(reachedAfter(EAST)).toBeGreaterThanOrEqual(0);
     expect(reported).toEqual([]);
   });
 
@@ -423,7 +450,7 @@ describe("routing aim along the target field", () => {
     const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL);
     const light = passagesFor(TRAVEL)?.fromPoint(UNDERCITY_TAXI)?.via(EAST);
     expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual(light);
-    for (let tick = 0; tick < ticks; tick++) expect(routing.tickAim(UNDERCITY_TAXI)).toBe(false);
+    for (let tick = 0; tick < ticks; tick++) expect(routing.tickAim(UNDERCITY_TAXI, EAST)).toBe(false);
     expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual(light);
   });
 });

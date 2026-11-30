@@ -112,7 +112,7 @@ describe("precise pathing on real data", () => {
     const routing = createRouting(NO_QUESTS, loadCharDb(null), () => [], TRAVEL, null, null, () => checked);
     expect(walk.sees(IRONFORGE_TAXI, IRONFORGE_EAST)).toBe(false);
     expect(routing.walkVia(IRONFORGE_TAXI, IRONFORGE_EAST)).toEqual([]);
-    for (let tick = 0; tick < Math.ceil(MAX_TARGET_CELLS / AIM_GROW_CELLS) + 2; tick++) routing.tickAim(IRONFORGE_TAXI);
+    for (let tick = 0; tick < Math.ceil(MAX_TARGET_CELLS / AIM_GROW_CELLS) + 2; tick++) routing.tickAim(IRONFORGE_TAXI, IRONFORGE_EAST);
     const via = routing.walkVia(IRONFORGE_TAXI, IRONFORGE_EAST);
     if (via == null) throw new Error("no via");
     const aim = routing.pull(IRONFORGE_TAXI, via, IRONFORGE_EAST);
