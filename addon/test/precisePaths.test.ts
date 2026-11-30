@@ -18,7 +18,7 @@ const precise = createPassages(PASSAGES, TRAVEL.walkPlaces, walk);
 const light = createPassages(PASSAGES, TRAVEL.walkPlaces);
 const BLASTED_LANDS_NORTHWEST: WorldPos = { continent: 0, x: -11161, y: -2709 };
 // 40 yd south of the Darkshire flight master (taxi node 12), in Duskwood region 109.
-const DARKSHIRE: WorldPos = { continent: 0, x: -10515, y: -1302 };
+const DARKSHIRE_OUTSKIRTS: WorldPos = { continent: 0, x: -10556, y: -1402 };
 // Innkeeper Firebrew, Ironforge, and Innkeeper Belm, Kharanos: see passagesGraph.test.ts.
 const IRONFORGE_INN: WorldPos = { continent: 0, x: -4840.656, y: -857.385 };
 const KHARANOS_INN: WorldPos = { continent: 0, x: -5601.2316, y: -531.465 };
@@ -71,9 +71,9 @@ function firstLeg(from: WorldPos, via: ViaStep[]): WorldPos[] {
 }
 
 describe("precise pathing on real data", () => {
-  it("Darkshire to (-11161, -2709) lists turns, and every turn of the first leg is in sight of the next", () => {
-    const via = viaOf(precise, DARKSHIRE, BLASTED_LANDS_NORTHWEST);
-    const leg = firstLeg(DARKSHIRE, via);
+  it("Darkshire outskirts to (-11161, -2709) lists turns, and every turn of the first leg is in sight of the next", () => {
+    const via = viaOf(precise, DARKSHIRE_OUTSKIRTS, BLASTED_LANDS_NORTHWEST);
+    const leg = firstLeg(DARKSHIRE_OUTSKIRTS, via);
     expect(leg.length).toBeGreaterThanOrEqual(3);
     for (let i = 1; i < leg.length; i++) expect(walk.sees(leg[i - 1], leg[i])).toBe(true);
     expect(via.filter((step) => isChoke(step.pos)).length).toBeGreaterThanOrEqual(2);
