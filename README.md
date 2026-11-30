@@ -30,7 +30,7 @@
 - The window and the last opened tab are remembered across sessions.
 - **Gear button** (top right): opens the **Settings** panel beside the window, sections on the left and their settings on the right. Click the gear again, the ×, or press Escape to close it.
   - **Route:** include elites, include dungeons, max quest level (off, -1, -2, -3).
-  - **Navigation:** auto-fly at flight masters, Blizzard map waypoint, lock arrow.
+  - **Navigation:** auto-fly at flight masters, Blizzard map waypoint, lock arrow, **Pathing** (Light or Precise, Light by default, saved per character).
   - **Display:** language, size, background opacity (60, 75, 85, 94 or 100 %, 94 % by default, saved account-wide), and a **Reload** button when the language change needs it.
   - The footer reminds you of `/mmq help`.
 - **Eye button** left of the gear (a silver eye matching the gear): hides the window, the arrow, the quest item button and the map and minimap pins together, and pauses automatic flying. `/mmq` brings them back. The hidden state is saved per character.
@@ -57,6 +57,12 @@
 - **Only quests you can take:** level, race, class, faction, prerequisites and exclusive quests are all taken into account.
 - **Travel:** the route goes through flight masters, boats, teleporters (for example Darnassus ⇄ Rut'theran) and your hearthstone when that is faster (the hearthstone only when it saves at least about 5 minutes, or 15 minutes in Completion). The arrow then says "Go to the flight master", "Take the boat", "Take the portal" or "Use Hearthstone".
 - **Profession items are never farmed from mobs:** for herbs, ores, skins, fish, cloth and crafted goods a quest needs, the arrow goes to the herb or mining nodes (or the creatures to skin) when you have the gathering profession, reads "Craft X ×N" or "Fish X ×N" and moves on to the next target when you have the crafting profession or Fishing (a pinned quest keeps it: the arrow then shows only that label), and otherwise reads "Buy X ×N at the Auction House" and points to the nearest auctioneer of your faction. With no auctioneer reachable, the step keeps its quest objective and a chat line says so once. Other trade goods (mob meat, hearts, eyes...) are farmed as before. Professions are read from your known spells; the level is not checked.
+- **Pathing** (Settings › Navigation):
+  - **Light** (default): walks between regions are straight lines between the passages that link them.
+  - **Precise:** inside your region the arrow follows every turn of the walk, and walk times use the real walk instead of a straight line. The search is limited to the surroundings of the player; farther on, and wherever the precise data has no walk, it falls back to the light estimate.
+  - Precise reads a 16-yard obstacle grid from the separate load-on-demand addon `MinMaxQuest_Precise`, loaded only when you pick Precise, so Light costs nothing. If it can't load, a chat line says why and Light stays on. Switching back to Light keeps the data in memory until the next UI reload. `/mmq debug prof` also prints the load time, memory and number of light fallbacks.
+  - Measured offline (not in game): the precise addon is 2.3 MB of Lua and loads in 0.017 s, using 2.5 MB of Lua memory. A cold route refresh costs a median 3.8 ms (worst 5.3 ms) more over 30 positions, or 4.6 ms (worst 5.7 ms) over a full quest log, and about 13 MB more Lua memory than Light.
+- **Hearthstone:** in both modes the walk from your inn follows the passages, as any other walk.
 - **Travel times:** walking or mount speed is assumed from your level: on foot below 40, mount at 40, epic mount at 60.
 - **Walking follows real paths:** walks between flight masters, docks and teleporters use walking distances precomputed on the game terrain by Shortest Path Forever, so mountains and enclosed zones (Mount Hyjal) are no longer crossed in a straight line. A walk from or to any other point goes through the chokepoints below; where the terrain has no region for it (an off-mesh spot or a pocket you can only leave), it is never estimated shorter than the real path between the nearest of those places. Places with no walking path between them are only reached by flight, boat or teleporter.
 - **Passes, bridges and zone entrances:** a walk to or from any other point is estimated through the chokepoints between regions of the terrain (also precomputed from Shortest Path Forever, no extra addon needed in game). The arrow aims at the next chokepoint and its distance is the whole walk left. The map waypoint stays on the real goal.
@@ -158,12 +164,13 @@
 | `/mmq skipped` / `/mmq unskip <id>\|all` | List / re-activate skipped quests |
 | `/mmq arrow move` / `lock` / `test` | Unlock, lock or test the arrow |
 | `/mmq debug build <n>` | Simulate a build mismatch (shows the banner) |
-| `/mmq debug prof` | Show refresh timings |
+| `/mmq debug prof` | Show refresh timings, and the precise data's load cost when loaded |
 
 ## Requirements
 
 - WoW: Forever (Interface 16001)
 - [QuestieDB](https://github.com/Questie/QuestieDB)
+- The `MinMaxQuest_Precise` folder, shipped with the addon (load-on-demand, only used by Precise pathing)
 - Optional: [Shortest Path Forever](https://github.com/cjber/shortest-path-forever), for trip checks on walks (not required: walking data ships with the addon)
 
 ## Roadmap
@@ -184,6 +191,7 @@
 MinMaxQuest is free software under the **GPL-3.0** license.
 
 - Travel graph, teleporters and precomputed walking distances from [Shortest Path Forever](https://github.com/cjber/shortest-path-forever) (GPL-3.0), including flight timings from InFlight (MIT) and road weights from Polestar by Fitz (used with permission); teleporter destinations from [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0)
+- Walking navmesh from [Shortest Path Forever](https://github.com/cjber/shortest-path-forever) at build time, to derive the regions, passages and the precise walk grid; nothing from it runs in game
 - Optional trip estimate through the public API of [Shortest Path Forever](https://github.com/cjber/shortest-path-forever) when it is installed
 - [HereBeDragons](https://github.com/Nevcairiel/HereBeDragons) (BSD) for map pins
 - Quest data from [QuestieDB](https://github.com/Questie/QuestieDB); route objective counts and starter item drop rates from [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0)
