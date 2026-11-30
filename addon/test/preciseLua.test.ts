@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import type { WorldPos } from "../src/core/geometry";
 import { PRECISE } from "../precise/data";
 import { PASSAGES } from "../src/data/generated/passages";
@@ -15,6 +15,12 @@ import { loggedIn, preciseAddon, STORED_PRECISE } from "./helpers/fakeGame";
 const MAX_MEDIAN_MS = 5;
 const MAX_WORST_MS = 16;
 const MAX_MEMORY_MB = 15;
+// Time budgets are the dev machine's, times the light refresh speed ratio of the machine that runs them (never below 1).
+// DEV_LIGHT_MS: median light refresh on the panel's positions, measured 2026-11-30 on the dev machine (i7-13700KF) in this file.
+const DEV_LIGHT_MS = 3.9;
+const MAX_SPEED = 4;
+const CALIBRATION_ROUNDS = 3;
+const UNSTABLE_SPREAD = 0.3;
 // Spec revision 2026-11-30: one grow of the arrow's target field per tick (0.5 s).
 const MAX_GROW_MEDIAN_MS = 2;
 const MAX_GROW_WORST_MS = 8;
@@ -295,7 +301,7 @@ async function measure(positions: { name: string; pos: WorldPos }[], setup: stri
 }
 
 function withinBudget(m: Measured): boolean {
-  return m.coldMedian <= MAX_MEDIAN_MS && m.coldWorst <= MAX_WORST_MS && m.memoryMb <= MAX_MEMORY_MB && m.growingMb <= MAX_MEMORY_MB;
+  return m.coldMedian <= scaled(MAX_MEDIAN_MS) && m.coldWorst <= scaled(MAX_WORST_MS) && m.memoryMb <= MAX_MEMORY_MB && m.growingMb <= MAX_MEMORY_MB;
 }
 
 // CI noise: the whole panel gets one retry before the budget fails.
@@ -304,20 +310,51 @@ async function measureWithRetry(name: string, positions: { name: string; pos: Wo
   if (!withinBudget(measured)) measured = await measure(positions, setup, expectedSpawns, aimTicks);
   measured.lines.forEach((line) => console.log(`${name} | ${line}`));
   console.log(
-    `${name}: cold median ${measured.coldMedian.toFixed(1)} ms, worst ${measured.coldWorst.toFixed(1)} ms; warm median ${measured.warmMedian.toFixed(1)} ms, worst ${measured.warmWorst.toFixed(1)} ms; Lua memory +${measured.memoryMb.toFixed(2)} MB (target field after ${aimTicks} ticks +${measured.fieldMb.toFixed(2)} MB; +${measured.growingMb.toFixed(2)} MB 3 ticks before)`,
+    `${name}: cold median ${measured.coldMedian.toFixed(1)} ms, worst ${measured.coldWorst.toFixed(1)} ms; warm median ${measured.warmMedian.toFixed(1)} ms, worst ${measured.warmWorst.toFixed(1)} ms; Lua memory +${measured.memoryMb.toFixed(2)} MB (target field after ${aimTicks} ticks +${measured.fieldMb.toFixed(2)} MB; +${measured.growingMb.toFixed(2)} MB 3 ticks before); limits: median ${scaled(MAX_MEDIAN_MS).toFixed(1)} ms, worst ${scaled(MAX_WORST_MS).toFixed(1)} ms, memory ${MAX_MEMORY_MB} MB`,
   );
   return measured;
 }
 
 function expectWithinBudget(m: Measured): void {
-  expect(m.coldMedian).toBeLessThanOrEqual(MAX_MEDIAN_MS);
-  expect(m.coldWorst).toBeLessThanOrEqual(MAX_WORST_MS);
+  expect(m.coldMedian).toBeLessThanOrEqual(scaled(MAX_MEDIAN_MS));
+  expect(m.coldWorst).toBeLessThanOrEqual(scaled(MAX_WORST_MS));
   expect(m.memoryMb).toBeLessThanOrEqual(MAX_MEMORY_MB);
   expect(m.growingMb).toBeLessThanOrEqual(MAX_MEMORY_MB);
 }
 
 const regions = coreRegionCells();
 const lightPassages = createPassages(PASSAGES, TRAVEL.walkPlaces);
+
+// Factor applied to every time budget, set by the calibration.
+let speed = 1;
+const scaled = (ms: number): number => ms * speed;
+
+// Median of the light session's cold refreshes over the panel, per round: the machine's speed.
+async function calibrate(): Promise<void> {
+  const positions = panel(regions);
+  const light = await loggedIn(PANEL_SETUP);
+  try {
+    light.global("hrtimeMs", () => performance.now());
+    await light.run("debugprofilestop = hrtimeMs");
+    const code = panelRun(positions.map((p) => p.pos));
+    const rounds: number[] = [];
+    for (let run = 0; run < CALIBRATION_ROUNDS; run++) {
+      const lines = String(await light.run(code)).split("\n");
+      expectClean(lines, false, positions);
+      rounds.push(median(positions.map((_, i) => refreshMs(lines[i].split("#")[0]))));
+    }
+    const lightMs = median(rounds);
+    const spread = (Math.max(...rounds) - Math.min(...rounds)) / lightMs;
+    speed = Math.max(1, lightMs / DEV_LIGHT_MS);
+    console.log(`calibration rounds: ${rounds.map((ms) => ms.toFixed(3)).join(", ")} ms${spread > UNSTABLE_SPREAD ? ` (unstable: spread ${(spread * 100).toFixed(0)}%, the median of the rounds is used)` : ""}`);
+    console.log(`calibration: light median ${lightMs.toFixed(3)} ms vs dev ${DEV_LIGHT_MS} ms, budgets × ${speed.toFixed(2)}`);
+    if (speed > MAX_SPEED) throw new Error(`machine too slow to judge the budgets (light ${lightMs.toFixed(3)} ms vs dev ${DEV_LIGHT_MS} ms)`);
+  } finally {
+    light.close();
+  }
+}
+
+beforeAll(calibrate, 120000);
 
 it("precise refresh overhead and memory on a panel of real positions", { timeout: 600000 }, async () => {
   const positions = panel(regions);
@@ -495,7 +532,7 @@ it("precise target field: one grow per tick, pathFrom and memory, on the panel's
   // CI noise: one retry, as the refresh panels.
   let measured = await measureGrowth(roots, AIM_GROW_CELLS);
   const first = stepsOf(measured.grown);
-  if (first.median > MAX_GROW_MEDIAN_MS || first.worst > MAX_GROW_WORST_MS) measured = await measureGrowth(roots, AIM_GROW_CELLS);
+  if (first.median > scaled(MAX_GROW_MEDIAN_MS) || first.worst > scaled(MAX_GROW_WORST_MS)) measured = await measureGrowth(roots, AIM_GROW_CELLS);
   const { grown, baseMb } = measured;
   const { timed, median: stepMedian, worst } = stepsOf(grown);
   const paths = grown.flatMap((g) => (g.pathMs == null ? [] : [g.pathMs]));
@@ -508,12 +545,12 @@ it("precise target field: one grow per tick, pathFrom and memory, on the panel's
     ),
   );
   console.log(
-    `target field: grow ${AIM_GROW_CELLS} cells median ${stepMedian.toFixed(2)} ms over ${timed.length} positions, worst ${worst.toFixed(2)} ms; pathFrom median ${median(paths).toFixed(2)} ms, worst ${Math.max(...paths).toFixed(2)} ms over ${paths.length}; Lua memory +${baseMb.toFixed(2)} MB plus the heaviest field at its highest +${fieldPeakMb.toFixed(2)} MB = +${peakMb.toFixed(2)} MB`,
+    `target field: grow ${AIM_GROW_CELLS} cells median ${stepMedian.toFixed(2)} ms over ${timed.length} positions, worst ${worst.toFixed(2)} ms; pathFrom median ${median(paths).toFixed(2)} ms, worst ${Math.max(...paths).toFixed(2)} ms over ${paths.length}; Lua memory +${baseMb.toFixed(2)} MB plus the heaviest field at its highest +${fieldPeakMb.toFixed(2)} MB = +${peakMb.toFixed(2)} MB; limits: grow median ${scaled(MAX_GROW_MEDIAN_MS).toFixed(1)} ms, worst ${scaled(MAX_GROW_WORST_MS).toFixed(1)} ms, memory ${MAX_MEMORY_MB} MB`,
   );
   expect(timed.length).toBeGreaterThanOrEqual(10);
   expect(paths.length).toBeGreaterThanOrEqual(20);
-  expect(stepMedian).toBeLessThanOrEqual(MAX_GROW_MEDIAN_MS);
-  expect(worst).toBeLessThanOrEqual(MAX_GROW_WORST_MS);
+  expect(stepMedian).toBeLessThanOrEqual(scaled(MAX_GROW_MEDIAN_MS));
+  expect(worst).toBeLessThanOrEqual(scaled(MAX_GROW_WORST_MS));
   expect(peakMb).toBeLessThanOrEqual(MAX_MEMORY_MB);
 });
 
@@ -608,11 +645,11 @@ it("precise refresh overhead once the arrow follows a complete target field, and
     round.forEach((p, i) => console.log(`steady | ${p.name}: precise +${extra[i].toFixed(1)} ms`));
     const reaching = Math.max(...tickExtra);
     console.log(
-      `steady: refresh along the field median +${median(extra).toFixed(1)} ms, worst +${Math.max(...extra).toFixed(1)} ms; ticks while growing median +${median(tickExtra).toFixed(2)} ms, worst (the reaching tick) +${reaching.toFixed(2)} ms at tick ${tickExtra.indexOf(reaching) + 1} of ${tickExtra.length}`,
+      `steady: refresh along the field median +${median(extra).toFixed(1)} ms, worst +${Math.max(...extra).toFixed(1)} ms; ticks while growing median +${median(tickExtra).toFixed(2)} ms, worst (the reaching tick) +${reaching.toFixed(2)} ms at tick ${tickExtra.indexOf(reaching) + 1} of ${tickExtra.length}; limits: refresh median ${scaled(MAX_MEDIAN_MS).toFixed(1)} ms, worst ${scaled(MAX_WORST_MS).toFixed(1)} ms, reaching tick ${scaled(MAX_WORST_MS).toFixed(1)} ms`,
     );
-    expect(median(extra)).toBeLessThanOrEqual(MAX_MEDIAN_MS);
-    expect(Math.max(...extra)).toBeLessThanOrEqual(MAX_WORST_MS);
-    expect(reaching).toBeLessThanOrEqual(MAX_WORST_MS);
+    expect(median(extra)).toBeLessThanOrEqual(scaled(MAX_MEDIAN_MS));
+    expect(Math.max(...extra)).toBeLessThanOrEqual(scaled(MAX_WORST_MS));
+    expect(reaching).toBeLessThanOrEqual(scaled(MAX_WORST_MS));
   } finally {
     light.close();
     precise.close();

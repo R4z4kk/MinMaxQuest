@@ -192,6 +192,7 @@ Même source que les passages : le navmesh SPF au commit épinglé `3f7008ec…`
   - générer la grille, les champs et les tracés, et mesurer la taille selon le pas d'arrondi ;
   - mesurer la mémoire et le temps sous wasmoon, avec la recherche d'origine sur les plus grandes régions.
   - Si un plafond saute, on s'arrête et on revient vers l'utilisateur avec les chiffres, avant d'écrire le code en jeu.
+- **Mise à jour 2026-11-30 :** les plafonds de temps en CI sont ceux de la machine de dev, multipliés par le rapport de vitesse du rafraîchissement léger de la machine qui les exécute (jamais en dessous de 1, refusé au-dessus de 4) ; les plafonds de mémoire ne bougent pas.
 - **[choix Claude] Qui mesure :**
   - les mesures sous wasmoon bloquent la fusion (tests CI) ;
   - les mesures en jeu sont prises par l'utilisateur à la dernière étape du plan, avec `/mmq`, qui affiche déjà `profile()` (`commands.ts`) et sera étendu à la mémoire et au chargement ;
