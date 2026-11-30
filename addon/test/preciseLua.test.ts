@@ -4,15 +4,22 @@ import type { WorldPos } from "../src/core/geometry";
 import { PRECISE } from "../precise/data";
 import { PASSAGES } from "../src/data/generated/passages";
 import { TRAVEL } from "../src/data/generated/travel";
+import { AIM_GROW_CELLS } from "../src/game/routing";
 import { coreRegions } from "../src/travel/passageCore";
 import { decodeRow } from "../src/travel/passageRows";
 import { createPassages } from "../src/travel/passages";
+import { MAX_TARGET_CELLS } from "../src/travel/regionWalk";
 import { loggedIn, preciseAddon, STORED_PRECISE } from "./helpers/fakeGame";
 
 // Spec §8: precise − light per refresh, on cold refreshes (first refresh at a position), and Lua memory.
 const MAX_MEDIAN_MS = 5;
 const MAX_WORST_MS = 16;
 const MAX_MEMORY_MB = 15;
+// Spec revision 2026-11-30: one grow of the arrow's target field per tick (0.5 s).
+const MAX_GROW_MEDIAN_MS = 2;
+const MAX_GROW_WORST_MS = 8;
+// Ticks that complete a target field: its region is larger than MAX_TARGET_CELLS on the quest log panel's last position.
+const AIM_TICKS = Math.ceil(MAX_TARGET_CELLS / AIM_GROW_CELLS) + 2;
 // Town flight masters (TRAVEL.taxiNodes): Eastern Kingdoms then Kalimdor.
 const TOWN_TAXIS = [2, 6, 12, 5, 4, 7, 11, 14, 19, 21, 74, 67, 23, 22, 25, 26, 27, 28, 32, 39, 80, 52, 65, 72];
 const LARGEST_PER_CONTINENT: Record<number, number> = { 0: 2, 1: 2, 2991: 1 };
@@ -43,6 +50,10 @@ interface Measured {
   warmMedian: number;
   warmWorst: number;
   memoryMb: number;
+  // Lua memory the arrow's complete target field adds, when the panel grows one, and the whole memory 3 ticks before
+  // it completes (the field's own decoded rows are dropped once it is complete).
+  fieldMb: number;
+  growingMb: number;
   lines: string[];
 }
 
@@ -196,7 +207,8 @@ function refreshMs(line: string): number {
   return Number(match[1]);
 }
 
-async function measure(positions: { name: string; pos: WorldPos }[], setup: string, expectedSpawns: string[]): Promise<Measured> {
+// aimTicks: ticks without a refresh at the last position, growing the arrow's target field before the memory is read.
+async function measure(positions: { name: string; pos: WorldPos }[], setup: string, expectedSpawns: string[], aimTicks: number): Promise<Measured> {
   const light = await loggedIn(PANEL_SETUP + setup);
   const precise = await loggedIn(PANEL_SETUP + setup + STORED_PRECISE + preciseAddon());
   try {
@@ -226,11 +238,20 @@ async function measure(positions: { name: string; pos: WorldPos }[], setup: stri
       expect(expectedSpawns.filter((key) => !converted.includes(key))).toEqual([]);
     }
     const memoryKb = async (s: typeof light) => Number(await s.run(`collectgarbage("collect"); return collectgarbage("count")`));
-    const memoryMb = ((await memoryKb(precise)) - (await memoryKb(light))) / 1024;
+    const before = await memoryKb(precise);
+    const ticks = async (count: number): Promise<void> => {
+      for (const s of [light, precise]) await s.run(`for _ = 1, ${count} do ticker() end`);
+    };
+    await ticks(Math.max(0, aimTicks - 3));
+    const growing = await memoryKb(precise);
+    await ticks(Math.min(3, aimTicks));
+    const after = await memoryKb(precise);
+    const lightKb = await memoryKb(light);
+    const memoryMb = (after - lightKb) / 1024;
     const cold = colds.map(median);
     const warm = warms.map(median);
     const lines = positions.map((p, i) => `${p.name}: light ${median(lights[i]).toFixed(1)} ms, precise +${cold[i].toFixed(1)} ms, warm +${warm[i].toFixed(1)} ms`);
-    return { coldMedian: median(cold), coldWorst: Math.max(...cold), warmMedian: median(warm), warmWorst: Math.max(...warm), memoryMb, lines };
+    return { coldMedian: median(cold), coldWorst: Math.max(...cold), warmMedian: median(warm), warmWorst: Math.max(...warm), memoryMb, fieldMb: (after - before) / 1024, growingMb: (growing - lightKb) / 1024, lines };
   } finally {
     light.close();
     precise.close();
@@ -238,16 +259,16 @@ async function measure(positions: { name: string; pos: WorldPos }[], setup: stri
 }
 
 function withinBudget(m: Measured): boolean {
-  return m.coldMedian <= MAX_MEDIAN_MS && m.coldWorst <= MAX_WORST_MS && m.memoryMb <= MAX_MEMORY_MB;
+  return m.coldMedian <= MAX_MEDIAN_MS && m.coldWorst <= MAX_WORST_MS && m.memoryMb <= MAX_MEMORY_MB && m.growingMb <= MAX_MEMORY_MB;
 }
 
 // CI noise: the whole panel gets one retry before the budget fails.
-async function measureWithRetry(name: string, positions: { name: string; pos: WorldPos }[], setup = "", expectedSpawns: string[] = []): Promise<Measured> {
-  let measured = await measure(positions, setup, expectedSpawns);
-  if (!withinBudget(measured)) measured = await measure(positions, setup, expectedSpawns);
+async function measureWithRetry(name: string, positions: { name: string; pos: WorldPos }[], setup = "", expectedSpawns: string[] = [], aimTicks = 0): Promise<Measured> {
+  let measured = await measure(positions, setup, expectedSpawns, aimTicks);
+  if (!withinBudget(measured)) measured = await measure(positions, setup, expectedSpawns, aimTicks);
   measured.lines.forEach((line) => console.log(`${name} | ${line}`));
   console.log(
-    `${name}: cold median ${measured.coldMedian.toFixed(1)} ms, worst ${measured.coldWorst.toFixed(1)} ms; warm median ${measured.warmMedian.toFixed(1)} ms, worst ${measured.warmWorst.toFixed(1)} ms; Lua memory +${measured.memoryMb.toFixed(2)} MB`,
+    `${name}: cold median ${measured.coldMedian.toFixed(1)} ms, worst ${measured.coldWorst.toFixed(1)} ms; warm median ${measured.warmMedian.toFixed(1)} ms, worst ${measured.warmWorst.toFixed(1)} ms; Lua memory +${measured.memoryMb.toFixed(2)} MB (target field after ${aimTicks} ticks +${measured.fieldMb.toFixed(2)} MB; +${measured.growingMb.toFixed(2)} MB 3 ticks before)`,
   );
   return measured;
 }
@@ -256,6 +277,7 @@ function expectWithinBudget(m: Measured): void {
   expect(m.coldMedian).toBeLessThanOrEqual(MAX_MEDIAN_MS);
   expect(m.coldWorst).toBeLessThanOrEqual(MAX_WORST_MS);
   expect(m.memoryMb).toBeLessThanOrEqual(MAX_MEMORY_MB);
+  expect(m.growingMb).toBeLessThanOrEqual(MAX_MEMORY_MB);
 }
 
 const regions = coreRegionCells();
@@ -285,6 +307,93 @@ it("precise refresh overhead with a full quest log far in the player's region", 
   const objectives = inElwynn.flatMap((pos, k) => [pos, inLargest[k]]);
   const spawns = objectives.map(spawnKey);
   expect(new Set(spawns).size).toBe(LOG_QUESTS * OBJECTIVES_PER_QUEST);
-  const measured = await measureWithRetry("full quest log", [...nearest(elwynn, LOG_POSITIONS_PER_REGION), ...nearest(largest, LOG_POSITIONS_PER_REGION)], questLogSetup(objectives), spawns);
+  const measured = await measureWithRetry("full quest log", [...nearest(elwynn, LOG_POSITIONS_PER_REGION), ...nearest(largest, LOG_POSITIONS_PER_REGION)], questLogSetup(objectives), spawns, AIM_TICKS);
   expectWithinBudget(measured);
+});
+
+interface Grown {
+  name: string;
+  // Times of the grows that did not complete the field, each settling exactly AIM_GROW_CELLS cells.
+  steps: number[];
+  pathMs: number | null;
+  turns: number;
+}
+
+// One Lua call: a target field rooted at each position grown to completion, one timed grow per tick, then pathFrom
+// timed from the region's cell farthest from the root. Anything printed (a precise report) comes back on the last line.
+function growRun(roots: { pos: WorldPos; region: number; far: WorldPos }[], cells: number): string {
+  const xyz = (p: WorldPos): string => `{ continent = ${p.continent}, x = ${p.x}, y = ${p.y} }`;
+  return `
+local regionWalk = mmqRequire("addon.src.travel.regionWalk")
+local passages = mmqRequire("addon.src.data.generated.passages").PASSAGES
+local walk = regionWalk.createRegionWalk(passages, regionWalk.checkPrecise(MinMaxQuestPreciseData, passages))
+local out = {}
+for i, root in ipairs({ ${roots.map((r) => `{ ${xyz(r.pos)}, ${r.region}, ${xyz(r.far)} }`).join(", ")} }) do
+  local field = walk:toward(root[1], root[2])
+  local steps = {}
+  local pathMs, turns = -1, -1
+  if field ~= nil then
+    local done = false
+    while not done do
+      local started = hrtimeMs()
+      done = field:grow(${cells})
+      local elapsed = hrtimeMs() - started
+      if not done then table.insert(steps, string.format("%.4f", elapsed)) end
+    end
+    local started = hrtimeMs()
+    local path = field:pathFrom(root[3])
+    pathMs = hrtimeMs() - started
+    turns = path == nil and -1 or #path
+  end
+  out[i] = table.concat(steps, ",") .. "#" .. pathMs .. "#" .. turns
+end
+table.insert(out, "${NOISE}" .. table.concat(printed, " // "))
+return table.concat(out, "\\n")
+`;
+}
+
+async function measureGrowth(roots: { name: string; pos: WorldPos; region: number; far: WorldPos }[], cells: number): Promise<Grown[]> {
+  const s = await loggedIn(PANEL_SETUP + STORED_PRECISE + preciseAddon(), true);
+  try {
+    s.global("hrtimeMs", () => performance.now());
+    await s.run("printed = {}");
+    const lines = String(await s.run(growRun(roots, cells))).split("\n");
+    expect(lines[lines.length - 1]).toBe(NOISE);
+    return roots.map((root, i) => {
+      const [steps, pathMs, turns] = lines[i].split("#");
+      return { name: root.name, steps: steps === "" ? [] : steps.split(",").map(Number), pathMs: Number(turns) < 0 ? null : Number(pathMs), turns: Number(turns) };
+    });
+  } finally {
+    s.close();
+  }
+}
+
+it("precise target field: one grow per tick and pathFrom, on the panel's regions", { timeout: 600000 }, async () => {
+  const lightPassages = createPassages(PASSAGES, TRAVEL.walkPlaces);
+  const roots = panel(regions).flatMap(({ name, pos }) => {
+    const region = regions.find((r) => r.continent === pos.continent && r.region === lightPassages.regionAt(pos));
+    if (region == null) return [];
+    const gap = (p: WorldPos): number => (p.x - pos.x) ** 2 + (p.y - pos.y) ** 2;
+    return [{ name, pos, region: region.region, far: region.cells.reduce((best, p) => (gap(p) > gap(best) ? p : best), region.cells[0]) }];
+  });
+  expect(roots.length).toBeGreaterThanOrEqual(20);
+  const stepsOf = (grown: Grown[]) => {
+    const timed = grown.filter((g) => g.steps.length > 0);
+    return { timed, median: median(timed.map((g) => median(g.steps))), worst: Math.max(...timed.flatMap((g) => g.steps)) };
+  };
+  // CI noise: one retry, as the refresh panels.
+  let grown = await measureGrowth(roots, AIM_GROW_CELLS);
+  const first = stepsOf(grown);
+  if (first.median > MAX_GROW_MEDIAN_MS || first.worst > MAX_GROW_WORST_MS) grown = await measureGrowth(roots, AIM_GROW_CELLS);
+  const { timed, median: stepMedian, worst } = stepsOf(grown);
+  const paths = grown.flatMap((g) => (g.pathMs == null ? [] : [g.pathMs]));
+  grown.forEach((g) =>
+    console.log(`target field | ${g.name}: ${g.steps.length} grows of ${AIM_GROW_CELLS}, median ${g.steps.length > 0 ? median(g.steps).toFixed(2) : "-"} ms, worst ${g.steps.length > 0 ? Math.max(...g.steps).toFixed(2) : "-"} ms; pathFrom ${g.pathMs == null ? "null" : g.pathMs.toFixed(2) + " ms, " + g.turns + " turns"}`),
+  );
+  console.log(
+    `target field: grow ${AIM_GROW_CELLS} cells median ${stepMedian.toFixed(2)} ms over ${timed.length} positions, worst ${worst.toFixed(2)} ms; pathFrom median ${median(paths).toFixed(2)} ms, worst ${Math.max(...paths).toFixed(2)} ms over ${paths.length}`,
+  );
+  expect(timed.length).toBeGreaterThanOrEqual(10);
+  expect(stepMedian).toBeLessThanOrEqual(MAX_GROW_MEDIAN_MS);
+  expect(worst).toBeLessThanOrEqual(MAX_GROW_WORST_MS);
 });

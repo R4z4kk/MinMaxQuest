@@ -42,7 +42,8 @@ export interface Routing {
   detour(target: Target): { from: WorldPos; walkSeconds: number; detour: Detour | null } | null;
   taxiLeg(target: Target): TaxiLeg | null;
   taxiLegTo(pos: WorldPos): TaxiLeg | null;
-  // Chokepoints on the walk to goal (see PassageField.via); null without passages, a region or a route.
+  // Chokepoints on the walk to goal (see PassageField.via); null without passages, a region or a route. Precise: the
+  // turns of from's region come from the aim's target field once it reaches from (see tickAim).
   walkVia(from: WorldPos, goal: WorldPos): ViaStep[] | null;
   // Passage region under pos; null without passages or a region.
   regionAt(pos: WorldPos): number | null;
@@ -54,8 +55,11 @@ export interface Routing {
   quests(): QuestInfo[];
 }
 
-// Cells the arrow's target field settles per tick. TO MEASURE in addon/test/preciseLua.test.ts.
-export const AIM_GROW_CELLS = 500;
+// Cells the arrow's target field settles per tick (0.5 s). Of 1000, 500 and 250, the largest whose grow reliably takes
+// at most 2 ms in median and 8 ms at worst over the panel's regions: 1000 gave 3.1 / 8.7 ms, 500 a median of 1.8 to
+// 2.2 ms (one run of six over budget), 250 0.9 / 6.1 to 6.6 ms; measured 2026-11-30 in addon/test/preciseLua.test.ts
+// with MAX_TARGET_CELLS 8000.
+export const AIM_GROW_CELLS = 250;
 
 export function travelSpeed(level: number): number {
   if (level >= CONSTANTS.epicMountLevel.value) return CONSTANTS.epicMountSpeed.value;

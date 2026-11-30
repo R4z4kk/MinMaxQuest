@@ -228,10 +228,15 @@ end
 
 export const STORED_PRECISE = `MinMaxQuestCharDB = { pathing = "precise" }`;
 
-export async function session(setup = "") {
+const ENTRY = 'local ____entry = require("addon.src.main", ...)';
+
+// expose: the bundle's modules are reachable from Lua through mmqRequire(name), as main.ts itself gets them.
+export async function session(setup = "", expose = false) {
   const lua = await createLuaWithWowStubs();
   await lua.doString(GAME_FAKES + setup);
-  await lua.doString(readFileSync("build/MinMaxQuest.lua", "utf8"));
+  const bundle = readFileSync("build/MinMaxQuest.lua", "utf8");
+  if (expose && !bundle.includes(ENTRY)) throw new Error("no bundle entry to expose modules from");
+  await lua.doString(expose ? bundle.replace(ENTRY, `mmqRequire = require ${ENTRY}`) : bundle);
   return {
     cmd: (command: string) => lua.doString(`SlashCmdList.MMQ("${command}")`),
     tick: () => lua.doString("ticker()"),
@@ -248,8 +253,8 @@ export async function session(setup = "") {
   };
 }
 
-export async function loggedIn(setup = "") {
-  const s = await session(setup);
+export async function loggedIn(setup = "", expose = false) {
+  const s = await session(setup, expose);
   await s.event(`"PLAYER_LOGIN"`);
   await s.event(`"PLAYER_ENTERING_WORLD"`);
   await s.tick();
