@@ -122,7 +122,7 @@ beforeAll(() => {
     "--luaBundle", join(dir, "routeData.lua"), "--luaBundleEntry", entry, "--rootDir", join(process.cwd(), "addon", "src"), "--outDir", dir, entry,
   ], { stdio: "pipe" });
   luaCode = readFileSync(join(dir, "routeData.lua"), "utf8");
-});
+}, 60000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 it("composes the real Alliance route in compiled Lua", async () => {
