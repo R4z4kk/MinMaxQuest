@@ -82,6 +82,12 @@ export type L10nKey =
   | "autoFly"
   | "nativeWaypoint"
   | "lockArrow"
+  | "pathing"
+  | "pathingLight"
+  | "pathingPrecise"
+  | "preciseLoadFailed"
+  | "preciseLightNote"
+  | "profilePrecise"
   | "otherSpots"
   | "taxiNotKnown"
   | "maxQuestLevel"
@@ -225,6 +231,12 @@ const EN: Record<L10nKey, string> = {
   autoFly: "Auto-fly at flight masters",
   nativeWaypoint: "Blizzard map waypoint",
   lockArrow: "Lock arrow",
+  pathing: "Pathing",
+  pathingLight: "Light",
+  pathingPrecise: "Precise",
+  preciseLoadFailed: "Precise pathing could not load ({reason}): using Light",
+  preciseLightNote: "Light pathing on: the precise data stays in memory until you reload the UI",
+  profilePrecise: "precise: loaded in {ms} ms, {kb} kB, {fallbacks} light fallback(s)",
   otherSpots: "+{n} other spots",
   taxiNotKnown: "flight destination not available from this flight master",
   maxQuestLevel: "Max quest level (below yours)",
@@ -369,6 +381,12 @@ const FR: Record<L10nKey, string> = {
   autoFly: "Vol auto aux maîtres de vol",
   nativeWaypoint: "Repère de la carte Blizzard",
   lockArrow: "Verrouiller la flèche",
+  pathing: "Chemin",
+  pathingLight: "Léger",
+  pathingPrecise: "Précis",
+  preciseLoadFailed: "Le chemin précis n'a pas pu se charger ({reason}) : mode Léger",
+  preciseLightNote: "Chemin léger activé : les données précises restent en mémoire jusqu'au rechargement de l'interface",
+  profilePrecise: "précis : chargé en {ms} ms, {kb} ko, {fallbacks} repli(s) en léger",
   otherSpots: "+{n} autres zones",
   taxiNotKnown: "destination de vol indisponible depuis ce maître de vol",
   maxQuestLevel: "Niveau max des quêtes (sous le tien)",

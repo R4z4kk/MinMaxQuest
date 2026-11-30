@@ -7,7 +7,8 @@
   },
   "scripts": {
     "build": "tstl -p tsconfig.json",
-    "pretest": "npm run build && npm run typecheck:tools",
+    "build:precise": "tstl -p tsconfig.precise.json",
+    "pretest": "npm run build && npm run build:precise && npm run typecheck:tools",
     "test": "vitest run",
     "gen:arrow": "tsx tools/make-arrow-tga.ts",
     "gen:map": "tsx tools/make-map-tga.ts",

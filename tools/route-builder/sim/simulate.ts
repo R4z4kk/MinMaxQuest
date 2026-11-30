@@ -2,7 +2,8 @@ import { CONSTANTS, XP_PER_LEVEL } from "../../../addon/src/core/constants";
 import { distance, type WorldPos } from "../../../addon/src/core/geometry";
 import { questXp } from "../../../addon/src/core/questXp";
 import { TRAVEL, type TravelData } from "../../../addon/src/data/generated/travel";
-import { graphKey, passagesFor, travelSpeed } from "../../../addon/src/game/routing";
+import { graphKey, travelSpeed } from "../../../addon/src/game/routing";
+import { builderPassages } from "../model/precise";
 import { isAvailable, passesMaxLevelOption, type PlayerQuestState } from "../../../addon/src/quests/availability";
 import type { StepType } from "../../../addon/src/route/format";
 import { buildGraph, firstHop, solveFrom, travelTime, type TravelContext, type TravelGraph, type TravelPlan } from "../../../addon/src/travel/graph";
@@ -120,7 +121,7 @@ export function travelView(s: SimState, world: World, travel: TravelData = TRAVE
     hearth: { ready: s.seconds >= s.hearth.readyAt, pos: s.hearth.pos },
     hearthPenaltySec: CONSTANTS.hearthPenaltySec.value,
   };
-  const key = graphKey(ctx, [...s.knownTaxi].sort((a, b) => a - b));
+  const key = graphKey(ctx, [...s.knownTaxi].sort((a, b) => a - b), true);
   let byKey = graphs.get(travel);
   if (byKey == null) {
     byKey = new Map();
@@ -128,7 +129,7 @@ export function travelView(s: SimState, world: World, travel: TravelData = TRAVE
   }
   let graph = byKey.get(key);
   if (graph == null) {
-    graph = buildGraph(travel, ctx, passagesFor(travel));
+    graph = buildGraph(travel, ctx, builderPassages(travel));
     byKey.set(key, graph);
   }
   return { graph, plan: solveFrom(graph, from, ctx), ctx };

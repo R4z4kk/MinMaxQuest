@@ -11,7 +11,7 @@ import {
 } from "../../../addon/src/data/questRepository";
 import type { TravelData } from "../../../addon/src/data/generated/travel";
 import { isFriendlyTo } from "../../../addon/src/game/positions";
-import { passagesFor } from "../../../addon/src/game/routing";
+import { builderPassages } from "./precise";
 import { buildGraph, solveFrom, travelTime, type TravelContext } from "../../../addon/src/travel/graph";
 import { isAvailable, maskAllows } from "../../../addon/src/quests/availability";
 import { CLUSTER_RADIUS_YARDS, clusterSpawns, killLoop } from "../../../addon/src/targets/spawns";
@@ -538,7 +538,7 @@ export function buildWorld(
     hearth: { ready: false, pos: null },
     hearthPenaltySec: 0,
   };
-  const reachGraph = buildGraph(travel, reachCtx, passagesFor(travel));
+  const reachGraph = buildGraph(travel, reachCtx, builderPassages(travel));
   const reachPlans = [capitalNode.pos, ...startZones.map((z) => z.start.pos)].map((origin) => solveFrom(reachGraph, origin, reachCtx));
   const reachable = (p: Place): boolean => reachPlans.some((plan) => Number.isFinite(travelTime(plan, reachGraph, p.pos, reachCtx)));
   for (const [id, q] of quests) {

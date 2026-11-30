@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACCESS_BLOCKS } from "../src/access/blocks";
 import { CONSTANTS, expiredConstants, expiredRecords } from "../src/core/constants";
+import { PRECISE } from "../precise/data";
 import { ACCESS } from "../src/data/generated/access";
 import { PASSAGES } from "../src/data/generated/passages";
 import { PROFESSIONS } from "../src/data/generated/professions";
@@ -17,6 +18,8 @@ describe("expiredConstants", () => {
   });
   it("no constant is expired today", () =>
     expect(expiredConstants(new Date().toISOString().slice(0, 10))).toEqual([]));
+  it("the precise data is not expired today", () =>
+    expect(expiredRecords({ PRECISE: PRECISE.source }, new Date().toISOString().slice(0, 10))).toEqual([]));
   it("reports expired travel data", () => {
     expect(expiredConstants("2026-12-28")).toContain("TRAVEL");
     expect(expiredConstants(TRAVEL.source.expiresOn)).not.toContain("TRAVEL");

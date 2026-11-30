@@ -37,10 +37,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Dry-run packaging (-d: no upload) so release problems show up before a tag.
-      - run: git add -f build/MinMaxQuest.lua
+      - run: git add -f build/MinMaxQuest.lua precise/MinMaxQuest_Precise.lua
       - uses: BigWigsMods/packager@v2
         with:
           args: -d
+      - name: Check the zip holds the precise addon
+        run: |
+          listing=$(unzip -l .release/*.zip)
+          for file in MinMaxQuest_Precise/MinMaxQuest_Precise.lua MinMaxQuest_Precise/MinMaxQuest_Precise_Camelot.toc; do
+            echo "$listing" | grep -q "$file" || { echo "missing $file in the package"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: MinMaxQuest-package

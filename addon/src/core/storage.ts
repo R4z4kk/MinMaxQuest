@@ -28,6 +28,7 @@ export interface CharDb {
   routeDungeons: boolean;
   autoFly: boolean;
   nativeWaypoint: boolean;
+  pathing: "light" | "precise";
   pinnedQuestId: number | null;
   skippedQuests: number[];
   trackedChains: string[];
@@ -61,6 +62,7 @@ export const CHAR_DEFAULTS: CharDb = {
   routeDungeons: false,
   autoFly: true,
   nativeWaypoint: true,
+  pathing: "light",
   pinnedQuestId: null,
   skippedQuests: [],
   trackedChains: [],
@@ -137,6 +139,7 @@ export function loadCharDb(saved: unknown): CharDb {
   const db = withDefaults(saved, CHAR_DEFAULTS, CHAR_SHAPES);
   if (db.tab !== "quest" && db.tab !== "access" && db.tab !== "completion") db.tab = CHAR_DEFAULTS.tab;
   if (db.activeMode !== "quest" && db.activeMode !== "completion") db.activeMode = CHAR_DEFAULTS.activeMode;
+  if (db.pathing !== "light" && db.pathing !== "precise") db.pathing = CHAR_DEFAULTS.pathing;
   if (!isIndex(db.route.startIndex)) db.route.startIndex = 0;
   if (!isIndexList(db.route.skippedSteps)) db.route.skippedSteps = [];
   if (!isIndexList(db.dungeonReturns)) db.dungeonReturns = [];

@@ -1,4 +1,5 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
+import type { Expirable } from "../core/constants";
 import { t } from "../core/l10n";
 import { guard } from "../core/report";
 import type { AccountDb, CharDb } from "../core/storage";
@@ -28,6 +29,8 @@ export interface UiContext {
   game(): UiGame | null;
   arrow(): ArrowApi;
   hideAll(): void;
+  setPathing(mode: CharDb["pathing"]): void;
+  preciseSource(): Expirable | null;
 }
 
 export interface Ui {
@@ -101,9 +104,10 @@ export function createUi(ctx: UiContext): Ui {
       refreshTargets: () => game?.engine.refreshTargets(true),
       refreshPins: () => game?.refreshPins(),
       setScale: (percent) => shown.setScale(percent),
+      setPathing: (mode) => ctx.setPathing(mode),
     });
     game?.engine.onChange(() => guard(UI_FEATURE, () => shown.syncQuestTab()));
-    return { window, banner: createBanner(window.frame, () => (game == null ? null : game.follower.routesBuild())), access: tabs.access };
+    return { window, banner: createBanner(window.frame, () => (game == null ? null : game.follower.routesBuild()), () => ctx.preciseSource()), access: tabs.access };
   };
 
   return {

@@ -1,7 +1,7 @@
 import type { NavMap } from "./nav";
 
 // Test helper: "#" blocked, "." ground, "~" water, 8-neighbour steps; row index is y, column index is x.
-export function gridNav(rows: string[], cellYards: number): NavMap {
+export function gridNav(rows: string[], cellYards: number, swim = 1): NavMap {
   const width = rows[0].length;
   if (rows.some((row) => row.length !== width)) throw new Error("gridNav: rows of unequal length");
   const index = new Map<number, number>();
@@ -28,6 +28,7 @@ export function gridNav(rows: string[], cellYards: number): NavMap {
     nx: 1,
     ny: 1,
     cells: width,
+    swim,
     nodeCount: cells.length,
     node(i) {
       check(i);
@@ -48,7 +49,7 @@ export function gridNav(rows: string[], cellYards: number): NavMap {
       for (let dx = -1; dx <= 1; dx++) {
         for (let dy = -1; dy <= 1; dy++) {
           const to = dx === 0 && dy === 0 ? null : at(x + dx, y + dy);
-          if (to != null) visit(to, cellYards * Math.hypot(dx, dy));
+          if (to != null) visit(to, cellYards * Math.hypot(dx, dy) * (values[to] === 2 ? swim : 1));
         }
       }
     },

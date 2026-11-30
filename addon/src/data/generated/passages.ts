@@ -28,7 +28,7 @@ export interface PassagesData {
 }
 
 export const PASSAGES: PassagesData = {
-  source: {"name":"Shortest Path Forever navmesh","commit":"3f7008ec66f5455295283588ddf6de80ff4991a7","walkScale":1.0102,"mergeRatio":0.8,"minRegionNodes":1000,"chokeSpacing":256,"verifiedOn":"2026-11-28","expiresOn":"2026-12-28","walkPlacesHash":3684140342},
+  source: {"name":"Shortest Path Forever navmesh","commit":"3f7008ec66f5455295283588ddf6de80ff4991a7","walkScale":1.0102,"mergeRatio":0.8,"minRegionNodes":1000,"chokeSpacing":256,"verifiedOn":"2026-11-29","expiresOn":"2026-12-29","walkPlacesHash":3684140342},
   maps: [
     { continent: 0, minX: -15997, minY: -7463, cellYards: 32, cols: 384, rows: [
       "-*53,0*1n,1*23,-*1v",

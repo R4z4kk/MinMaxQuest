@@ -3,6 +3,7 @@ import type { PassagesData } from "../../addon/src/data/generated/passages";
 import { coreRegions } from "../../addon/src/travel/passageCore";
 import { encodeRow } from "../../addon/src/travel/passageRows";
 import type { NavMap } from "./nav";
+import { PreciseMap, type PreciseBaked } from "./precise";
 import type { Regions } from "./regions";
 
 export interface BakeMap {
@@ -27,6 +28,8 @@ export interface BakeInput {
   knownNoGridPath: KnownNoGridPath[];
   // Drop the choke edges pruneDominatedEdges finds redundant, after rounding to the shipped yards.
   pruneEdges: boolean;
+  // Also bake the 16 yd walk grid (precise.ts).
+  precise: boolean;
 }
 
 export interface MapStats {
@@ -51,6 +54,7 @@ export type Baked = Omit<PassagesData, "source"> & {
   noGridPath: string[];
   mirroredEdges: string[];
   mirroredSides: string[];
+  precise: PreciseBaked | null;
 };
 
 export interface ChokeRoute {
@@ -69,7 +73,7 @@ interface Spot {
   yards: number[];
 }
 
-interface FineGraph {
+export interface FineGraph {
   start: Int32Array;
   to: Int32Array;
   yards: Float32Array;
@@ -107,7 +111,7 @@ function fineGraph(nav: NavMap): FineGraph {
   return { start, to, yards, px, py };
 }
 
-class Search {
+export class Search {
   private readonly dist: Float64Array;
   private readonly mark: Int32Array;
   private readonly sourceMark: Int32Array;
@@ -318,7 +322,23 @@ interface VoteGrid {
   sorted: Float64Array;
 }
 
-function cellVotes(nav: NavMap, graph: FineGraph, regions: Regions, offset: number, cellYards: number): VoteGrid {
+// One node per fine column: its ground node, or a groundless column's first node.
+function layerNodes(nav: NavMap, graph: FineGraph): number[] {
+  const nodes: number[] = [];
+  const groundless = new Set<string>();
+  for (let i = 0; i < graph.px.length; i++) {
+    const ground = nav.nodeAt({ continent: nav.map, x: graph.px[i], y: graph.py[i] });
+    if (ground == null) {
+      const column = `${graph.px[i]},${graph.py[i]}`;
+      if (groundless.has(column)) continue;
+      groundless.add(column);
+    } else if (ground !== i) continue;
+    nodes.push(i);
+  }
+  return nodes;
+}
+
+function cellVotes(nav: NavMap, graph: FineGraph, regions: Regions, offset: number, cellYards: number, layer: number[]): VoteGrid {
   const { px, py } = graph;
   const n = px.length;
   if (n === 0) throw new Error(`gen-passages: map ${nav.map} has no node`);
@@ -338,15 +358,7 @@ function cellVotes(nav: NavMap, graph: FineGraph, regions: Regions, offset: numb
   const cols = Math.floor((maxY - minY) / cellYards) + 1;
   const count = regions.regionCount;
   const votes: number[] = [];
-  const groundless = new Set<string>();
-  for (let i = 0; i < n; i++) {
-    const pos = { continent: nav.map, x: px[i], y: py[i] };
-    const ground = nav.nodeAt(pos);
-    if (ground == null) {
-      const column = `${px[i]},${py[i]}`;
-      if (groundless.has(column)) continue;
-      groundless.add(column);
-    } else if (ground !== i) continue;
+  for (const i of layer) {
     const cell = Math.floor((px[i] - minX) / cellYards) * cols + Math.floor((py[i] - minY) / cellYards);
     votes.push(cell * count + regions.regionOf[i]);
   }
@@ -620,6 +632,7 @@ export function bakePassages(input: BakeInput): Baked {
   const knownUsed = new Set<number>();
   const gridWalks = new Set<string>();
   const stats: MapStats[] = [];
+  const preciseMaps: { grid: PreciseMap; offset: number }[] = [];
   const seen = new Set<number>();
   let regionOffset = 0;
   let chokeOffset = 0;
@@ -662,6 +675,9 @@ export function bakePassages(input: BakeInput): Baked {
       chokes.push(nav.map, round1(choke.pos.x), round1(choke.pos.y), regionOffset + choke.a, regionOffset + choke.b);
     });
     for (const place of places) placesOf[regions.regionOf[nodeOfPlace(place)]].push(place);
+    const layer = layerNodes(nav, graph);
+    const votes = cellVotes(nav, graph, regions, regionOffset, cellYards, layer);
+    grids.push(votes);
 
     const spots = chokeSpots(graph, regions);
     const toPlace = new Map<string, number>();
@@ -682,6 +698,10 @@ export function bakePassages(input: BakeInput): Baked {
         placesOf[region].forEach((place, k) => toPlace.set(`${place}:${c}`, dist[first + k]));
       }
     });
+    if (input.precise) {
+      const grid = new PreciseMap({ nav, graph, regions, layer, minX: votes.minX, minY: votes.minY, rows: votes.rows * 2, cols: votes.cols * 2, cellYards: cellYards / 2, edges, chokesOf });
+      preciseMaps.push({ grid, offset: regionOffset });
+    }
     for (const key of [...edges.keys()].sort((a, b) => a - b)) {
       chokeEdges.push(chokeOffset + Math.floor(key / regions.chokes.length), chokeOffset + (key % regions.chokes.length), edges.get(key) ?? Infinity);
     }
@@ -730,7 +750,6 @@ export function bakePassages(input: BakeInput): Baked {
     }
     samples.push(...mapSamples);
 
-    grids.push(cellVotes(nav, graph, regions, regionOffset, cellYards));
     stats.push({
       continent: nav.map,
       nodes: nav.nodeCount,
@@ -758,6 +777,8 @@ export function bakePassages(input: BakeInput): Baked {
     maps.push(map);
     stats[k].rowBytes = map.rows.reduce((sum, row) => sum + row.length, 0);
   });
+  const parts = preciseMaps.map(({ grid, offset }, k) => grid.finish(maps[k], offset, core));
+  const precise: PreciseBaked | null = input.precise ? { grids: parts.flatMap((part) => part.grids), stats: parts.flatMap((part) => part.stats) } : null;
   const graph = new ChokeGraph({ chokes, chokeEdges, placeRegion, placeChokes: rawPlaceChokes });
   const unconnected: string[] = [];
   for (let i = 0; i < walks.length; i += 4) {
@@ -787,5 +808,5 @@ export function bakePassages(input: BakeInput): Baked {
     map.keptEdges = 0;
     for (let i = 0; i < shipped.length; i += 3) if (chokes[shipped[i] * 5] === map.continent) map.keptEdges++;
   }
-  return { walkScale, maps, chokes, chokeEdges: shipped, placeRegion, placeChokes, stats, noGridPath, mirroredEdges, mirroredSides };
+  return { walkScale, maps, chokes, chokeEdges: shipped, placeRegion, placeChokes, stats, noGridPath, mirroredEdges, mirroredSides, precise };
 }

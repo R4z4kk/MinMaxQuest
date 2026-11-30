@@ -1,4 +1,4 @@
-import { expiredConstants } from "../core/constants";
+import { expiredConstants, expiredRecords, type Expirable } from "../core/constants";
 import { TRAVEL } from "../data/generated/travel";
 import { getBuildOverride } from "../game/buildOverride";
 import { COLOR, panel, PAD, SIZE, text } from "./theme";
@@ -16,7 +16,8 @@ function clientBuild(): string | null {
 }
 
 // Informational only: never blocks the window.
-export function createBanner(window: WowFrame, routesBuild: () => string | null): Banner {
+// preciseSource: the loaded precise data's source while precise pathing runs.
+export function createBanner(window: WowFrame, routesBuild: () => string | null, preciseSource: () => Expirable | null): Banner {
   const frame = CreateFrame("Frame", null, window);
   frame.SetHeight(18);
   frame.SetPoint("BOTTOMLEFT", window, "TOPLEFT", 0, 2);
@@ -28,7 +29,10 @@ export function createBanner(window: WowFrame, routesBuild: () => string | null)
   frame.Hide();
   return {
     update() {
-      const value = bannerText(expiredConstants(date("%Y-%m-%d")), clientBuild(), TRAVEL.source.build, routesBuild());
+      const today = date("%Y-%m-%d");
+      const precise = preciseSource();
+      const expired = expiredConstants(today).concat(precise == null ? [] : expiredRecords({ PRECISE: precise }, today));
+      const value = bannerText(expired, clientBuild(), TRAVEL.source.build, routesBuild());
       if (value == null) {
         frame.Hide();
         return;

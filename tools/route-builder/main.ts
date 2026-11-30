@@ -12,6 +12,7 @@ import { loadZones } from "./ingest/zones";
 import { BUILDER, SCENARIOS, expiredBuilderValues } from "./model/constants";
 import { buildWorld, type World } from "./model/world";
 import { DEFAULT_BEAM_WIDTH, DEFAULT_BRANCHING, type Variant } from "./opt/build";
+import { defaultJobs, exportRoutes, mergeRoutes, parseJob, runJobs, type Job } from "./opt/parallel";
 import { allVariants, buildFaction, variantKey, type FactionRoutes } from "./opt/variants";
 import { QUESTIE_DB, WAGO_DB2 } from "./sources";
 
@@ -19,12 +20,12 @@ type Faction = "A" | "H";
 
 const FACTION_FILES: Record<Faction, string> = { A: "Alliance.lua", H: "Horde.lua" };
 const REPORT_FILE = "report.md";
-const USAGE = "usage: gen:routes [--faction A|H] [--variant <key>] [--bench <RXPGuides/Guides/forever>]";
+const USAGE = "usage: gen:routes [--faction A|H] [--variant <key>] [--jobs <n>] [--bench <RXPGuides/Guides/forever>]";
 
-interface Args { factions: Faction[]; variants: Variant[]; partial: boolean; bench: string | null }
+interface Args { factions: Faction[]; variants: Variant[]; partial: boolean; bench: string | null; jobs: number; worker: Job | null }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { factions: ["A", "H"], variants: allVariants(), partial: false, bench: null };
+  const args: Args = { factions: ["A", "H"], variants: allVariants(), partial: false, bench: null, jobs: defaultJobs(), worker: null };
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i];
     const value = argv[i + 1];
@@ -40,6 +41,12 @@ function parseArgs(argv: string[]): Args {
       args.partial = true;
     } else if (flag === "--bench") {
       args.bench = value;
+    } else if (flag === "--jobs") {
+      const jobs = Number(value);
+      if (!Number.isInteger(jobs) || jobs < 1) throw new Error(`gen:routes: --jobs ${value} is not a positive integer`);
+      args.jobs = jobs;
+    } else if (flag === "--worker") {
+      args.worker = parseJob(value);
     } else {
       throw new Error(`gen:routes: unknown argument ${flag} (${USAGE})`);
     }
@@ -67,6 +74,20 @@ function write(dir: string, file: string, content: string): void {
   console.log(`wrote ${path} (${statSync(path).size} bytes)`);
 }
 
+function variantOf(key: string): Variant {
+  const variant = allVariants().find((v) => variantKey(v) === key);
+  if (variant == null) throw new Error(`gen:routes: no variant ${key}`);
+  return variant;
+}
+
+function build(world: World, variants: Variant[]): FactionRoutes {
+  try {
+    return buildFaction(world, { beamWidth: DEFAULT_BEAM_WIDTH, branching: DEFAULT_BRANCHING, variants });
+  } catch (error) {
+    throw new Error(`[${world.faction}] ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+}
+
 async function main(): Promise<void> {
   const started = Date.now();
   const args = parseArgs(process.argv.slice(2));
@@ -74,27 +95,45 @@ async function main(): Promise<void> {
   const expired = expiredBuilderValues(today);
   if (expired.length > 0) throw new Error(`gen:routes: expired dated values on ${today}, verify and renew them: ${expired.join(", ")}`);
 
-  fetchQuestie();
+  if (args.worker == null) fetchQuestie();
   const snapshot = await cachedSnapshot();
   const zones = await loadZones();
   const instanceTypes = loadInstanceTypes();
   const { counts, loot } = loadPinnedCmangos();
+  const worldOf = (faction: Faction): World => buildWorld(snapshot, zones, faction, TRAVEL, instanceTypes, counts, loot);
+
+  if (args.worker != null) {
+    process.stdout.write(exportRoutes(build(worldOf(args.worker.faction), [variantOf(args.worker.variant)]), `${args.worker.faction}:${args.worker.variant}`));
+    return;
+  }
+
+  const jobList: Job[] = args.factions.flatMap((faction) => args.variants.map((v) => ({ faction, variant: variantKey(v) })));
+  const parallel = args.jobs > 1 && jobList.length > 1;
+  if (parallel) console.log(`gen:routes: ${jobList.length} jobs on ${args.jobs} workers`);
+  const pending = parallel ? runJobs(jobList, args.jobs, process.argv[1]) : null;
 
   const worlds: World[] = [];
+  for (const faction of args.factions) {
+    const world = worldOf(faction);
+    console.log(`[${faction}] world: ${world.quests.size} candidates, offset ${world.conversionOffsetYards.toFixed(2)} yd, unlearnable taxi nodes [${world.unlearnableTaxiNodes.join(",")}]`);
+    worlds.push(world);
+  }
+
   const all: FactionRoutes[] = [];
   const benchmark: BenchRow[] = [];
-  for (const faction of args.factions) {
+  const results = pending == null ? null : await pending;
+  for (const world of worlds) {
     const factionStarted = Date.now();
-    const world = buildWorld(snapshot, zones, faction, TRAVEL, instanceTypes, counts, loot);
-    console.log(`[${faction}] world: ${world.quests.size} candidates, offset ${world.conversionOffsetYards.toFixed(2)} yd, unlearnable taxi nodes [${world.unlearnableTaxiNodes.join(",")}]`);
-    try {
-      all.push(buildFaction(world, { beamWidth: DEFAULT_BEAM_WIDTH, branching: DEFAULT_BRANCHING, variants: args.variants }));
-    } catch (error) {
-      throw new Error(`[${faction}] ${error instanceof Error ? error.message : String(error)}`, { cause: error });
-    }
-    worlds.push(world);
-    if (args.bench != null) benchmark.push(...benchmarkRxp(args.bench, world, all[all.length - 1]));
-    console.log(`[${faction}] routes built in ${elapsed(factionStarted)}`);
+    const routes = results == null
+      ? build(world, args.variants)
+      : mergeRoutes(world.faction, jobList.filter((job) => job.faction === world.faction).map((job) => {
+        const part = results.get(job);
+        if (part == null) throw new Error(`gen:routes: no result for job ${job.faction}:${job.variant}`);
+        return part;
+      }));
+    all.push(routes);
+    if (args.bench != null) benchmark.push(...benchmarkRxp(args.bench, world, routes));
+    console.log(`[${world.faction}] routes ${results == null ? "built" : "merged"} in ${elapsed(factionStarted)}`);
   }
 
   const meta: EmitMeta = { build: WAGO_DB2.build, questieDb: QUESTIE_DB.tag, generatedOn: today, constants: constants() };

@@ -56,6 +56,16 @@ export interface EngineDeps {
   // Chokepoints to cross in walking order, each with the walking yards left from it to goal; null or [] walks straight.
   walkVia(from: WorldPos, goal: WorldPos): ViaStep[] | null;
   regionAt(pos: WorldPos): number | null;
+  // Index aimed at after a refresh fetched via (light: pullIndex).
+  pull(pos: WorldPos, via: ViaStep[], goal: WorldPos): number;
+  // On a tick, the index once the next aim is in sight (light: index).
+  skipAhead(pos: WorldPos, via: ViaStep[], goal: WorldPos, index: number): number;
+  // Precise: fetch the walk again once a crossed chokepoint leads into a new region (light: false). A method, read
+  // at call time: TSTL has no object literal getters.
+  walkEachRegion(): boolean;
+  // Precise: grows the arrow's target field towards goal on a tick; true once it reaches pos, to fetch the walk again.
+  // A null goal (no arrow, or an arrow without a position) drops it (light: false).
+  tickAim(pos: WorldPos, goal: WorldPos | null): boolean;
 }
 
 export interface RefreshProfile {
@@ -259,13 +269,17 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   const aimed = (text: string): ArrowTarget =>
     viaIndex < via.length ? { pos: via[viaIndex].pos, label: text, restYards: via[viaIndex].rest } : { pos: goal, label: text, restYards: 0 };
 
-  // Fetches the walk to the goal once per refresh; ticks only advance through it.
-  const showArrow = (to: WorldPos | null, text: string, pos: WorldPos | null): void => {
-    setGoal(to);
+  const fetchWalk = (to: WorldPos | null, pos: WorldPos | null): void => {
     const fresh = (to != null && pos != null ? deps.walkVia(pos, to) : null) ?? [];
     viaFrom = pos == null || fresh.length === 0 ? null : deps.regionAt(pos);
     via = pos == null ? fresh : uncrossed(fresh, pos);
-    viaIndex = pos == null || to == null ? 0 : passedChokes(pos, pullIndex(pos, via, to));
+    viaIndex = pos == null || to == null ? 0 : passedChokes(pos, deps.pull(pos, via, to));
+  };
+
+  // Fetches the walk to the goal once per refresh; ticks only advance through it.
+  const showArrow = (to: WorldPos | null, text: string, pos: WorldPos | null): void => {
+    setGoal(to);
+    fetchWalk(to, pos);
     const next = aimed(text);
     if (!sameArrow(arrow, next)) arrow = next;
   };
@@ -321,7 +335,11 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
 
   // A new loop point drops the walk until the next refresh fetches it.
   const advance = (pos: WorldPos | null): void => {
-    if (pos == null || arrow == null) return;
+    if (pos == null) return;
+    if (arrow == null) {
+      deps.tickAim(pos, null);
+      return;
+    }
     if (loop != null && loop.length > 0) {
       const next = nextLoopIndex(loop, loopIndex, pos, LOOP_ADVANCE_YARDS);
       if (next !== loopIndex) {
@@ -333,9 +351,20 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
         return;
       }
     }
-    const next = passedChokes(pos, viaIndex);
+    if (goal == null) {
+      deps.tickAim(pos, null);
+      return;
+    }
+    if (deps.tickAim(pos, goal)) {
+      fetchWalk(goal, pos);
+      arrow = aimed(arrow.label);
+      return;
+    }
+    const next = passedChokes(pos, deps.skipAhead(pos, via, goal, viaIndex));
     if (next === viaIndex) return;
+    const enteredRegion = deps.walkEachRegion() && via.slice(viaIndex, next).some((step) => step.region !== viaFrom);
     viaIndex = next;
+    if (enteredRegion) fetchWalk(goal, pos);
     arrow = aimed(arrow.label);
   };
 

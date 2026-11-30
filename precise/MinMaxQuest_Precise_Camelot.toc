@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: MinMaxQuest Precise
+## Dependencies: MinMaxQuest
+## LoadOnDemand: 1
+## X-License: GPL-3.0
+
+MinMaxQuest_Precise.lua

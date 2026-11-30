@@ -25,6 +25,11 @@ describe("withDefaults", () => {
 
 describe("loadCharDb", () => {
   it("returns CHAR_DEFAULTS values for nothing saved", () => expect(loadCharDb(null)).toEqual(CHAR_DEFAULTS));
+  it("gives an old saved DB light pathing and keeps a saved precise one", () => {
+    expect(loadCharDb({ version: 1, autoFly: false }).pathing).toBe("light");
+    expect(loadCharDb({ pathing: "precise" }).pathing).toBe("precise");
+    expect(loadCharDb({ pathing: "fast" }).pathing).toBe("light");
+  });
   it("keeps a saved hidden flag and resets a non-boolean one", () => {
     expect(CHAR_DEFAULTS.hidden).toBe(false);
     expect(loadCharDb({ hidden: true }).hidden).toBe(true);

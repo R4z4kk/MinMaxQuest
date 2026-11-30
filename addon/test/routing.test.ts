@@ -1,12 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { CONSTANTS } from "../src/core/constants";
 import type { WorldPos } from "../src/core/geometry";
+import { resetReports, setReportSink } from "../src/core/report";
 import { loadCharDb } from "../src/core/storage";
+import { PASSAGES } from "../src/data/generated/passages";
 import { TRAVEL, type TravelData } from "../src/data/generated/travel";
 import type { QuestInfo, QuestRepository } from "../src/data/questRepository";
-import type { PlayerSnapshot } from "../src/game/engine";
-import { createRouting, passagesFor, travelSpeed } from "../src/game/routing";
-import { passageRuns } from "../src/travel/passages";
+import { pullIndex, type PlayerSnapshot } from "../src/game/engine";
+import { PRECISE } from "../precise/data";
+import { AIM_GROW_CELLS, createRouting, graphKey, passagesFor, travelSpeed } from "../src/game/routing";
+import type { TravelContext } from "../src/travel/graph";
+import { passageRuns, type ViaStep } from "../src/travel/passages";
+import { passagesStamp } from "../src/travel/preciseCodec";
+import type { PreciseData } from "../src/travel/preciseData";
+import { checkPrecise, createRegionWalk, MAX_TARGET_CELLS } from "../src/travel/regionWalk";
 
 const at = (x: number): WorldPos => ({ continent: 0, x, y: 0 });
 
@@ -234,5 +241,216 @@ describe("hearth penalty by mode", () => {
     expect(routing.timeTo(withHearth())?.(home)).toBeCloseTo(
       CONSTANTS.hearthCastSec.value + CONSTANTS.completionHearthPenaltySec.value,
     );
+  });
+});
+
+// Every cell of every PASSAGES map open in the 8 directions: in-region walks follow the 16 yd grid.
+function openGrid(): PreciseData {
+  const allSteps = (255).toString(36);
+  return checkPrecise(
+    {
+      source: {
+        name: "Shortest Path Forever navmesh", commit: "test", passagesStamp: passagesStamp(PASSAGES), cellYards: 16, verifiedOn: "2026-11-29", expiresOn: "2026-12-29",
+      },
+      grids: PASSAGES.maps.map((map) => ({
+        continent: map.continent, minX: map.minX, minY: map.minY, cellYards: map.cellYards / 2, swim: 3, cols: map.cols * 2, chunkCols: map.cols * 2,
+        rows: Array.from({ length: map.rows.length * 2 }, () => `${allSteps}*${(map.cols * 2).toString(36)}`),
+      })),
+    },
+    PASSAGES,
+  );
+}
+
+describe("routing precise pathing", () => {
+  const ek = (x: number, y: number): WorldPos => ({ continent: 0, x, y });
+  // Both in passages region 551.
+  const start = ek(1000, 2000);
+  const near = ek(1090, 2090);
+  const open = openGrid();
+  let reported: string[] = [];
+
+  beforeEach(() => {
+    reported = [];
+    resetReports();
+    setReportSink((line) => reported.push(line));
+  });
+
+  const precisely = () => {
+    let precise: PreciseData | null = open;
+    const routing = createRouting(repo, loadCharDb(null), () => [near], TRAVEL, null, null, () => precise);
+    return { routing, setPrecise: (next: PreciseData | null) => (precise = next) };
+  };
+
+  it("precise passages change in-region times", () => {
+    const light = createRouting(repo, loadCharDb(null), () => [near], TRAVEL).timeTo(snapshot(start))?.(near);
+    const { routing } = precisely();
+    const precise = routing.timeTo(snapshot(start))?.(near);
+    if (light == null || precise == null) throw new Error("no time");
+    expect(precise).toBeLessThan(light);
+  });
+
+  it("switching back to light gives light times", () => {
+    const light = createRouting(repo, loadCharDb(null), () => [near], TRAVEL).timeTo(snapshot(start))?.(near);
+    const { routing, setPrecise } = precisely();
+    const precise = routing.timeTo(snapshot(start))?.(near);
+    setPrecise(null);
+    expect(routing.timeTo(snapshot(start))?.(near)).toBe(light);
+    expect(precise).not.toBe(light);
+  });
+
+  it("keeps one precise Passages per precise data", () => {
+    const precise = passagesFor(TRAVEL, open);
+    expect(passagesFor(TRAVEL, open)).toBe(precise);
+    expect(precise).not.toBe(passagesFor(TRAVEL));
+    expect(passagesFor(TRAVEL, openGrid())).not.toBe(precise);
+  });
+
+  it("a precise walk that cannot be built reports once and keeps the light passages", () => {
+    const broken: PreciseData = { ...open, grids: [] };
+    expect(passagesFor(TRAVEL, broken)).toBe(passagesFor(TRAVEL));
+    expect(passagesFor(TRAVEL, broken)).toBe(passagesFor(TRAVEL));
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain("no grid for continent");
+  });
+
+  it("is precise only while a RegionWalk is in use", () => {
+    const { routing, setPrecise } = precisely();
+    expect(routing.preciseActive()).toBe(true);
+    setPrecise({ ...open, grids: [] });
+    expect(routing.preciseActive()).toBe(false);
+    setPrecise(null);
+    expect(routing.preciseActive()).toBe(false);
+    expect(createRouting(repo, loadCharDb(null), () => [near], NO_TRAVEL, null, null, () => open).preciseActive()).toBe(false);
+  });
+
+  it("a precise pull that throws reports once and aims at the first step", () => {
+    const { routing } = precisely();
+    // The first choke, aimed first: its position throws.
+    const throwing = [via[0], via[1], { get pos(): WorldPos { throw new Error("broken step"); }, rest: 0, region: 636 }];
+    expect(routing.pull(start, throwing, goal)).toBe(0);
+    expect(routing.pull(start, throwing, goal)).toBe(0);
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain("broken step");
+  });
+
+  it("keys the graph by the pathing mode", () => {
+    const ctx: TravelContext = { speed: 7, knownTaxiNodes: new Set(), faction: "A", hearth: { ready: false, pos: null }, hearthPenaltySec: 0 };
+    expect(graphKey(ctx, [1], true)).not.toBe(graphKey(ctx, [1], false));
+  });
+
+  const step = (x: number, y: number, region: number): ViaStep => ({ pos: ek(x, y), rest: 0, region });
+  // Two grid turns in the start region, then a choke into region 636 and one beyond.
+  const via = [step(1020, 1980, 551), step(1040, 1960, 551), step(1060, 1940, 636), step(1080, 1920, 608)];
+  const goal = ek(1100, 1900);
+
+  it("light pull is pullIndex and light skipAhead keeps the index", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [near], TRAVEL);
+    expect(routing.pull(start, via, goal)).toBe(pullIndex(start, via, goal));
+    expect(routing.skipAhead(start, via, goal, 1)).toBe(1);
+  });
+
+  it("precise pull aims at the farthest step in sight up to the first choke", () => {
+    const { routing } = precisely();
+    expect(routing.pull(start, via, goal)).toBe(2);
+    expect(routing.pull(start, via.slice(0, 2), goal)).toBe(2);
+    expect(routing.pull(start, [], goal)).toBe(0);
+  });
+
+  it("precise pull aims at the first step without sight or region", () => {
+    const { routing } = precisely();
+    const closed: PreciseData = { ...open, grids: open.grids.map((grid) => ({ ...grid, rows: grid.rows.map(() => `-*${grid.cols.toString(36)}`) })) };
+    const blind = createRouting(repo, loadCharDb(null), () => [near], TRAVEL, null, null, () => closed);
+    expect(blind.pull(start, via, goal)).toBe(0);
+    expect(routing.pull(ek(Number.NaN, 0), via, goal)).toBe(0);
+    expect(reported).toEqual([]);
+  });
+
+  it("precise skipAhead moves on once the next aim is in sight, never past the first choke", () => {
+    const { routing } = precisely();
+    expect(routing.skipAhead(start, via, goal, 0)).toBe(1);
+    expect(routing.skipAhead(start, via, goal, 1)).toBe(2);
+    expect(routing.skipAhead(start, via, goal, 2)).toBe(2);
+    expect(routing.skipAhead(start, via.slice(0, 2), goal, 1)).toBe(2);
+    expect(routing.skipAhead(start, via.slice(0, 2), goal, 2)).toBe(2);
+  });
+});
+
+describe("routing aim along the target field", () => {
+  // The Undercity flight master (taxi node 11) to a point 340 yd east in its region (665), out of grid sight and past
+  // the player search: found by a script over town flight masters (2026-11-30).
+  const UNDERCITY_TAXI: WorldPos = { continent: 0, x: 1568.6, y: 268 };
+  const EAST: WorldPos = { continent: 0, x: 1824.6, y: 44 };
+  const real = checkPrecise(PRECISE, PASSAGES);
+  const ticks = Math.ceil(MAX_TARGET_CELLS / AIM_GROW_CELLS) + 2;
+  let reported: string[] = [];
+
+  beforeEach(() => {
+    reported = [];
+    resetReports();
+    setReportSink((line) => reported.push(line));
+  });
+
+  it("grows the aim's field per tick, says once when it reaches the player, then walks its grid turns", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL, null, null, () => real);
+    expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual([]);
+    const ready: number[] = [];
+    for (let tick = 0; tick < ticks; tick++) if (routing.tickAim(UNDERCITY_TAXI, EAST)) ready.push(tick);
+    expect(ready).toHaveLength(1);
+    const via = routing.walkVia(UNDERCITY_TAXI, EAST);
+    if (via == null) throw new Error("no via");
+    expect(via.length).toBeGreaterThan(0);
+    expect(via.every((step) => step.region === routing.regionAt(UNDERCITY_TAXI))).toBe(true);
+    for (let i = 1; i < via.length; i++) expect(via[i].rest).toBeLessThan(via[i - 1].rest);
+    expect(reported).toEqual([]);
+  });
+
+  it("keeps the first choke and later steps when the goal is in another region", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL, null, null, () => real);
+    const far: WorldPos = { continent: 0, x: 2200, y: 300 };
+    const before = routing.walkVia(UNDERCITY_TAXI, far);
+    if (before == null) throw new Error("no via");
+    const origin = routing.regionAt(UNDERCITY_TAXI);
+    const chokes = before.filter((step) => step.region !== origin);
+    if (origin == null || chokes.length === 0) throw new Error("no choke out of the region");
+    for (let tick = 0; tick < ticks; tick++) routing.tickAim(UNDERCITY_TAXI, far);
+    const after = routing.walkVia(UNDERCITY_TAXI, far);
+    if (after == null) throw new Error("no via");
+    expect(after.filter((step) => step.region !== origin)).toEqual(chokes);
+    // The turns before the first choke are the target field's, rooted at that choke.
+    const field = createRegionWalk(PASSAGES, real).toward(chokes[0].pos, origin);
+    if (field == null) throw new Error("no target field");
+    field.grow(Infinity);
+    const turns = field.pathFrom(UNDERCITY_TAXI);
+    if (turns == null || turns.length === 0) throw new Error("no field turns to compare");
+    expect(after.filter((step) => step.region === origin).map((step) => step.pos)).toEqual(turns);
+    expect(reported).toEqual([]);
+  });
+
+  it("drops the aim when walkVia gives no walk, and when the goal changes or the arrow clears", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL, null, null, () => real);
+    const reachedAfter = (goal: WorldPos | null): number => {
+      for (let tick = 0; tick < ticks; tick++) if (routing.tickAim(UNDERCITY_TAXI, goal)) return tick;
+      return -1;
+    };
+    routing.walkVia(UNDERCITY_TAXI, EAST);
+    expect(routing.walkVia({ continent: 0, x: Number.NaN, y: 0 }, EAST)).toBeNull();
+    expect(reachedAfter(EAST)).toBe(-1);
+    routing.walkVia(UNDERCITY_TAXI, EAST);
+    expect(reachedAfter({ ...EAST, x: EAST.x + 1 })).toBe(-1);
+    expect(reachedAfter(EAST)).toBe(-1);
+    routing.walkVia(UNDERCITY_TAXI, EAST);
+    expect(reachedAfter(null)).toBe(-1);
+    expect(reachedAfter(EAST)).toBe(-1);
+    routing.walkVia(UNDERCITY_TAXI, EAST);
+    expect(reachedAfter(EAST)).toBeGreaterThanOrEqual(0);
+    expect(reported).toEqual([]);
+  });
+
+  it("light: tickAim is always false and walkVia is unchanged", () => {
+    const routing = createRouting(repo, loadCharDb(null), () => [EAST], TRAVEL);
+    const light = passagesFor(TRAVEL)?.fromPoint(UNDERCITY_TAXI)?.via(EAST);
+    expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual(light);
+    for (let tick = 0; tick < ticks; tick++) expect(routing.tickAim(UNDERCITY_TAXI, EAST)).toBe(false);
+    expect(routing.walkVia(UNDERCITY_TAXI, EAST)).toEqual(light);
   });
 });

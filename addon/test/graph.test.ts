@@ -171,6 +171,15 @@ describe("travel graph", () => {
     expect(hop?.kind).toBe("walk");
   });
 
+  it("a hearth with no region uses landmarks", () => {
+    const home = pos(1000, 50);
+    const travel = data({ walkPlaces: [pos(0, 0), pos(1000, 0)], walks: [0, 1, 3000, 3000] });
+    const ctx = context({ hearth: { ready: true, pos: pos(0, 50) } });
+    const { time, hop } = evaluate(travel, ctx, pos(0, 0, 1), home);
+    expect(time).toBeCloseTo(CONSTANTS.hearthCastSec.value + CONSTANTS.hearthPenaltySec.value + (3000 - 100 * CONSTANTS.landmarkDetourFactor.value) / SPEED);
+    expect(hop?.kind).toBe("hearth");
+  });
+
   it("ignores the hearthstone while it is on cooldown", () => {
     const ctx = context({ hearth: { ready: false, pos: pos(5000, 5000) } });
     const { time, hop } = evaluate(data({}), ctx, pos(0, 0), pos(5030, 5040));

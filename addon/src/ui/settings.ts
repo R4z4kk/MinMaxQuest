@@ -10,6 +10,7 @@ export interface SettingsContext {
   refreshTargets(): void;
   refreshPins(): void;
   setScale(percent: number): void;
+  setPathing(mode: CharDb["pathing"]): void;
 }
 
 export type SettingSection = "route" | "navigation" | "display";
@@ -102,6 +103,14 @@ export const SETTINGS: Setting[] = [
     id: "LockArrow", section: "navigation", label: "lockArrow", kind: "toggle",
     get: (ctx) => ctx.arrow().isLocked(),
     set: (ctx, on) => ctx.arrow().setLocked(on),
+  },
+  {
+    id: "Pathing", section: "navigation", label: "pathing", kind: "choice",
+    choices: [{ value: "light", caption: () => t("pathingLight") }, { value: "precise", caption: () => t("pathingPrecise") }],
+    get: (ctx) => ctx.db.pathing,
+    set(ctx, value) {
+      if (value === "light" || value === "precise") ctx.setPathing(value);
+    },
   },
   {
     id: "Language", section: "display", label: "language", kind: "choice",

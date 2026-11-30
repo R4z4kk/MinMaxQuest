@@ -34,8 +34,8 @@ jobs:
       - run: npm test
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # The packager skips untracked files; staging the git-ignored bundle keeps it in the zip.
-      - run: git add -f build/MinMaxQuest.lua
+      # The packager skips untracked files; staging the git-ignored bundles keeps them in the zip.
+      - run: git add -f build/MinMaxQuest.lua precise/MinMaxQuest_Precise.lua
       - uses: BigWigsMods/packager@v2
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}

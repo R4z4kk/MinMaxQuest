@@ -3,7 +3,8 @@ import type { WorldPos } from "../src/core/geometry";
 import { setLocale } from "../src/core/l10n";
 import { loadCharDb } from "../src/core/storage";
 import type { QuestInfo } from "../src/data/questRepository";
-import { CHOKE_ADVANCE_YARDS, createEngine, describeTarget, sameKey, type PlayerSnapshot } from "../src/game/engine";
+import { CHOKE_ADVANCE_YARDS, createEngine, describeTarget, pullIndex, sameKey, type PlayerSnapshot } from "../src/game/engine";
+import type { ViaStep } from "../src/travel/passages";
 import { lostXp } from "../src/quests/followUps";
 import type { Target } from "../src/targets/completion";
 import type { TravelHop } from "../src/travel/graph";
@@ -61,6 +62,11 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
     viaCalls: [] as { from: WorldPos; goal: WorldPos }[],
     // Regions split at x = 100 and x = 200, as the chokepoint tests lay them out.
     region: (pos: WorldPos): number | null => (pos.x < 100 ? 0 : pos.x < 200 ? 1 : 2),
+    pull: pullIndex as (pos: WorldPos, via: ViaStep[], goal: WorldPos) => number,
+    skipAhead: ((_pos, _via, _goal, index) => index) as (pos: WorldPos, via: ViaStep[], goal: WorldPos, index: number) => number,
+    walkEachRegion: false,
+    tickAim: (() => false) as (pos: WorldPos, goal: WorldPos | null) => boolean,
+    aimGoals: [] as (WorldPos | null)[],
   };
   const byId = new Map(quests.map((q) => [q.id, q]));
   const db = loadCharDb(null);
@@ -88,6 +94,13 @@ function setup(initial: Target[], quests: QuestInfo[] = []) {
         return world.via(from, goal);
       },
       regionAt: (pos) => world.region(pos),
+      pull: (pos, via, goal) => world.pull(pos, via, goal),
+      skipAhead: (pos, via, goal, index) => world.skipAhead(pos, via, goal, index),
+      walkEachRegion: () => world.walkEachRegion,
+      tickAim: (pos, goal) => {
+        world.aimGoals.push(goal);
+        return world.tickAim(pos, goal);
+      },
     },
     db,
   );
@@ -536,6 +549,100 @@ describe("arrow through chokepoints", () => {
     world.clock = 3;
     engine.refreshTargets(true);
     expect(engine.arrowTarget()).toMatchObject({ pos: c1, restYards: 300 });
+  });
+
+  it("skipAhead moves to the next turn in sight, one per tick, never back", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = twoChokes;
+    world.skipAhead = (_pos, via, _goal, index) => Math.min(index + 1, via.length);
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()?.pos).toEqual(c1);
+    moveTo(world, at(50, 0));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(c2);
+    world.clock = 1;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()).toMatchObject({ pos: at(300), restYards: 0 });
+    world.clock = 1.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(at(300));
+  });
+
+  it("light deps keep today's aims", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    world.via = twoChokes;
+    engine.refreshTargets(true);
+    moveTo(world, at(50, 0));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(engine.arrowTarget()?.pos).toEqual(c1);
+  });
+
+  it("re-fetches the walk on the tick the aim's field reaches the player, aiming at its first turn", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    const turn = at(40, 30);
+    let ready = false;
+    world.via = () => (ready ? [{ pos: turn, rest: 280, region: 0 }] : []);
+    world.tickAim = () => ready;
+    world.pull = () => 0;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()?.pos).toEqual(at(300));
+    world.clock = 0.5;
+    engine.refreshTargets(false);
+    expect(world.viaCalls).toHaveLength(1);
+    ready = true;
+    world.clock = 1;
+    engine.refreshTargets(false);
+    expect(world.viaCalls).toHaveLength(2);
+    expect(engine.arrowTarget()).toMatchObject({ pos: turn, restYards: 280 });
+    expect(world.aimGoals).toEqual([at(300), at(300)]);
+  });
+
+  it("ticks the aim with no goal once the arrow is cleared", () => {
+    const { engine, world } = setup([far()], [quest(1)]);
+    engine.refreshTargets(true);
+    world.list = [];
+    world.clock = 2;
+    engine.refreshTargets(true);
+    expect(engine.arrowTarget()).toBeNull();
+    world.clock = 2.5;
+    engine.refreshTargets(false);
+    expect(world.aimGoals).toEqual([null]);
+  });
+
+  describe("walkEachRegion", () => {
+    const enter = () => {
+      const { engine, world } = setup([far()], [quest(1)]);
+      world.via = twoChokes;
+      engine.refreshTargets(true);
+      moveTo(world, at(101, 40));
+      world.clock = 0.5;
+      engine.refreshTargets(false);
+      return { engine, world };
+    };
+
+    it("re-fetches the walk once after entering a new region", () => {
+      const { engine, world } = setup([far()], [quest(1)]);
+      world.walkEachRegion = true;
+      world.pull = () => 0;
+      world.via = (from) => (from.x < 100 ? twoChokes() : [{ pos: c2, rest: 120, region: 2 }, { pos: at(210, 50), rest: 100, region: 2 }]);
+      engine.refreshTargets(true);
+      moveTo(world, at(101, 40));
+      world.clock = 0.5;
+      engine.refreshTargets(false);
+      expect(world.viaCalls).toHaveLength(2);
+      expect(engine.arrowTarget()).toMatchObject({ pos: c2, restYards: 120 });
+      moveTo(world, at(102, 40));
+      world.clock = 1;
+      engine.refreshTargets(false);
+      expect(world.viaCalls).toHaveLength(2);
+    });
+
+    it("never re-fetches on a tick when false", () => {
+      const { world } = enter();
+      expect(world.viaCalls).toHaveLength(1);
+    });
   });
 
   it("routes the walk to the flight master through chokepoints", () => {

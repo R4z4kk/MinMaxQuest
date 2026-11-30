@@ -210,15 +210,39 @@ quests[33] = { name = "Wolves Across the Border", questLevel = 2, requiredLevel 
 quests[5261] = { name = "Eagan Peltskinner", questLevel = 1, requiredLevel = 1, startedBy = { { 196 } } }
 `;
 
-export async function session(setup = "") {
+// The client's global LoadAddOn (C_AddOns without it, as on some clients) runs the real precise bundle, then edit.
+export function preciseAddon(edit = ""): string {
+  return `
+loadCalls = {}
+local bundle = [=====[${readFileSync("precise/MinMaxQuest_Precise.lua", "utf8")}]=====]
+C_AddOns = {}
+LoadAddOn = function(name)
+  table.insert(loadCalls, name)
+  assert(loadstring(bundle))()
+  local data = MinMaxQuestPreciseData
+  ${edit}
+  return true, nil
+end
+`;
+}
+
+export const STORED_PRECISE = `MinMaxQuestCharDB = { pathing = "precise" }`;
+
+const ENTRY = 'local ____entry = require("addon.src.main", ...)';
+
+// expose: the bundle's modules are reachable from Lua through mmqRequire(name), as main.ts itself gets them.
+export async function session(setup = "", expose = false) {
   const lua = await createLuaWithWowStubs();
   await lua.doString(GAME_FAKES + setup);
-  await lua.doString(readFileSync("build/MinMaxQuest.lua", "utf8"));
+  const bundle = readFileSync("build/MinMaxQuest.lua", "utf8");
+  if (expose && !bundle.includes(ENTRY)) throw new Error("no bundle entry to expose modules from");
+  await lua.doString(expose ? bundle.replace(ENTRY, `mmqRequire = require ${ENTRY}`) : bundle);
   return {
     cmd: (command: string) => lua.doString(`SlashCmdList.MMQ("${command}")`),
     tick: () => lua.doString("ticker()"),
     event: (args: string) => lua.doString(`scripts["MinMaxQuestEvents.OnEvent"](nil, ${args})`),
     run: (code: string) => lua.doString(code),
+    global: (name: string, value: unknown) => lua.global.set(name, value),
     printed: async () => {
       const out = (await lua.doString(`local s = table.concat(printed, "\\n"); printed = {}; return s`)) as string;
       return out;
@@ -229,8 +253,8 @@ export async function session(setup = "") {
   };
 }
 
-export async function loggedIn(setup = "") {
-  const s = await session(setup);
+export async function loggedIn(setup = "", expose = false) {
+  const s = await session(setup, expose);
   await s.event(`"PLAYER_LOGIN"`);
   await s.event(`"PLAYER_ENTERING_WORLD"`);
   await s.tick();

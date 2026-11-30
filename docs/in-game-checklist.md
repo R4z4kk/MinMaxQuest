@@ -103,6 +103,10 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 ## Métiers
 - [ ] « Le philtre d'amour » (4201) sans Herboristerie : l'objectif Gromsang affiche « Achète Gromsang ×N à l'hôtel des ventes » et la flèche vise le commissaire-priseur le plus proche, pas Gangrebois ; avec Herboristerie (apprise sans /reload), elle vise les Gromsang.
 
+## Chemin précis
+- [ ] Réglages › Navigation › Chemin : Léger par défaut ; passer à Précis charge l'addon `MinMaxQuest_Precise` sans erreur, la flèche suit chaque détour de la marche dans la région, les temps de marche restent plausibles. Revenir à Léger affiche la note sur la mémoire.
+- [ ] Pierre de foyer : la marche depuis l'auberge suit les passages, en Léger comme en Précis (pas de ligne droite à travers une montagne).
+
 ## Shortest Path Forever (optionnel)
 - [ ] Sans l'addon : rien ne change, aucune erreur.
 - [ ] Avec l'addon, cible à pied mais le chemin direct passe par une montagne ou un tunnel : la flèche indique le maître de vol (ou le bateau, le portail) au lieu de la marche ; un trajet à pied simple reste à pied.
