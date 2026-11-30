@@ -19,7 +19,10 @@ export const MAX_DECODED_CHUNKS = 256;
 // decoded rows: 16.3, 15.2, 14.4 MB) and once complete (14.4, 14.2, 14.2 MB); measured 2026-11-30 in
 // addon/test/preciseLua.test.ts.
 export const MAX_TARGET_CELLS = 8000;
-// Decoded chunks and region rows a growing target field keeps for itself; past it, it reads the shared cache. MEASURE.
+// Decoded chunks and region rows a growing target field keeps for itself; past it, it reads the shared cache, so a
+// long, narrow field cannot hold more. Of 256, 128 and 64, the heaviest panel field peaks at +1.32, +1.19 and +1.10 MB
+// (its rows past the cap land in the shared cache instead) and the worst grow takes 3.1, 4.0 and 5.6 ms; measured
+// 2026-11-30 in addon/test/preciseLua.test.ts.
 export const MAX_OWN_ROWS = 256;
 const SOURCE_NAME = "Shortest Path Forever navmesh";
 const CHOKE_STRIDE = 5;
