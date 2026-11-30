@@ -82,7 +82,7 @@ Walks.lua walks the navmesh walks but the choke graph missed one way: 1 choke ed
 - Walk grid of 16 yd cells, stamped `3f7008ec66f5455295283588ddf6de80ff4991a7|2026-11-29|1.0102|0.8|1000|256|3684140342|24125|204561|9820`.
 - Shipped: 1983682 bytes (`addon/precise/data.ts`, budget 4194304).
 - Lua load: precise/MinMaxQuest_Precise.lua 2305456 bytes, 2.544 MB Lua memory, 0.017 s under wasmoon (measured 2026-11-29).
-- Refresh panel, precise − light per cold refresh: 30 positions median 3.8 ms, worst 5.3 ms, Lua memory +13.01 MB; full quest log (12 positions, 40 objectives) median 4.6 ms, worst 5.7 ms, +13.33 MB; MAX_SEARCH_CELLS 550, MAX_DECODED_CHUNKS 256, on precise/MinMaxQuest_Precise.lua 2305456 bytes (measured 2026-11-29).
+- Refresh panel, precise − light per cold refresh: 30 positions median 3.2 ms, worst 4.4 ms, Lua memory +13.31 MB; full quest log (12 positions, 40 objectives) median 2.8 ms, worst 6.3 ms, +13.64 MB; MAX_SEARCH_CELLS 400, MAX_DECODED_CHUNKS 256, on precise/MinMaxQuest_Precise.lua 2305456 bytes (measured 2026-11-30).
 - Generator peak RSS: 3636 MB.
 - False shortcuts: choke edges the grid walks in under 0.9 of their navmesh yards, past the cell snapping. Invented edges: choke pairs the grid joins in a region where the navmesh does not. Disconnected edges: core-region choke edges the grid does not walk (light fallback in game). Unreachable chokes: choke cells a bordering core region's open cells cannot walk into.
 
