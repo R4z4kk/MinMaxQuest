@@ -3,7 +3,7 @@ import { CONSTANTS } from "../src/core/constants";
 import { resetReports, setReportSink } from "../src/core/report";
 import type { WorldPos } from "../src/core/geometry";
 import type { RegionWalk, TargetField } from "../src/travel/passages";
-import { checkPrecise, createRegionWalk, MAX_SEARCH_CELLS, MAX_TARGET_CELLS, preciseFallbacks } from "../src/travel/regionWalk";
+import { checkPrecise, createRegionWalk, MAX_OWN_ROWS, MAX_SEARCH_CELLS, MAX_TARGET_CELLS, preciseFallbacks } from "../src/travel/regionWalk";
 import { CELL, centre, fill, masks, passages, pos, precise, straight, SWIM, WALK_SCALE, walkOn, walkOnMasks } from "./helpers/preciseGrid";
 
 // 8 x 10 cells, one region, a wall on col 4 down to row 3.
@@ -327,6 +327,31 @@ describe("region walk", () => {
       const stopped = grown(walled, centre(0, 0));
       expect(stopped.pathFrom(centre(1, 3))).not.toBeNull();
       expect(stopped.pathFrom(centre(2, 0))).toBeNull();
+    });
+
+    it("reaches pos once its cell is settled, without counting a fallback", () => {
+      const walk = walkOn(WALL, fill(4, 5, 0));
+      const field = walk.toward(centre(2, 8), 0);
+      if (field == null) throw new Error("no target field");
+      const before = preciseFallbacks();
+      expect(field.reaches(centre(2, 8))).toBe(false);
+      field.grow(1);
+      expect(field.reaches(centre(2, 8))).toBe(true);
+      expect(field.reaches(centre(2, 0))).toBe(false);
+      field.grow(ALL);
+      expect(field.reaches(centre(2, 0))).toBe(true);
+      expect(field.reaches(centre(1, 4))).toBe(false);
+      expect(field.reaches(pos(40, 136, 1))).toBe(false);
+      expect(preciseFallbacks()).toBe(before);
+    });
+
+    it("a field spanning more rows than it keeps decoded grows the same walk", () => {
+      // A U of MAX_OWN_ROWS rows (one chunk and half a region row each): down col 2, across the last row, up col 0.
+      const rows = MAX_OWN_ROWS;
+      const picture = Array.from({ length: rows }, (_, row) => (row < rows - 1 ? ".#.#" : "...#"));
+      const field = grown(walkOn(picture, fill(rows / 2, 2, 0)), centre(0, 0));
+      expect(field.pathFrom(centre(0, 2))).toEqual([centre(rows - 1, 2), centre(rows - 1, 0)]);
+      expect(reported).toEqual([]);
     });
 
     it("a closed target cell gives null and counts as a fallback", () => {

@@ -19,6 +19,8 @@ export const MAX_DECODED_CHUNKS = 256;
 // decoded rows: 16.3, 15.2, 14.4 MB) and once complete (14.4, 14.2, 14.2 MB); measured 2026-11-30 in
 // addon/test/preciseLua.test.ts.
 export const MAX_TARGET_CELLS = 8000;
+// Decoded chunks and region rows a growing target field keeps for itself; past it, it reads the shared cache. MEASURE.
+export const MAX_OWN_ROWS = 256;
 const SOURCE_NAME = "Shortest Path Forever navmesh";
 const CHOKE_STRIDE = 5;
 const NONE = -1;
@@ -53,10 +55,11 @@ interface Cell {
   col: number;
 }
 
-// Decoded grid chunks and region map rows, by chunk index and region row.
+// A growing target field's own decoded grid chunks and region map rows, by chunk index and region row.
 interface Decoded {
   masks: Record<number, number[]>;
   regions: Record<number, number[]>;
+  count: number;
 }
 
 interface Search {
@@ -270,8 +273,10 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     const index = row * grid.chunkCount + chunk;
     let masks = own.masks[index];
     if (masks == null) {
+      if (own.count >= MAX_OWN_ROWS) return maskAt(grid, row, col);
       masks = grid.masks[index] ?? decodeChunk(grid, index, chunk);
       own.masks[index] = masks;
+      own.count += 1;
     }
     return masks[col - chunk * grid.chunkCols];
   };
@@ -280,8 +285,10 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     const parentRow = Math.floor(row / 2);
     let ids = own.regions[parentRow];
     if (ids == null) {
+      if (own.count >= MAX_OWN_ROWS) return regionAt(grid, row, col);
       ids = grid.regions[parentRow] ?? decodeRegions(grid, parentRow);
       own.regions[parentRow] = ids;
+      own.count += 1;
     }
     return ids[Math.floor(col / 2)];
   };
@@ -521,7 +528,8 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     // Grid yards of the last settled cell: a cell at most this far is final.
     let frontier = -1;
     let complete = false;
-    let own: Decoded = { masks: {}, regions: {} };
+    const none = (): Decoded => ({ masks: {}, regions: {}, count: 0 });
+    let own = none();
     dist[root] = 0;
     prev[root] = NONE;
     push(keys, cells, 0, 0, root);
@@ -563,8 +571,17 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         keys = [];
         cells = [];
         size = 0;
-        own = { masks: {}, regions: {} };
+        own = none();
       }
+    };
+
+    const settledAt = (pos: WorldPos): number | null => {
+      if (pos.continent !== grid.continent) return null;
+      const cell = cellOf(grid, pos.x, pos.y);
+      if (maskAt(grid, cell.row, cell.col) < 0) return null;
+      const at = cell.row * cols + cell.col;
+      const known = dist[at];
+      return known == null || known > frontier ? null : at;
     };
 
     return {
@@ -577,24 +594,29 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
           failed(error);
           complete = true;
           frontier = -1;
-          own = { masks: {}, regions: {} };
+          own = none();
         }
         return complete;
       },
       pathFrom(pos: WorldPos): WorldPos[] | null {
         try {
           trim();
-          if (pos.continent !== grid.continent) return null;
-          const cell = cellOf(grid, pos.x, pos.y);
-          if (maskAt(grid, cell.row, cell.col) < 0) return null;
-          const start = cell.row * cols + cell.col;
-          const known = dist[start];
-          if (known == null || known > frontier) return null;
+          const start = settledAt(pos);
+          if (start == null) return null;
           const chain: number[] = [];
           for (let at = start; at !== NONE; at = prev[at]) chain.push(at);
           return turnsAlong(grid, chain);
         } catch (error) {
           return failed(error);
+        }
+      },
+      reaches(pos: WorldPos): boolean {
+        try {
+          trim();
+          return settledAt(pos) != null;
+        } catch (error) {
+          failed(error);
+          return false;
         }
       },
     };

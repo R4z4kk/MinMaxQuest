@@ -46,6 +46,8 @@ export interface TargetField {
   grow(cells: number): boolean;
   // Grid turns from pos's cell to the target, smoothed by sight like RegionField.pathTo; null until pos's cell is settled.
   pathFrom(pos: WorldPos): WorldPos[] | null;
+  // Whether pos's cell is settled, without the turns: pathFrom is not null.
+  reaches(pos: WorldPos): boolean;
 }
 
 export interface RegionWalk {
