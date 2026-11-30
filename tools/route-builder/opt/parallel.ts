@@ -11,6 +11,13 @@ export function defaultJobs(): number {
   return Math.max(1, Math.min(MAX_DEFAULT_JOBS, availableParallelism() - 2));
 }
 
+export function exportRoutes(routes: FactionRoutes, label = "routes"): string {
+  return JSON.stringify(routes, (key, value: unknown) => {
+    if (typeof value === "number" && !Number.isFinite(value)) throw new Error(`worker ${label}: non-finite number at ${key}`);
+    return value;
+  });
+}
+
 export function jobLabel(job: Job): string {
   return `${job.faction}:${job.variant}`;
 }

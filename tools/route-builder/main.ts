@@ -12,7 +12,7 @@ import { loadZones } from "./ingest/zones";
 import { BUILDER, SCENARIOS, expiredBuilderValues } from "./model/constants";
 import { buildWorld, type World } from "./model/world";
 import { DEFAULT_BEAM_WIDTH, DEFAULT_BRANCHING, type Variant } from "./opt/build";
-import { defaultJobs, mergeRoutes, parseJob, runJobs, type Job } from "./opt/parallel";
+import { defaultJobs, exportRoutes, mergeRoutes, parseJob, runJobs, type Job } from "./opt/parallel";
 import { allVariants, buildFaction, variantKey, type FactionRoutes } from "./opt/variants";
 import { QUESTIE_DB, WAGO_DB2 } from "./sources";
 
@@ -103,7 +103,7 @@ async function main(): Promise<void> {
   const worldOf = (faction: Faction): World => buildWorld(snapshot, zones, faction, TRAVEL, instanceTypes, counts, loot);
 
   if (args.worker != null) {
-    process.stdout.write(JSON.stringify(build(worldOf(args.worker.faction), [variantOf(args.worker.variant)])));
+    process.stdout.write(exportRoutes(build(worldOf(args.worker.faction), [variantOf(args.worker.variant)]), `${args.worker.faction}:${args.worker.variant}`));
     return;
   }
 

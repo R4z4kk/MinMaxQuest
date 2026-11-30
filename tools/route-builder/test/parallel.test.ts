@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultJobs, mergeRoutes, parseJob } from "../opt/parallel";
+import { defaultJobs, exportRoutes, mergeRoutes, parseJob } from "../opt/parallel";
 import type { Evaluated, FactionRoutes } from "../opt/variants";
 
 function evaluated(average: number): Evaluated {
@@ -44,5 +44,20 @@ describe("defaultJobs", () => {
   it("is between 1 and 16", () => {
     expect(defaultJobs()).toBeGreaterThanOrEqual(1);
     expect(defaultJobs()).toBeLessThanOrEqual(16);
+  });
+});
+
+describe("exportRoutes", () => {
+  const routes: FactionRoutes = { faction: "A", segments: {}, trunk: {}, returnBlocks: {} } as FactionRoutes;
+
+  it("serialises finite routes like JSON.stringify", () => {
+    expect(exportRoutes(routes)).toBe(JSON.stringify(routes));
+  });
+
+  it("refuses a non-finite number and names the job and key", () => {
+    const bad = { ...routes, returnBlocks: { slow: Number.NaN } } as unknown as FactionRoutes;
+    expect(() => exportRoutes(bad, "A:fast")).toThrow("worker A:fast: non-finite number at slow");
+    const infinite = { ...routes, returnBlocks: { slow: Infinity } } as unknown as FactionRoutes;
+    expect(() => exportRoutes(infinite, "A:fast")).toThrow(/non-finite/);
   });
 });

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { PRECISE } from "../../../addon/precise/data";
 import { TRAVEL } from "../../../addon/src/data/generated/travel";
 import { passagesFor } from "../../../addon/src/game/routing";
-import { builderPassages, requirePrecise } from "../model/precise";
+import { resetReports, reportOnce } from "../../../addon/src/core/report";
+import { builderPassages, cacheFields, requirePrecise } from "../model/precise";
 
 describe("requirePrecise", () => {
   it("accepts the shipped bundle", () => {
@@ -12,6 +13,29 @@ describe("requirePrecise", () => {
   it("throws on a missing or corrupt bundle", () => {
     expect(() => requirePrecise(null)).toThrow();
     expect(() => requirePrecise({ ...PRECISE, grids: [] })).toThrow();
+  });
+});
+
+describe("report sink", () => {
+  it("throws the report line so a precise error stops the tool", () => {
+    resetReports();
+    expect(() => reportOnce("precise", "bad grid")).toThrow("MinMaxQuest: bad grid");
+    resetReports();
+  });
+});
+
+describe("cacheFields", () => {
+  it("still answers correctly once the cache is cleared", () => {
+    const plain = passagesFor(TRAVEL, PRECISE);
+    if (plain == null) throw new Error("no passages for TRAVEL");
+    const cached = cacheFields(plain, 2);
+    const withField = TRAVEL.walkPlaces.slice(0, 200).filter((pos) => plain.fromPoint(pos) != null).slice(0, 5);
+    expect(withField.length).toBeGreaterThan(2);
+    for (let round = 0; round < 2; round++) {
+      for (const pos of withField) {
+        expect(cached.fromPoint({ ...pos })?.yardsToPlace(0)).toBe(plain.fromPoint(pos)?.yardsToPlace(0));
+      }
+    }
   });
 });
 
