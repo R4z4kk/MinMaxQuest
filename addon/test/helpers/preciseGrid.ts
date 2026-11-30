@@ -54,6 +54,10 @@ export function passages(regions: number[][], chokes: number[][] = []): Passages
 }
 
 export function precise(data: PassagesData, picture: string[], chunkCols = 64): PreciseData {
+  return preciseOf(data, masks(picture), chunkCols);
+}
+
+export function preciseOf(data: PassagesData, cells: number[][], chunkCols = 64): PreciseData {
   return {
     source: {
       name: "Shortest Path Forever navmesh",
@@ -63,7 +67,7 @@ export function precise(data: PassagesData, picture: string[], chunkCols = 64): 
       verifiedOn: "2026-11-29",
       expiresOn: "2026-12-29",
     },
-    grids: [{ continent: 0, minX: 0, minY: 0, cellYards: CELL, swim: SWIM, cols: picture[0].length, chunkCols, rows: masks(picture).flatMap((row) => encodeChunks(row, chunkCols)) }],
+    grids: [{ continent: 0, minX: 0, minY: 0, cellYards: CELL, swim: SWIM, cols: cells[0].length, chunkCols, rows: cells.flatMap((row) => encodeChunks(row, chunkCols)) }],
   };
 }
 
@@ -73,4 +77,10 @@ export function walkFor(data: PassagesData, picture: string[]): RegionWalk {
 
 export function walkOn(picture: string[], regions: number[][], chokes: number[][] = []): RegionWalk {
   return walkFor(passages(regions, chokes), picture);
+}
+
+// Cell masks as masks() builds them, edited before encoding.
+export function walkOnMasks(cells: number[][], regions: number[][], chokes: number[][] = []): RegionWalk {
+  const data = passages(regions, chokes);
+  return createRegionWalk(data, checkPrecise(preciseOf(data, cells), data));
 }

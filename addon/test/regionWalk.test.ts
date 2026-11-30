@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CONSTANTS } from "../src/core/constants";
 import { resetReports, setReportSink } from "../src/core/report";
-import { checkPrecise, createRegionWalk, MAX_SEARCH_CELLS, preciseFallbacks } from "../src/travel/regionWalk";
-import { CELL, centre, fill, passages, pos, precise, straight, SWIM, WALK_SCALE, walkOn } from "./helpers/preciseGrid";
+import type { WorldPos } from "../src/core/geometry";
+import type { RegionWalk, TargetField } from "../src/travel/passages";
+import { checkPrecise, createRegionWalk, MAX_SEARCH_CELLS, MAX_TARGET_CELLS, preciseFallbacks } from "../src/travel/regionWalk";
+import { CELL, centre, fill, masks, passages, pos, precise, straight, SWIM, WALK_SCALE, walkOn, walkOnMasks } from "./helpers/preciseGrid";
 
 // 8 x 10 cells, one region, a wall on col 4 down to row 3.
 const WALL = ["....#.....", "....#.....", "....#.....", "....#.....", "..........", "..........", "..........", ".........."];
@@ -227,5 +229,121 @@ describe("region walk", () => {
     expect(walk.from(centre(1, 1), 0)).toBeNull();
     expect(walk.sees(centre(1, 1), centre(1, 2))).toBe(false);
     expect(reported.length).toBe(1);
+  });
+
+  describe("target field", () => {
+    const ALL = 1e9;
+    // Two walls with gaps at opposite ends: the only shortest walk zigzags through four turns.
+    const ZIGZAG = ["..........", "#########.", "..........", ".#########", "..........", "##########"];
+
+    const grown = (walk: RegionWalk, target: WorldPos, region = 0): TargetField => {
+      const field = walk.toward(target, region);
+      if (field == null) throw new Error("no target field");
+      expect(field.grow(ALL)).toBe(true);
+      return field;
+    };
+
+    it("pathFrom equals the forward search's turns, and their reverse from the target", () => {
+      const walk = walkOn(ZIGZAG, fill(3, 5, 0));
+      const a = centre(0, 0);
+      const b = centre(4, 9);
+      const turns = grown(walk, b).pathFrom(a);
+      expect(turns).toEqual([centre(0, 9), centre(2, 9), centre(2, 0), centre(4, 0)]);
+      expect(turns).toEqual(walk.from(a, 0)?.pathTo(b));
+      expect(turns).toEqual(walk.from(b, 0)?.pathTo(a)?.reverse());
+      expect(grown(walkOn(WALL, fill(4, 5, 0)), centre(2, 8)).pathFrom(centre(2, 0))).toEqual([centre(4, 4)]);
+      expect(reported).toEqual([]);
+    });
+
+    it("walks down a one-way drop but climbs back only by the ramp", () => {
+      // Row 3 cannot step up to row 2, but on its ramp at col 7.
+      const cells = masks(Array.from({ length: 6 }, () => "........")).map((line, row) =>
+        line.map((mask, col) => (row !== 3 ? mask : [1, 6, 7].reduce((left, d) => (d === 1 && col === 7 ? left : left - (Math.floor(left / 2 ** d) % 2) * 2 ** d), mask))),
+      );
+      const walk = walkOnMasks(cells, fill(3, 4, 0));
+      const top = centre(0, 0);
+      const bottom = centre(5, 0);
+      expect(grown(walk, bottom).pathFrom(top)).toEqual([]);
+      const up = grown(walk, top).pathFrom(bottom);
+      if (up == null) throw new Error("no path up");
+      expect(up.length).toBeGreaterThan(0);
+      expect(up.some((turn) => turn.y === centre(0, 7).y)).toBe(true);
+      // Each leg is in directed grid sight: none climbs the drop.
+      const legs = [bottom, ...up, top];
+      for (let i = 1; i < legs.length; i++) expect(walk.sees(legs[i - 1], legs[i])).toBe(true);
+      expect(walk.sees(bottom, top)).toBe(false);
+    });
+
+    it("grows resumably: one cell at a time reaches the same field as one big grow", () => {
+      const walk = walkOn(WALL, fill(4, 5, 0));
+      const target = centre(2, 8);
+      const whole = grown(walk, target);
+      const stepped = walk.toward(target, 0);
+      if (stepped == null) throw new Error("no target field");
+      let calls = 1;
+      while (!stepped.grow(1)) calls += 1;
+      const open = WALL.join("").split("").filter((char) => char !== "#").length;
+      expect(calls).toBe(open);
+      for (let row = 0; row < WALL.length; row++) {
+        for (let col = 0; col < WALL[0].length; col++) expect(stepped.pathFrom(centre(row, col))).toEqual(whole.pathFrom(centre(row, col)));
+      }
+    });
+
+    it("pathFrom is null until pos's cell is settled", () => {
+      const walk = walkOn(WALL, fill(4, 5, 0));
+      const field = walk.toward(centre(2, 8), 0);
+      if (field == null) throw new Error("no target field");
+      const before = preciseFallbacks();
+      expect(field.pathFrom(centre(2, 8))).toBeNull();
+      expect(field.grow(1)).toBe(false);
+      expect(field.pathFrom(centre(2, 8))).toEqual([]);
+      expect(field.pathFrom(centre(2, 0))).toBeNull();
+      expect(field.grow(ALL)).toBe(true);
+      expect(field.pathFrom(centre(2, 0))).toEqual([centre(4, 4)]);
+      expect(preciseFallbacks()).toBe(before);
+    });
+
+    it("stops at MAX_TARGET_CELLS", () => {
+      const side = Math.ceil(Math.sqrt(2 * MAX_TARGET_CELLS) / 2) * 2;
+      const walk = walkOn(Array.from({ length: side }, () => ".".repeat(side)), fill(side / 2, side / 2, 0));
+      const field = walk.toward(centre(0, 0), 0);
+      if (field == null) throw new Error("no target field");
+      expect(field.grow(MAX_TARGET_CELLS - 1)).toBe(false);
+      expect(field.grow(ALL)).toBe(true);
+      expect(field.grow(1)).toBe(true);
+      expect(field.pathFrom(centre(3, 5))).toEqual([]);
+      expect(field.pathFrom(centre(side - 1, side - 1))).toBeNull();
+      expect(reported).toEqual([]);
+    });
+
+    it("never enters other regions and reaches a choke of other regions without crossing it", () => {
+      const split = walkOn(OPEN, [[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1]], [[centre(3, 5).x, centre(3, 5).y, 0, 1]]);
+      const field = grown(split, centre(3, 1));
+      expect(field.pathFrom(centre(3, 3))).toEqual([]);
+      expect(field.pathFrom(centre(3, 6))).toEqual([]);
+      expect(field.pathFrom(centre(3, 7))).toBeNull();
+      expect(field.pathFrom(centre(6, 5))).toBeNull();
+      const walled = walkOn(["........", "###.####", "........", "........"], fill(2, 4, 0), [[centre(1, 3).x, centre(1, 3).y, 1, 2]]);
+      const stopped = grown(walled, centre(0, 0));
+      expect(stopped.pathFrom(centre(1, 3))).not.toBeNull();
+      expect(stopped.pathFrom(centre(2, 0))).toBeNull();
+    });
+
+    it("a closed target cell gives null and counts as a fallback", () => {
+      const before = preciseFallbacks();
+      expect(walkOn(WALL, fill(4, 5, 0)).toward(centre(1, 4), 0)).toBeNull();
+      expect(walkOn(WALL, fill(4, 5, 0)).toward(pos(40, 136, 1), 0)).toBeNull();
+      expect(preciseFallbacks()).toBe(before + 2);
+      expect(reported).toEqual([]);
+    });
+
+    it("an unreadable grid row reports and gives no target field", () => {
+      const data = passages(fill(4, 4, 0));
+      const raw = precise(data, OPEN);
+      const walk = createRegionWalk(data, { ...raw, grids: [{ ...raw.grids[0], rows: raw.grids[0].rows.map(() => "7v") }] });
+      const field = walk.toward(centre(1, 1), 0);
+      expect(field).toBeNull();
+      expect(reported).toHaveLength(1);
+    });
   });
 });

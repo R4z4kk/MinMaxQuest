@@ -40,9 +40,19 @@ export interface RegionField {
   pathTo(pos: WorldPos): WorldPos[] | null;
 }
 
+// Precise mode: a grid search rooted at the arrow's target, grown a few cells per tick (travel/regionWalk.ts).
+export interface TargetField {
+  // Settles up to `cells` more cells; true once the field is complete (domain exhausted or MAX_TARGET_CELLS).
+  grow(cells: number): boolean;
+  // Grid turns from pos's cell to the target, smoothed by sight like RegionField.pathTo; null until pos's cell is settled.
+  pathFrom(pos: WorldPos): WorldPos[] | null;
+}
+
 export interface RegionWalk {
   // null when pos's cell is closed or the search fails; the search stops after MAX_SEARCH_CELLS cells.
   from(pos: WorldPos, region: number): RegionField | null;
+  // Same domain as from, steps reversed; null when target's cell is closed or off the grid, or on error.
+  toward(target: WorldPos, region: number): TargetField | null;
   // Grid line from a's cell to b's cell, each step allowed by the cell it leaves.
   sees(a: WorldPos, b: WorldPos): boolean;
 }
@@ -327,7 +337,7 @@ function dijkstra(net: Network, dist: number[], prev: number[]): void {
 }
 
 // Grid turns towards end, each with the walking yards left from it to end plus endRest.
-function turnSteps(turns: WorldPos[], end: WorldPos, endRest: number, region: number, scale: number): ViaStep[] {
+export function turnSteps(turns: WorldPos[], end: WorldPos, endRest: number, region: number, scale: number): ViaStep[] {
   const steps: ViaStep[] = [];
   let rest = endRest;
   let next = end;

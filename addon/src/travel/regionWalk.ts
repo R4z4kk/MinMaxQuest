@@ -3,7 +3,7 @@ import { distance, type WorldPos } from "../core/geometry";
 import { reportOnce } from "../core/report";
 import type { PassagesData } from "../data/generated/passages";
 import { decodeRow } from "./passageRows";
-import type { RegionField, RegionWalk } from "./passages";
+import type { RegionField, RegionWalk, TargetField } from "./passages";
 import { cellSteps, cellWater, passagesStamp, STEP_COL, STEP_ROW } from "./preciseCodec";
 import type { PreciseData } from "./preciseData";
 
@@ -14,6 +14,8 @@ export const MAX_SEARCH_CELLS = 550;
 // Grid chunks and region map rows kept decoded across calls; past it they are dropped at the next call. 1024 cuts
 // little time for 1 MB more Lua memory (measured 2026-11-29 in addon/test/preciseLua.test.ts).
 export const MAX_DECODED_CHUNKS = 256;
+// Cells a target field settles before it stops (memory). TO MEASURE in addon/test/preciseLua.test.ts.
+export const MAX_TARGET_CELLS = 30000;
 const SOURCE_NAME = "Shortest Path Forever navmesh";
 const CHOKE_STRIDE = 5;
 const NONE = -1;
@@ -21,6 +23,7 @@ const STEP_BIT: number[] = STEP_ROW.map((_, d) => 2 ** d);
 const STEP_LENGTH: number[] = STEP_ROW.map((row, d) => Math.sqrt(row * row + STEP_COL[d] * STEP_COL[d]));
 const DIRECTION: number[] = [NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE];
 STEP_ROW.forEach((row, d) => (DIRECTION[(row + 1) * 3 + STEP_COL[d] + 1] = d));
+const OPPOSITE: number[] = STEP_ROW.map((row, d) => DIRECTION[(1 - row) * 3 - STEP_COL[d] + 1]);
 
 interface Grid {
   continent: number;
@@ -242,7 +245,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
 
   const steps = (mask: number, d: number): boolean => Math.floor(cellSteps(mask) / STEP_BIT[d]) % 2 === 1;
 
-  const push = (size: number, key: number, cell: number): void => {
+  const push = (heapKey: number[], heapCell: number[], size: number, key: number, cell: number): void => {
     let index = size;
     heapKey[index] = key;
     heapCell[index] = cell;
@@ -258,7 +261,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
   };
 
   // Moves the last of size + 1 entries to the root and sifts it down.
-  const popInto = (size: number): void => {
+  const popInto = (heapKey: number[], heapCell: number[], size: number): void => {
     const key = heapKey[size];
     const cell = heapCell[size];
     let index = 0;
@@ -277,7 +280,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
 
   // The rule tools/gen-passages/precise.ts measures: the region's cells plus the 3 x 3 cells around each of its
   // chokes; the cell of a choke of other regions only is reached but not crossed. The source is always crossed.
-  const search = (grid: Grid, source: number, region: number, dist: Record<number, number>, prev: Record<number, number>): Search => {
+  const aroundChokes = (grid: Grid, region: number): Record<number, boolean> => {
     const { cols } = grid;
     const around: Record<number, boolean> = {};
     for (const choke of regionChokes[region] ?? []) {
@@ -292,9 +295,21 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         }
       }
     }
+    return around;
+  };
+
+  const crossed = (grid: Grid, cell: number, root: number, region: number): boolean => {
+    if (cell === root) return true;
+    const sides = grid.sides[cell];
+    return sides == null || sides.indexOf(region) >= 0;
+  };
+
+  const search = (grid: Grid, source: number, region: number, dist: Record<number, number>, prev: Record<number, number>): Search => {
+    const { cols } = grid;
+    const around = aroundChokes(grid, region);
     dist[source] = 0;
     prev[source] = NONE;
-    push(0, 0, source);
+    push(heapKey, heapCell, 0, 0, source);
     let size = 1;
     let settled = 0;
     let frontier = 0;
@@ -307,14 +322,11 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         break;
       }
       size -= 1;
-      if (size > 0) popInto(size);
+      if (size > 0) popInto(heapKey, heapCell, size);
       if (key > dist[u]) continue;
       settled += 1;
       frontier = key;
-      if (u !== source) {
-        const sides = grid.sides[u];
-        if (sides != null && sides.indexOf(region) < 0) continue;
-      }
+      if (!crossed(grid, u, source, region)) continue;
       const row = Math.floor(u / cols);
       const col = u - row * cols;
       const mask = maskAt(grid, row, col);
@@ -330,7 +342,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         if (known != null && candidate >= known) continue;
         dist[v] = candidate;
         prev[v] = u;
-        push(size, candidate, v);
+        push(heapKey, heapCell, size, candidate, v);
         size += 1;
       }
     }
@@ -375,6 +387,25 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
   const centre = (grid: Grid, cell: number): WorldPos => {
     const row = Math.floor(cell / grid.cols);
     return { continent: grid.continent, x: grid.minX + (row + 0.5) * grid.cellYards, y: grid.minY + (cell - row * grid.cols + 0.5) * grid.cellYards };
+  };
+
+  // Turns along a chain of cells, simplified by sight from its first cell; both ends excluded.
+  const turnsAlong = (grid: Grid, chain: number[]): WorldPos[] => {
+    const cellAt = (index: number): Cell => {
+      const row = Math.floor(chain[index] / grid.cols);
+      return { row, col: chain[index] - row * grid.cols };
+    };
+    const turns: WorldPos[] = [];
+    const last = chain.length - 1;
+    let from = 0;
+    while (from < last) {
+      let to = from + 1;
+      while (to < last && sight(grid, cellAt(from), cellAt(to + 1))) to += 1;
+      if (to === last) break;
+      turns.push(centre(grid, chain[to]));
+      from = to;
+    }
+    return turns;
   };
 
   const makeField = (grid: Grid, origin: WorldPos, source: number, dist: Record<number, number>, prev: Record<number, number>, done: Search): RegionField => {
@@ -425,21 +456,96 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
           const chain: number[] = [];
           for (let cell = target; cell !== NONE; cell = prev[cell]) chain.push(cell);
           chain.reverse();
-          const cellAt = (index: number): Cell => {
-            const row = Math.floor(chain[index] / grid.cols);
-            return { row, col: chain[index] - row * grid.cols };
-          };
-          const turns: WorldPos[] = [];
-          const last = chain.length - 1;
-          let from = 0;
-          while (from < last) {
-            let to = from + 1;
-            while (to < last && sight(grid, cellAt(from), cellAt(to + 1))) to += 1;
-            if (to === last) break;
-            turns.push(centre(grid, chain[to]));
-            from = to;
-          }
-          return turns;
+          return turnsAlong(grid, chain);
+        } catch (error) {
+          return failed(error);
+        }
+      },
+    };
+  };
+
+  // Dijkstra from the target over the search's domain, each step taken backwards: v is relaxed from u when v's mask
+  // steps to u, and water costs where the step enters (u). Its own heap: a player search may run between two grows.
+  const makeTargetField = (grid: Grid, root: number, region: number): TargetField => {
+    const { cols } = grid;
+    const around = aroundChokes(grid, region);
+    const dist: Record<number, number> = {};
+    const prev: Record<number, number> = {};
+    let keys: number[] = [];
+    let cells: number[] = [];
+    let size = 1;
+    let settled = 0;
+    // Grid yards of the last settled cell: a cell at most this far is final.
+    let frontier = -1;
+    let complete = false;
+    dist[root] = 0;
+    prev[root] = NONE;
+    push(keys, cells, 0, 0, root);
+
+    const settle = (budget: number): void => {
+      let left = budget;
+      while (size > 0 && left > 0 && settled < MAX_TARGET_CELLS) {
+        const key = keys[0];
+        const u = cells[0];
+        size -= 1;
+        if (size > 0) popInto(keys, cells, size);
+        if (key > dist[u]) continue;
+        settled += 1;
+        left -= 1;
+        frontier = key;
+        if (!crossed(grid, u, root, region)) continue;
+        const row = Math.floor(u / cols);
+        const col = u - row * cols;
+        const swim = cellWater(maskAt(grid, row, col)) ? grid.swim : 1;
+        for (let d = 0; d < STEP_BIT.length; d++) {
+          const nextRow = row + STEP_ROW[d];
+          const nextCol = col + STEP_COL[d];
+          if (nextRow < 0 || nextRow >= grid.rowCount || nextCol < 0 || nextCol >= cols) continue;
+          if (!steps(maskAt(grid, nextRow, nextCol), OPPOSITE[d])) continue;
+          const v = nextRow * cols + nextCol;
+          if (around[v] !== true && regionAt(grid, nextRow, nextCol) !== region) continue;
+          const candidate = key + grid.cellYards * STEP_LENGTH[d] * swim;
+          const known = dist[v];
+          if (known != null && candidate >= known) continue;
+          dist[v] = candidate;
+          prev[v] = u;
+          push(keys, cells, size, candidate, v);
+          size += 1;
+        }
+      }
+      if (size === 0 || settled >= MAX_TARGET_CELLS) {
+        complete = true;
+        keys = [];
+        cells = [];
+        size = 0;
+      }
+    };
+
+    return {
+      grow(budget: number): boolean {
+        if (complete) return true;
+        try {
+          trim();
+          settle(budget);
+        } catch (error) {
+          failed(error);
+          complete = true;
+          frontier = -1;
+        }
+        return complete;
+      },
+      pathFrom(pos: WorldPos): WorldPos[] | null {
+        try {
+          trim();
+          if (pos.continent !== grid.continent) return null;
+          const cell = cellOf(grid, pos.x, pos.y);
+          if (maskAt(grid, cell.row, cell.col) < 0) return null;
+          const start = cell.row * cols + cell.col;
+          const known = dist[start];
+          if (known == null || known > frontier) return null;
+          const chain: number[] = [];
+          for (let at = start; at !== NONE; at = prev[at]) chain.push(at);
+          return turnsAlong(grid, chain);
         } catch (error) {
           return failed(error);
         }
@@ -460,6 +566,19 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         const dist: Record<number, number> = {};
         const prev: Record<number, number> = {};
         return makeField(grid, pos, source, dist, prev, search(grid, source, region, dist, prev));
+      } catch (error) {
+        return failed(error);
+      }
+    },
+    toward(target: WorldPos, region: number): TargetField | null {
+      try {
+        trim();
+        const grid = grids[target.continent];
+        if (grid == null) return miss();
+        if (!isIndex(region, Infinity)) fail("region " + region + " is not a region");
+        const cell = cellOf(grid, target.x, target.y);
+        if (maskAt(grid, cell.row, cell.col) < 0) return miss();
+        return makeTargetField(grid, cell.row * grid.cols + cell.col, region);
       } catch (error) {
         return failed(error);
       }
