@@ -14,8 +14,11 @@ export const MAX_SEARCH_CELLS = 550;
 // Grid chunks and region map rows kept decoded across calls; past it they are dropped at the next call. 1024 cuts
 // little time for 1 MB more Lua memory (measured 2026-11-29 in addon/test/preciseLua.test.ts).
 export const MAX_DECODED_CHUNKS = 256;
-// Cells a target field settles before it stops (memory). TO MEASURE in addon/test/preciseLua.test.ts.
-export const MAX_TARGET_CELLS = 30000;
+// Cells a target field settles before it stops (about 800 yd of open ground around its target). Largest of 30000,
+// 16000 and 8000 where Lua memory stays within 15 MB on the full quest log panel, both while the field grows (its own
+// decoded rows: 16.3, 15.2, 14.4 MB) and once complete (14.4, 14.2, 14.2 MB); measured 2026-11-30 in
+// addon/test/preciseLua.test.ts.
+export const MAX_TARGET_CELLS = 8000;
 const SOURCE_NAME = "Shortest Path Forever navmesh";
 const CHOKE_STRIDE = 5;
 const NONE = -1;
@@ -48,6 +51,12 @@ interface Grid {
 interface Cell {
   row: number;
   col: number;
+}
+
+// Decoded grid chunks and region map rows, by chunk index and region row.
+interface Decoded {
+  masks: Record<number, number[]>;
+  regions: Record<number, number[]>;
 }
 
 interface Search {
@@ -216,15 +225,26 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     decoded = 0;
   };
 
+  const decodeChunk = (grid: Grid, index: number, chunk: number): number[] => {
+    const masks = decodeRow(grid.rows[index]);
+    const expected = Math.min(grid.chunkCols, grid.cols - chunk * grid.chunkCols);
+    if (masks.length !== expected) fail("grid chunk " + index + " of continent " + grid.continent + " has " + masks.length + " cells, expected " + expected);
+    return masks;
+  };
+
+  const decodeRegions = (grid: Grid, parentRow: number): number[] => {
+    const ids = decodeRow(grid.regionRows[parentRow]);
+    if (ids.length !== grid.regionCols) fail("region row " + parentRow + " of continent " + grid.continent + " has " + ids.length + " cells, expected " + grid.regionCols);
+    return ids;
+  };
+
   const maskAt = (grid: Grid, row: number, col: number): number => {
     if (row < 0 || row >= grid.rowCount || col < 0 || col >= grid.cols) return NONE;
     const chunk = Math.floor(col / grid.chunkCols);
     const index = row * grid.chunkCount + chunk;
     let masks = grid.masks[index];
     if (masks == null) {
-      masks = decodeRow(grid.rows[index]);
-      const expected = Math.min(grid.chunkCols, grid.cols - chunk * grid.chunkCols);
-      if (masks.length !== expected) fail("grid chunk " + index + " of continent " + grid.continent + " has " + masks.length + " cells, expected " + expected);
+      masks = decodeChunk(grid, index, chunk);
       grid.masks[index] = masks;
       decoded += 1;
     }
@@ -235,10 +255,33 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     const parentRow = Math.floor(row / 2);
     let ids = grid.regions[parentRow];
     if (ids == null) {
-      ids = decodeRow(grid.regionRows[parentRow]);
-      if (ids.length !== grid.regionCols) fail("region row " + parentRow + " of continent " + grid.continent + " has " + ids.length + " cells, expected " + grid.regionCols);
+      ids = decodeRegions(grid, parentRow);
       grid.regions[parentRow] = ids;
       decoded += 1;
+    }
+    return ids[Math.floor(col / 2)];
+  };
+
+  // A growing target field's own decoded rows: its frontier spans more than MAX_DECODED_CHUNKS, so the shared cache
+  // would be dropped and decoded again on every grow (measured 2026-11-30 in addon/test/preciseLua.test.ts).
+  const ownMaskAt = (grid: Grid, own: Decoded, row: number, col: number): number => {
+    if (row < 0 || row >= grid.rowCount || col < 0 || col >= grid.cols) return NONE;
+    const chunk = Math.floor(col / grid.chunkCols);
+    const index = row * grid.chunkCount + chunk;
+    let masks = own.masks[index];
+    if (masks == null) {
+      masks = grid.masks[index] ?? decodeChunk(grid, index, chunk);
+      own.masks[index] = masks;
+    }
+    return masks[col - chunk * grid.chunkCols];
+  };
+
+  const ownRegionAt = (grid: Grid, own: Decoded, row: number, col: number): number => {
+    const parentRow = Math.floor(row / 2);
+    let ids = own.regions[parentRow];
+    if (ids == null) {
+      ids = grid.regions[parentRow] ?? decodeRegions(grid, parentRow);
+      own.regions[parentRow] = ids;
     }
     return ids[Math.floor(col / 2)];
   };
@@ -478,6 +521,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
     // Grid yards of the last settled cell: a cell at most this far is final.
     let frontier = -1;
     let complete = false;
+    let own: Decoded = { masks: {}, regions: {} };
     dist[root] = 0;
     prev[root] = NONE;
     push(keys, cells, 0, 0, root);
@@ -496,17 +540,18 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         if (!crossed(grid, u, root, region)) continue;
         const row = Math.floor(u / cols);
         const col = u - row * cols;
-        const swim = cellWater(maskAt(grid, row, col)) ? grid.swim : 1;
+        const swim = cellWater(ownMaskAt(grid, own, row, col)) ? grid.swim : 1;
         for (let d = 0; d < STEP_BIT.length; d++) {
           const nextRow = row + STEP_ROW[d];
           const nextCol = col + STEP_COL[d];
           if (nextRow < 0 || nextRow >= grid.rowCount || nextCol < 0 || nextCol >= cols) continue;
-          if (!steps(maskAt(grid, nextRow, nextCol), OPPOSITE[d])) continue;
           const v = nextRow * cols + nextCol;
-          if (around[v] !== true && regionAt(grid, nextRow, nextCol) !== region) continue;
+          // Most neighbours are already known: their test is the cheapest.
           const candidate = key + grid.cellYards * STEP_LENGTH[d] * swim;
           const known = dist[v];
           if (known != null && candidate >= known) continue;
+          if (!steps(ownMaskAt(grid, own, nextRow, nextCol), OPPOSITE[d])) continue;
+          if (around[v] !== true && ownRegionAt(grid, own, nextRow, nextCol) !== region) continue;
           dist[v] = candidate;
           prev[v] = u;
           push(keys, cells, size, candidate, v);
@@ -518,6 +563,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
         keys = [];
         cells = [];
         size = 0;
+        own = { masks: {}, regions: {} };
       }
     };
 
@@ -531,6 +577,7 @@ export function createRegionWalk(passages: PassagesData, precise: PreciseData): 
           failed(error);
           complete = true;
           frontier = -1;
+          own = { masks: {}, regions: {} };
         }
         return complete;
       },
