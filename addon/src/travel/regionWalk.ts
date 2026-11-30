@@ -7,10 +7,10 @@ import type { RegionField, RegionWalk, TargetField } from "./passages";
 import { cellSteps, cellWater, passagesStamp, STEP_COL, STEP_ROW } from "./preciseCodec";
 import type { PreciseData } from "./preciseData";
 
-// Cells one search settles before it stops (about 180 yd around the player); farther cells of the region answer a
-// lower bound. Largest of 450, 400 and 350 where both cold refresh medians stay within 3.2 ms (the 5 ms budget over
-// the 1.5x slower GitHub CI runner), measured 2026-11-30 in addon/test/preciseLua.test.ts.
-export const MAX_SEARCH_CELLS = 400;
+// Cells one search settles before it stops (about 170 yd around the player); farther cells of the region answer a
+// lower bound. Chosen 350 over 450 and 400: the GitHub CI runner is about 1.5x slower than the dev machine, so both cold
+// refresh medians must stay well under 3.2 ms to keep the 5 ms budget with margin; measured 2026-11-30 in addon/test/preciseLua.test.ts.
+export const MAX_SEARCH_CELLS = 350;
 // Grid chunks and region map rows kept decoded across calls; past it they are dropped at the next call. 1024 cuts
 // little time for 1 MB more Lua memory (measured 2026-11-29 in addon/test/preciseLua.test.ts).
 export const MAX_DECODED_CHUNKS = 256;

@@ -32,7 +32,7 @@ const PRECISE_LOAD = "precise/MinMaxQuest_Precise.lua 2305456 bytes, 2.544 MB Lu
 // Logged by addon/test/preciseLua.test.ts; re-measure after every bake or change of the caps (addon/test/preciseData.test.ts
 // fails when the bundle bytes or the caps no longer match).
 const PRECISE_PANEL =
-  "30 positions median 3.2 ms, worst 4.4 ms, Lua memory +13.31 MB; full quest log (12 positions, 40 objectives) median 2.8 ms, worst 6.3 ms, +13.64 MB; MAX_SEARCH_CELLS 400, MAX_DECODED_CHUNKS 256, on precise/MinMaxQuest_Precise.lua 2305456 bytes (measured 2026-11-30)";
+  "30 positions median 2.9 ms, worst 4.3 ms, Lua memory +12.99 MB; full quest log (12 positions, 40 objectives) median 1.8 ms, worst 3.8 ms, +13.64 MB; MAX_SEARCH_CELLS 350, MAX_DECODED_CHUNKS 256, on precise/MinMaxQuest_Precise.lua 2305456 bytes (measured 2026-11-30)";
 const VALID_DAYS = 30;
 const MS_PER_DAY = 86400000;
 const SCALE_DIGITS = 10000;

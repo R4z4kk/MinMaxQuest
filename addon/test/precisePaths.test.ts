@@ -24,7 +24,7 @@ const IRONFORGE_INN: WorldPos = { continent: 0, x: -4840.656, y: -857.385 };
 const KHARANOS_INN: WorldPos = { continent: 0, x: -5601.2316, y: -531.465 };
 // Found by a script over every Alliance flight master and 8 points 120 yd around it, against every walk place and
 // taxi node of the continent (2026-11-29): 120 yd east-north-east of the Aerie Peak flight master (taxi node 43).
-const BELOW_AERIE_PEAK: WorldPos = { continent: 0, x: 368.6, y: -2087.7 };
+const BELOW_AERIE_PEAK: WorldPos = { continent: 0, x: 360, y: -2079 };
 const AERIE_PEAK_TAXI = 43;
 const NORTH_HINTERLANDS: WorldPos = { continent: 0, x: -0.1, y: -859.9 };
 // The Ironforge flight master (taxi node 6) and a point of its region 326 yd away across the city, out of grid sight:
