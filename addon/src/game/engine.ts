@@ -207,6 +207,8 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
   // Region the walk was fetched from, and the chokepoints crossed towards the goal with the region before each.
   let viaFrom: number | null = null;
   let crossed: { pos: WorldPos; before: number | null }[] = [];
+  // Closest yards to the aimed chokepoint since the player came within CHOKE_ADVANCE_YARDS of it.
+  let closest: { pos: WorldPos; yards: number } | null = null;
   const listeners: Listener[] = [];
 
   // Targets without a position (craft, fish) stay listed; the arrow goes to the next one unless that quest is pinned.
@@ -225,18 +227,34 @@ export function createEngine(deps: EngineDeps, db: CharDb): Engine {
     return null;
   };
 
+  // Passed once the player stands within CHOKE_ADVANCE_YARDS in the region it enters, or walks away from it after
+  // coming that close: the region map can miss the far side of a chokepoint.
   const passedChokes = (pos: WorldPos, from: number): number => {
     let next = from;
     const region = next < via.length ? deps.regionAt(pos) : null;
-    while (next < via.length && distance(pos, via[next].pos) <= CHOKE_ADVANCE_YARDS && region === via[next].region) {
+    while (next < via.length) {
+      const yards = distance(pos, via[next].pos);
+      const entered = yards <= CHOKE_ADVANCE_YARDS && region === via[next].region;
+      const leaving = closest != null && samePos(closest.pos, via[next].pos) && yards > closest.yards + FLOAT_NOISE_YARDS;
+      if (!entered && !leaving) break;
       crossed.push({ pos: via[next].pos, before: next > 0 ? via[next - 1].region : viaFrom });
+      closest = null;
       next++;
+    }
+    if (next >= via.length) closest = null;
+    else {
+      const yards = distance(pos, via[next].pos);
+      if (closest != null && samePos(closest.pos, via[next].pos)) closest = { pos: closest.pos, yards: Math.min(closest.yards, yards) };
+      else closest = yards <= CHOKE_ADVANCE_YARDS ? { pos: via[next].pos, yards } : null;
     }
     return next;
   };
 
   const setGoal = (to: WorldPos | null): void => {
-    if (to == null || goal == null || !samePos(to, goal)) crossed = [];
+    if (to == null || goal == null || !samePos(to, goal)) {
+      crossed = [];
+      closest = null;
+    }
     goal = to;
   };
 
