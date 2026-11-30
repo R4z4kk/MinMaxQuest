@@ -109,7 +109,11 @@ function validate(raw: unknown, passages: PassagesData): void {
   if (!isRecord(raw) || !isRecord(raw.source)) return fail("data is not a table with a source");
   const source = raw.source;
   if (source.name !== SOURCE_NAME) fail("source name is not " + SOURCE_NAME);
-  for (const key of ["commit", "verifiedOn", "expiresOn"]) text(source, key);
+  text(source, "commit");
+  for (const key of ["verifiedOn", "expiresOn"] as const) {
+    const value = text(source, key);
+    if (value !== passages.source[key]) fail("source " + key + " " + value + " is not the passages' " + passages.source[key] + ": regenerate with gen:passages");
+  }
   field(source, "cellYards", "source");
   const stamp = text(source, "passagesStamp");
   const expected = passagesStamp(passages);

@@ -27,6 +27,11 @@ describe("precise bundle", () => {
     expect(Buffer.byteLength(source, "utf8")).toBeLessThanOrEqual(MAIN_BUNDLE_BYTES + MAIN_BUNDLE_SLACK);
   });
 
+  it("has the passages' data window", () => {
+    expect(PRECISE.source.expiresOn).toBe(PASSAGES.source.expiresOn);
+    expect(PRECISE.source.verifiedOn).toBe(PASSAGES.source.verifiedOn);
+  });
+
   it("precise bundle size", () => {
     const bytes = statSync(PRECISE_BUNDLE).size;
     console.log(`precise bundle: ${bytes} bytes`);

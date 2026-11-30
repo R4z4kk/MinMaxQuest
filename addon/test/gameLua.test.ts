@@ -434,12 +434,14 @@ it("a precise error is reported once and the arrow still aims at the target", as
   }
 });
 
-it("an expired precise source shows in the banner and precise keeps running", async () => {
-  const s = await loggedIn(PANEL_FAKES + STORED_PRECISE + preciseAddon(`data.source.expiresOn = "2026-11-01"`));
+it("an expired precise source shows in the banner next to the passages and precise keeps running", async () => {
+  const s = await loggedIn(PANEL_FAKES + `date = function() return "2099-01-01" end
+` + STORED_PRECISE + preciseAddon());
   try {
     await s.cmd("");
     const banner = (await s.calls()).filter((c) => c.startsWith("font|SetText|Expired data: ")).pop();
-    expect(banner).toBe("font|SetText|Expired data: PRECISE");
+    expect(banner).toContain("PRECISE");
+    expect(banner).toContain("PASSAGES");
     expect(await s.run("return MinMaxQuestCharDB.pathing")).toBe("precise");
     await s.printed();
     await s.cmd("debug prof");

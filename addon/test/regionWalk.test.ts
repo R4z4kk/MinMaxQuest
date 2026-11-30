@@ -89,6 +89,13 @@ describe("region walk", () => {
     expect(() => checkPrecise({ ...raw, source: { ...raw.source, passagesStamp: "old" } }, data)).toThrow(/stamp/);
   });
 
+  it("checkPrecise rejects dates that differ from the passages'", () => {
+    const data = passages(fill(4, 4, 0));
+    const raw = precise(data, OPEN);
+    expect(() => checkPrecise({ ...raw, source: { ...raw.source, expiresOn: "2027-01-01" } }, data)).toThrow(/expiresOn/);
+    expect(() => checkPrecise({ ...raw, source: { ...raw.source, verifiedOn: "2026-11-01" } }, data)).toThrow(/verifiedOn/);
+  });
+
   it("checkPrecise rejects a grid whose rows or cols do not match the PASSAGES map", () => {
     const data = passages(fill(4, 4, 0));
     const raw = precise(data, OPEN);
