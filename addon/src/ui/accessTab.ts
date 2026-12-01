@@ -1,7 +1,7 @@
 import { entriesFor } from "../access/chains";
 import { t } from "../core/l10n";
 import { guard } from "../core/report";
-import type { CharDb } from "../core/storage";
+import { FEATURES, type CharDb } from "../core/storage";
 import type { AccessGroup } from "../data/generated/access";
 import type { QuestRepository } from "../data/questRepository";
 import type { Engine } from "../game/engine";
@@ -159,7 +159,7 @@ export function createAccessTab(deps: AccessDeps): TabView {
       row.left.SetText(line.view.count);
       paint(row.left, COLOR.sub);
       row.track.set(line.view.tracked);
-      row.track.frame.Show();
+      if (FEATURES.questMode) row.track.frame.Show();
     }
   };
 
@@ -286,6 +286,7 @@ export function createAccessTab(deps: AccessDeps): TabView {
       thumb.Hide();
       root = list;
       hline(parent, FOOTER, "BOTTOM");
+      if (!FEATURES.questMode) return;
       footerMode = text(parent, SIZE.small, COLOR.sub);
       footerMode.SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", PAD, 9);
       footerTracked = text(parent, SIZE.small, COLOR.accent, "RIGHT");

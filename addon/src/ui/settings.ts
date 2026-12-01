@@ -1,6 +1,6 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
 import { currentLocale, resolveLanguage, t, type L10nKey } from "../core/l10n";
-import { OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
+import { FEATURES, OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
 import { setPanelOpacity } from "./theme";
 
 export interface SettingsContext {
@@ -55,6 +55,8 @@ export interface ActionSetting extends Base {
 export type Setting = ToggleSetting | ChoiceSetting | ActionSetting;
 
 const fixed = (caption: string) => () => caption;
+
+const ROUTE_ONLY = ["RouteElites", "RouteDungeons"];
 
 // Adding a setting: one entry here plus its l10n strings.
 export const SETTINGS: Setting[] = [
@@ -135,3 +137,7 @@ export const SETTINGS: Setting[] = [
     run: () => ReloadUI(),
   },
 ];
+
+export function shownSettings(): Setting[] {
+  return SETTINGS.filter((setting) => FEATURES.questMode || !ROUTE_ONLY.includes(setting.id));
+}

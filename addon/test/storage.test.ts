@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ACCOUNT_DEFAULTS, CHAR_DEFAULTS, type CharDb, loadAccountDb, loadCharDb, withDefaults } from "../src/core/storage";
+import { afterEach, describe, expect, it } from "vitest";
+import { ACCOUNT_DEFAULTS, CHAR_DEFAULTS, type CharDb, FEATURES, loadAccountDb, loadCharDb, withDefaults } from "../src/core/storage";
 
 const D = { a: 1, b: "x", c: { d: true, e: [] as number[] }, f: null as number | null };
 
@@ -79,6 +79,18 @@ describe("nil-valued defaults (Lua drops null keys)", () => {
     const out = withDefaults({ w: { x: 4 }, inner: { z: 2 } }, defaults, { w: { x: 0 }, inner: { z: 0 } });
     expect(out.w).toEqual({ x: 4 });
     expect(out.inner.z).toBe(2);
+  });
+});
+
+describe("quest mode off", () => {
+  afterEach(() => {
+    FEATURES.questMode = true;
+  });
+  it("opens on Completion and follows it, keeping the other tabs", () => {
+    FEATURES.questMode = false;
+    expect(loadCharDb(null)).toMatchObject({ tab: "completion", activeMode: "completion", completion: { mode: "proximity" } });
+    expect(loadCharDb({ tab: "quest", activeMode: "quest" })).toMatchObject({ tab: "completion", activeMode: "completion" });
+    expect(loadCharDb({ tab: "access", completion: { mode: "zone" } })).toMatchObject({ tab: "access", completion: { mode: "zone" } });
   });
 });
 

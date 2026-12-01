@@ -5,7 +5,7 @@ import { questItemFor, type ItemDeps } from "./arrow/questItem";
 import { applyLanguage, t } from "./core/l10n";
 import { guard, isDisabled, reportOnce } from "./core/report";
 import { pruneAccessState } from "./access/chains";
-import { loadAccountDb, loadCharDb, type AccountDb, type CharDb } from "./core/storage";
+import { FEATURES, loadAccountDb, loadCharDb, type AccountDb, type CharDb } from "./core/storage";
 import { PROFESSIONS } from "./data/generated/professions";
 import { TRAVEL } from "./data/generated/travel";
 import { createQuestRepository, type QuestInfo, type QuestRepository, type RepoResult } from "./data/questRepository";
@@ -31,7 +31,7 @@ import { playerZone, questZoneIndex, wowMapDeps, type ZoneIndex } from "./ui/map
 import { createUi } from "./ui/ui";
 import { focusZone } from "./ui/viewModel";
 
-_G.MinMaxQuest = { version: "0.2.0-beta.2" };
+_G.MinMaxQuest = { version: "0.2.0-beta.2", features: FEATURES };
 
 const TICK_SEC = 0.5;
 const ZONE_FOCUS_FEATURE = "zoneFocus";

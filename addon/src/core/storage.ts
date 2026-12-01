@@ -1,5 +1,8 @@
 export type LanguageSetting = "auto" | "enUS" | "frFR";
 
+// Quest mode off: the Quest tab and the route are hidden, Completion drives the arrow. Tests turn it on.
+export const FEATURES = { questMode: false };
+
 export interface AccountDb {
   version: 1;
   locale: LanguageSetting;
@@ -137,6 +140,10 @@ export function loadCharDb(saved: unknown): CharDb {
   const db = withDefaults(saved, CHAR_DEFAULTS, CHAR_SHAPES);
   if (db.tab !== "quest" && db.tab !== "access" && db.tab !== "completion" && db.tab !== "group") db.tab = CHAR_DEFAULTS.tab;
   if (db.activeMode !== "quest" && db.activeMode !== "completion") db.activeMode = CHAR_DEFAULTS.activeMode;
+  if (!FEATURES.questMode) {
+    if (db.tab === "quest") db.tab = "completion";
+    db.activeMode = "completion";
+  }
   if (!isIndex(db.route.startIndex)) db.route.startIndex = 0;
   if (!isIndexList(db.route.skippedSteps)) db.route.skippedSteps = [];
   if (!isIndexList(db.dungeonReturns)) db.dungeonReturns = [];

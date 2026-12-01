@@ -1,7 +1,7 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
 import { t } from "../core/l10n";
 import { guard } from "../core/report";
-import type { AccountDb, CharDb } from "../core/storage";
+import { FEATURES, type AccountDb, type CharDb } from "../core/storage";
 import type { QuestInfo, QuestRepository } from "../data/questRepository";
 import type { Engine } from "../game/engine";
 import type { RouteFollower } from "../route/follower";
@@ -96,6 +96,7 @@ export function createUi(ctx: UiContext): Ui {
       tabs,
       () => ctx.hideAll(),
       () => {
+        if (!FEATURES.questMode) return false;
         if (game == null) return true;
         const snap = game.engine.snapshot();
         return snap == null ? null : snap.state.level < snap.maxLevel;
@@ -112,7 +113,7 @@ export function createUi(ctx: UiContext): Ui {
       setScale: (percent) => shown.setScale(percent),
     });
     game?.engine.onChange(() => guard(UI_FEATURE, () => shown.syncQuestTab()));
-    const banner = createBanner(window.frame, () => (game == null ? null : game.follower.routesBuild()));
+    const banner = createBanner(window.frame, () => (game == null || !FEATURES.questMode ? null : game.follower.routesBuild()));
     return { window, banner, access: tabs.access, completion: tabs.completion, group: tabs.group };
   };
 

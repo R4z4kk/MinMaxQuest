@@ -1,6 +1,6 @@
 import { t } from "../core/l10n";
 import { guard } from "../core/report";
-import { SECTIONS, SETTINGS, type ActionSetting, type ChoiceSetting, type SettingSection, type SettingsContext, type ToggleSetting } from "./settings";
+import { SECTIONS, shownSettings, type ActionSetting, type ChoiceSetting, type SettingSection, type SettingsContext, type ToggleSetting } from "./settings";
 import { button, BUTTON_HEIGHT, checkbox, COLOR, fader, fill, FONT_TITLE, GLYPH, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE, type Fader } from "./theme";
 import { scaleGrip, type Scalable } from "./window";
 
@@ -89,7 +89,7 @@ function rowHeight(kind: "toggle" | "choice" | "action"): number {
 
 function buildRows(parent: WowFrame, ctx: SettingsContext, redraw: () => void): Row[] {
   const next: Record<SettingSection, number> = { route: BODY_Y, navigation: BODY_Y, display: BODY_Y };
-  return SETTINGS.map((setting) => {
+  return shownSettings().map((setting) => {
     const y = next[setting.section];
     next[setting.section] = y - rowHeight(setting.kind);
     if (setting.kind === "toggle") return toggleRow(parent, setting, ctx, y, redraw);

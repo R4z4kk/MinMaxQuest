@@ -2,7 +2,7 @@
 
 **One clean, fast quest guide for WoW: Forever.** An arrow that takes you exactly where you need to go, a to-do list sorted by real travel time, and dungeon / raid access tracking, in a single window.
 
-> **Beta.** Precomputed level 1-60 routes, Completion and Access tabs all work today. Feedback from play is welcome.
+> **Beta.** Completion, Access and Group tabs work today; the Quest tab (precomputed level 1-60 routes) is turned off for now. Feedback from play is welcome.
 
 ## Latest update
 
@@ -24,12 +24,11 @@
 ## Features
 
 ### Window
-- A single window with three tabs: **Quest**, **Access** and **Completion**.
+- A single window with three tabs: **Access**, **Completion** and **Group**. It opens on Completion, in Proximity mode.
 - 320 × 480 on every tab at 100 %. Drag the grip at the bottom-right corner (of the window or of the Settings panel), or pick a **Size** in Settings › Display (90, 100, 115, 130 or 150 %), to zoom the whole window, text included, from 80 to 150 %. The size is saved account-wide and the window's top-left corner stays in place.
-- At the maximum level the Quest tab is hidden and the window opens on Completion, also when you ding with the Quest tab open.
 - The window and the last opened tab are remembered across sessions.
 - **Gear button** (top right): opens the **Settings** panel beside the window, sections on the left and their settings on the right. Click the gear again, the ×, or press Escape to close it.
-  - **Route:** include elites, include dungeons, max quest level (off, -1, -2, -3).
+  - **Route:** max quest level (off, -1, -2, -3).
   - **Navigation:** auto-fly at flight masters, Blizzard map waypoint, lock arrow.
   - **Display:** language, size, background opacity (60, 75, 85, 94 or 100 %, 94 % by default, saved account-wide), and a **Reload** button when the language change needs it.
   - The footer reminds you of `/mmq help`.
@@ -37,17 +36,17 @@
 - Dark indigo panel with a soft lavender glow at the top, a thin lavender edge and a muted gold accent, matching BetterBags Next. The window and the Settings panel fade in when they open and fade out when they close. The title and section headers use the game's Friz Quadrata font; the rest uses a narrow font.
 - Sections have a header with a count and a thin line to the edge. Rows start with a small gold-bordered type icon: pick up (!), turn in (?), kill, collect, fly, hearthstone, done (check) or in progress (»).
 - The zone picker, the skip dialog and the build banner use the same palette.
-- **Right-click a quest row** (a Completion row, a Next row or the current step) to open the world map's quest log on that quest: the map opens on the quest's zone with the quest selected. A chat line explains when it can't: the quest is not in your log, you are in combat, or the controller UI is on (open the log with your controller then).
+- **Right-click a quest row** (a Completion or Group row) to open the world map's quest log on that quest: the map opens on the quest's zone with the quest selected. A chat line explains when it can't: the quest is not in your log, you are in combat, or the controller UI is on (open the log with your controller then).
 - Available in English and French. The **Language** row in Settings › Display (Auto, English, Français) is saved account-wide; Auto follows the game client. A **Reload** button appears when a change needs a UI reload. Quest, NPC and zone names always follow the game client language.
 
 ### Guide arrow
 - **What it points to:** quest givers, quest items, objects and mob areas, with the distance and the quest name as white text under the arrow (plus the step for pick up, turn in, buy, craft or fish).
-- **Kill and collect objectives:** it walks a loop through the spawn points around the chosen area (up to 25 within 250 yards), nearest first, and moves on to the next waypoint within 25 yards. The loop repeats until the objective is done, in the Quest and Completion tabs. The map and minimap pins follow the current waypoint. It doesn't send you to a single spot.
+- **Kill and collect objectives:** it walks a loop through the spawn points around the chosen area (up to 25 within 250 yards), nearest first, and moves on to the next waypoint within 25 yards. The loop repeats until the objective is done. The map and minimap pins follow the current waypoint. It doesn't send you to a single spot.
 - **One-time spots:** when an objective has no more spots than its count needs (for example 8 buildings to blow up for 8 credits), a spot where the count went up within 60 yards of you is skipped until the quest leaves your log, also after a reload. If every spot is skipped while the objective is still open, they all come back.
-- **Many spawn locations:** it targets the closest group (in the Quest tab, the route's own group) and shows "+N other spots" for the rest, unless another group is on the way (see Targeting).
+- **Many spawn locations:** it targets the closest group and shows "+N other spots" for the rest, unless another group is on the way (see Targeting).
 - **Objectives:** it follows them in quest log order, honouring QuestieDB ordering hints.
 - **Moving it:** drag it with the left mouse button while it is unlocked (the default on a new character). The position is saved. Tick **Lock arrow** in Settings › Navigation (or `/mmq arrow lock`) to freeze it; a locked arrow lets clicks through. `/mmq arrow move` unlocks it. No frame is ever drawn around it. An unlocked arrow with no target stays hidden until you untick **Lock arrow** or use `/mmq arrow move`, which also shows everything again.
-- **Quest item button:** when the arrow's quest has a usable item in your bags (the item the quest giver hands you, then the items the quest requires), a square button with its icon, count, cooldown and tooltip appears to the right of the arrow. It goes away once the quest only needs turning in. Click it to use the item (on release). Works in the Quest and Completion tabs. It is movable on its own: click and drag the icon while the arrow is unlocked, out of combat; its position is saved per character. **Lock arrow** locks it too. A change asked for in combat (new item, lock) is applied when combat ends.
+- **Quest item button:** when the arrow's quest has a usable item in your bags (the item the quest giver hands you, then the items the quest requires), a square button with its icon, count, cooldown and tooltip appears to the right of the arrow. It goes away once the quest only needs turning in. Click it to use the item (on release). It is movable on its own: click and drag the icon while the arrow is unlocked, out of combat; its position is saved per character. **Lock arrow** locks it too. A change asked for in combat (new item, lock) is applied when combat ends.
 - **Corpse run:** while dead at your body the arrow hides, silently. Once you release as a ghost it points to your corpse, overriding every other target. If the corpse position is unknown it hides and says so once.
 - **Inside a dungeon:** the game gives addons no position there, so the arrow shows no direction. It shows the dungeon name and how many of its quests are complete ("The Deadmines: 1/3 quests, see the Group tab"). Once you are outside again, the guide picks up where it left off.
 - **When it hides:** in raids and battlegrounds, during flights, and when there is no target.
@@ -55,10 +54,10 @@
 
 ### Targeting
 - **Automatic by default:** the nearest useful step is chosen for you. That can be picking up a quest, an objective or a turn-in.
-- **Mobs on the way:** when a kill or collect objective has several spawn groups and the usual one is not on the way to any of the next 3 targets (Completion) or the next route steps shown (Quest), a group that is (at most 10 seconds out of the way, for example the same mobs at a cave with a quest item inside) is farmed instead, if it is at most 1 minute farther. Steps are not merged or reordered.
+- **Mobs on the way:** when a kill or collect objective has several spawn groups and the usual one is not on the way to any of the next 3 targets, a group that is (at most 10 seconds out of the way, for example the same mobs at a cave with a quest item inside) is farmed instead, if it is at most 1 minute farther. Steps are not merged or reordered.
 - **Pick up first (Completion):** when the arrow heads to an objective or turn-in area and a quest you can take has objectives in that same area, the arrow goes to its giver first if that costs at most 1 minute, so you only go there once. Not with a full quest log.
 - **Only quests you can take:** level, race, class, faction, prerequisites and exclusive quests are all taken into account.
-- **Travel:** the route goes through flight masters, boats, teleporters (for example Darnassus ⇄ Rut'theran) and your hearthstone when that is faster (the hearthstone only when it saves at least about 5 minutes, or 15 minutes in Completion). The arrow then says "Go to the flight master", "Take the boat", "Take the portal" or "Use Hearthstone". Once aboard a boat or zeppelin under way, it reads "On the boat" with no arrow or distance instead of sending you back to the dock.
+- **Travel:** the route goes through flight masters, boats, teleporters (for example Darnassus ⇄ Rut'theran) and your hearthstone when that is faster (the hearthstone only when it saves at least about 15 minutes). The arrow then says "Go to the flight master", "Take the boat", "Take the portal" or "Use Hearthstone". Once aboard a boat or zeppelin under way, it reads "On the boat" with no arrow or distance instead of sending you back to the dock.
 - **Profession items are never farmed from mobs:** for herbs, ores, skins, fish, cloth and crafted goods a quest needs, the arrow goes to the herb or mining nodes (or the creatures to skin) when you have the gathering profession, reads "Craft X ×N" or "Fish X ×N" and moves on to the next target when you have the crafting profession or Fishing (a pinned quest keeps it: the arrow then shows only that label), and otherwise reads "Buy X ×N at the Auction House" and points to the nearest auctioneer of your faction. With no auctioneer reachable, the step keeps its quest objective and a chat line says so once. Other trade goods (mob meat, hearts, eyes...) are farmed as before. Professions are read from your known spells; the level is not checked.
 - **Items in your bank come first:** when a quest item you still need is in your bank (any item, not only profession goods), the arrow reads "Withdraw X ×N from the bank" and points to the nearest banker of your faction. N is what you still need, capped by what the bank holds. Once the items are in your bags, the usual step (Auction House, gathering, crafting or farming) covers only what is still missing. With no bank reachable, the step keeps its quest objective and a chat line says so once.
 - **Travel times:** walking or mount speed is assumed from your level: on foot below 40, mount at 40, epic mount at 60.
@@ -78,7 +77,7 @@
 - **Click a row to focus that quest:** the arrow targets it until you turn it in or click the row again (or **Pinned · ×**).
 - Progress counters for the zone and in total. They count the quests Completion can suggest you, at any level: quests of your race and class, without repeatable quests, quests that need a reputation, a profession or a spell, and quests blocked on Forever. Once you do one of two mutually exclusive quests, the other leaves the count, so a zone can reach 100%.
 - **Grey** and **Elite** filters. Quests you can't take yet are never shown.
-- Repeatable quests and holiday or event quests (Darkmoon Faire, Winter Veil, Lunar Festival...) are never suggested, in Completion or in the route. At max level, cloth donation quests are hidden too.
+- Repeatable quests and holiday or event quests (Darkmoon Faire, Winter Veil, Lunar Festival...) are never suggested. At max level, cloth donation quests are hidden too.
 
 ### Access tab
 - Lists what your faction has to unlock (26 entries in total: 21 for the Alliance, 20 for the Horde) in three collapsible sections (**Raids**, **Keys**, **Misc**), each header showing done / total. Dungeons that need no key are not listed.
@@ -87,8 +86,7 @@
 - **Click to focus:** expanding an entry focuses its first unfinished quest, collapsing it or expanding another entry releases the focus; click a quest step to focus or release it. The focused name is shown in gold.
 - **Steps:** quests (names from the game client), items, "Reach level N", Kill / Talk to / Use with the NPC or object name, reputation and profession steps.
 - **Progress:** quests turned in or in your log, items in your bags with their count, level and reputation earned. A step that can't be checked counts as done once a later step is.
-- **Track in route:** tick it to insert the entry's quests into your route at the cheapest spot, without duplicates.
-- **Not open yet:** Molten Core is greyed out and can't be selected, focused or tracked, because it is not open on WoW: Forever yet. Its attunement is kept out of the route and the Completion list, and hovering the entry says why. The status is re-checked against Blizzard's notes after the December 9 raid opening.
+- **Not open yet:** Molten Core is greyed out and can't be selected or focused, because it is not open on WoW: Forever yet. Its attunement is kept out of the Completion list, and hovering the entry says why. The status is re-checked against Blizzard's notes after the December 9 raid opening.
 - The list scrolls with the mouse wheel. Entry names follow MinMaxQuest's language (English, French); quest, NPC, object and item names follow the game client.
 - Data comes from the [Attune](https://warcraftratings.com) addon, cross-checked and completed with QuestieDB; door keys are checked against cmangos classic-db and the game's lock data (see Credits).
 
@@ -104,31 +102,6 @@
 - **OpenMap card (optional):** with OpenMap installed, its dungeon card gets a MinMaxQuest section that lists the quests and objectives of the dungeon you are in.
 - Click a quest to focus or release it, right-click to open it in the quest log. Both sections collapse and the list scrolls with the mouse wheel.
 - Group finder activities come from the game's GroupFinderActivity data (wago.tools, dated, see Data and safety).
-
-### Quest tab
-- Precomputed routes from level 1 to 60, by faction and starting zone. The arrow follows your current route step.
-- **Quests first:** a route only grinds when no quest nearby is worth more than killing mobs. A short quest counts with the follow-ups it unlocks (a delivery that opens a big report). Quests 5 or more levels above you (red) are never routed, and a quest whose item drops from an elite counts as an elite quest.
-- **Path order in a zone:** pick-ups, objectives and turn-ins follow one nearest-first path through the zone instead of separate passes, and an unknown flight path is learned on the way.
-- **Deliveries are carried:** a quest turned in or done in another zone stays in your log and is handed in when the route goes there, instead of an extra round trip.
-- Sections: **Current step** and **Next** with step icons, then **Dungeons** as a collapsible section.
-- **Current step:** what to do now, with the objective progress (for example 6/10) and a **Skip** button.
-- **Next:** the following step with its distance, plus the two steps after it.
-- **Click a Next row to focus its quest** (the arrow targets it, shown in gold); click it again, or the current step, to go back to the route.
-- **Footer:** your level, the step number out of the route total, and the estimated time left.
-- **Variants** (Settings › Route): include elite quests, include dungeons, and a max quest level (only quests at least X levels below yours, off by default).
-- **Quests started by a looted item** (a book, a letter, a rare mob's trophy) are routed when worth it: the step reads "loot X to start it" and the arrow loops through the mobs or objects that drop it. Drop rates come from QuestieDB, else the cmangos loot tables (an assumed rate when unknown), and kills made on the same mobs for other quests count toward the drop, so the loot step comes after them. Drops that would take more than about 40 kills (below 4 %), and items dropped by rare mobs, are left out. The step is done once the quest is in your log.
-- **Escort and explore quests** are routed when worth it: the objective step points to where the escort ends or the spot to find (from QuestieDB), counted as about 2 minutes plus the walk there.
-- **Done steps are skipped:** quests you already did or turned in never show up.
-- **Closer steps first:** when the current step is more than 2 minutes away and one of the next 15 steps is at least 1 minute closer, or when the current step can't be done yet (level too low, quest log full, quest objectives not done for a turn-in), the arrow points to that closer step. When the current step is near, a pick-up, objective or turn-in among the next 15 steps that is closer and on the way (at most 10 seconds out of the way) goes first, so a turn-in next to you or the mobs you stand among are not left for later. Kill and collect objectives count from their spawn nearest to you. The current step stays the same and the route picks up again once it is done.
-- **Off-route banner:** if your level is far from what the route expects, a banner says so and a **Re-sync** button puts you back on the right step.
-- **Steps your character can't do** (wrong race or class, exclusive quest already taken, missing prerequisite) are removed, with a single chat line saying how many.
-- **Skipped travel and grind steps** stay skipped: `/mmq unskip` only brings back quests.
-- **Access entries:** tracked Access tab entries have their quests inserted into the route.
-- **Dungeons:** a named list with one checkbox per dungeon that has a return trip. Tick one to add its return trip to the route. All are unticked by default.
-- **Active mode:** the arrow follows whichever of the Quest or Completion tabs you opened last.
-- **Dungeons** is a section you open with a click, closed by default. Variants, auto-fly, the Blizzard map waypoint and the arrow lock are in the Settings panel, also reachable at the maximum level.
-- **At the maximum level** the Quest tab is hidden: the window opens on Completion instead.
-- If the route files are missing or can't be read, a message says so and offers a button to open the Completion tab.
 
 ### Quest log pin
 - A small pin button next to each quest in the Blizzard quest log.
@@ -190,6 +163,7 @@
 
 ## Roadmap
 
+- **Quest tab** (precomputed level 1-60 routes with dungeon return trips): turned off while the routes are reworked.
 - Daily data refresh and automatic releases.
 - Class quests are not planned for now.
 

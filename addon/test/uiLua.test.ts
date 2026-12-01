@@ -20,8 +20,8 @@ GetBuildInfo = function() return "1.60.1", "71139", "Nov 1 2026", 16001 end
 date = function() return "2026-11-27" end
 `;
 
-async function ui(setup = "") {
-  const s = await loggedIn(UI_FAKES + setup);
+async function ui(setup = "", questMode = true) {
+  const s = await loggedIn(UI_FAKES + setup, questMode);
   const click = (name: string) => s.run(`scripts["${name}.OnClick"](nil, "LeftButton")`);
   const texts = async () => (await s.calls()).filter((c) => c.startsWith("font|SetText|")).map((c) => c.slice(13));
   const last = async (prefix: string) => (await s.calls()).filter((c) => c.startsWith(prefix)).pop();
@@ -292,8 +292,8 @@ const RAID_ROW = `MinMaxQuestAccessRow${2 + RAID_AT}`;
 const RAID_ITEM = visibleSteps(RAID, 1).find((step) => step.kind === "item")?.ref ?? 0;
 const RAID_QUEST = visibleSteps(RAID, 1).find((step) => step.kind === "quest" || step.kind === "pickUp")?.ref ?? 0;
 
-async function accessTab(setup = "") {
-  const s = await ui(setup);
+async function accessTab(setup = "", questMode = true) {
+  const s = await ui(setup, questMode);
   await s.cmd("");
   await s.click("MinMaxQuestTabaccess");
   return s;
@@ -375,6 +375,20 @@ it("scrolls the access list without creating frames", async () => {
     expect(await created()).toBe(before);
     expect(await s.run(`return scripts["MinMaxQuestAccessRow${ROW_POOL + 1}.OnClick"] == nil`)).toBe(true);
     expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("hides Track in route and the footer with quest mode off", async () => {
+  const s = await accessTab(QUEST_MODE, false);
+  const track = `MinMaxQuestAccessRow${2 + RAID_AT + visibleSteps(RAID, 1).length + 1}Track`;
+  try {
+    await s.click("MinMaxQuestAccessRow1");
+    await s.click(RAID_ROW);
+    expect(await s.visibilityOf(track)).toBe(`${track}|Hide`);
+    const texts = await s.texts();
+    expect(texts.some((line) => line.startsWith("Active mode"))).toBe(false);
   } finally {
     s.close();
   }
@@ -558,6 +572,23 @@ it("opens the settings panel left of the window with the gear and closes it with
     await s.click(`${SETTINGS_PANEL}Close`);
     expect(await shown()).toBe(false);
     expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("opens on Completion without the Quest tab or route settings with quest mode off", async () => {
+  const s = await ui(QUEST_MODE, false);
+  try {
+    await s.cmd("");
+    expect(await s.visibilityOf("MinMaxQuestTabquest")).toBe("MinMaxQuestTabquest|Hide");
+    expect(await s.run("local d = MinMaxQuestCharDB; return d.tab .. '|' .. d.activeMode")).toBe("completion|completion");
+    await s.click("MinMaxQuestTabquest");
+    expect(await s.run("return MinMaxQuestCharDB.tab")).toBe("completion");
+    await s.click("MinMaxQuestGear");
+    expect(await s.visibilityOf("MinMaxQuestGap0")).toBe("MinMaxQuestGap0|Show");
+    expect(await s.visibilityOf("MinMaxQuestRouteElites")).toBeUndefined();
+    expect(await s.visibilityOf("MinMaxQuestRouteDungeons")).toBeUndefined();
   } finally {
     s.close();
   }

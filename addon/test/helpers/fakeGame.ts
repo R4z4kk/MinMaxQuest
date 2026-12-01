@@ -216,10 +216,12 @@ quests[33] = { name = "Wolves Across the Border", questLevel = 2, requiredLevel 
 quests[5261] = { name = "Eagan Peltskinner", questLevel = 1, requiredLevel = 1, startedBy = { { 196 } } }
 `;
 
-export async function session(setup = "") {
+// Quest mode is off in the shipped addon; most tests cover it on.
+export async function session(setup = "", questMode = true) {
   const lua = await createLuaWithWowStubs();
   await lua.doString(GAME_FAKES + setup);
   await lua.doString(readFileSync("build/MinMaxQuest.lua", "utf8"));
+  await lua.doString(`MinMaxQuest.features.questMode = ${questMode}`);
   return {
     cmd: (command: string) => lua.doString(`SlashCmdList.MMQ("${command}")`),
     tick: () => lua.doString("ticker()"),
@@ -235,8 +237,8 @@ export async function session(setup = "") {
   };
 }
 
-export async function loggedIn(setup = "") {
-  const s = await session(setup);
+export async function loggedIn(setup = "", questMode = true) {
+  const s = await session(setup, questMode);
   await s.event(`"PLAYER_LOGIN"`);
   await s.event(`"PLAYER_ENTERING_WORLD"`);
   await s.tick();
