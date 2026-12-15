@@ -28,7 +28,7 @@ const player = (overrides: Partial<PlayerQuestState> = {}): PlayerQuestState => 
 });
 
 const opts = (overrides: Partial<CompletionOptions> = {}): CompletionOptions => ({
-  mode: "proximity", zoneAreaId: null, showTrivial: true, showElite: true, minLevelGap: null, pinnedQuestId: null, maxLevel: 60,
+  mode: "proximity", zoneAreaId: null, showTrivial: true, showElite: true, showDungeon: true, minLevelGap: null, pinnedQuestId: null, maxLevel: 60,
   ...overrides,
 });
 
@@ -168,6 +168,15 @@ describe("selectTargets", () => {
     const positions: Positions = { "1:accept:null": [at(1)] };
     expect(selectTargets(input([elite], positions), opts({ showElite: false }))).toEqual([]);
     expect(selectTargets(input([elite], positions), opts())[0].elite).toBe(true);
+  });
+
+  it("filters dungeon quests when showDungeon is false", () => {
+    const dungeon = quest({ id: 1, zoneAreaId: 1581 });
+    const outdoor = quest({ id: 2, zoneAreaId: 12 });
+    const positions: Positions = { "1:accept:null": [at(1)], "2:accept:null": [at(2)] };
+    const scoped = input([dungeon, outdoor], positions, { isDungeonArea: (areaId) => areaId === 1581 });
+    expect(selectTargets(scoped, opts({ showDungeon: false })).map((target) => target.questId)).toEqual([2]);
+    expect(selectTargets(scoped, opts()).map((target) => target.questId).sort()).toEqual([1, 2]);
   });
 
   it("applies minLevelGap to accept targets only", () => {

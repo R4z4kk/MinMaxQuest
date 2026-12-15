@@ -106,10 +106,10 @@ describe("routing caches", () => {
 });
 
 describe("routing proximity perimeter", () => {
-  const withMaps = (nearby: Set<number>, zones: Record<number, number> = {}) => {
+  const withMaps = (nearby: Set<number>, zones: Record<number, number> = {}, dungeons = new Set<number>()) => {
     const db = loadCharDb(null);
     const local: QuestRepository = { ...repo, uiMapIdForArea: (areaId) => (areaId === 12 ? 100 : 200) };
-    const scope = { maps: () => nearby, zoneOf: (id: number) => zones[id] ?? id };
+    const scope = { maps: () => nearby, zoneOf: (id: number) => zones[id] ?? id, isDungeon: (id: number) => dungeons.has(id) };
     return { db, routing: createRouting(local, db, (q) => [at(q.id * 70)], NO_TRAVEL, scope) };
   };
 
@@ -130,6 +130,13 @@ describe("routing proximity perimeter", () => {
     expect(kept.map((t) => t.questId)).toEqual([1, 2, 3]);
     const dropped = withMaps(new Set([100]), { 200: 300 }).routing.completion(snapshot(at(0)));
     expect(dropped.map((t) => t.questId)).toEqual([1, 2]);
+  });
+
+  it("shows dungeon quests only when the route includes dungeons", () => {
+    const { db, routing } = withMaps(new Set([100]), { 200: 100 }, new Set([200]));
+    expect(routing.completion(snapshot(at(0))).map((t) => t.questId)).toEqual([1, 2]);
+    db.routeDungeons = true;
+    expect(routing.completion(snapshot(at(0))).map((t) => t.questId)).toEqual([1, 2, 3]);
   });
 });
 

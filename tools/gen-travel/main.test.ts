@@ -5,6 +5,7 @@ import { generateTravel } from "./main";
 
 const VENDOR_DIR = "vendor/shortest-path-forever";
 
+// Parses the whole vendored Shortest Path Forever data: about 4 s locally, over the 5 s default on CI runners.
 it("maps the vendored Shortest Path Forever data", async () => {
   const data = await generateTravel(VENDOR_DIR);
   const taxiSource = readFileSync(join(VENDOR_DIR, "Taxi.lua"), "utf8");
@@ -24,7 +25,7 @@ it("maps the vendored Shortest Path Forever data", async () => {
   expect(data.taxiNodes.every((node) => continents.has(node.pos.continent))).toBe(true);
   const nodeIds = new Set(data.taxiNodes.map((node) => node.id));
   expect(data.taxiEdges.every((edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to))).toBe(true);
-});
+}, 30_000);
 
 it("derives faction and directed boat legs", async () => {
   const data = await generateTravel(VENDOR_DIR);

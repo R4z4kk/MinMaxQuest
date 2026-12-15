@@ -59,6 +59,7 @@ export interface CompletionOptions {
   zoneAreaId: number | null;
   showTrivial: boolean;
   showElite: boolean;
+  showDungeon: boolean;
   minLevelGap: number | null;
   pinnedQuestId: number | null;
   maxLevel: number;
@@ -80,6 +81,7 @@ export interface CompletionInput {
   // Player position: objectives with very many spawns only cluster the nearest ones.
   origin?: WorldPos | null;
   uiMapOf?: (zoneAreaId: number) => number | null;
+  isDungeonArea?: (zoneAreaId: number) => boolean;
   penaltyOf?: (p: WorldPos) => number;
   planFor?: PlanFor;
   usedSpots?: UsedSpots;
@@ -203,6 +205,7 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
       if (entry == null && !pinned) continue;
     } else if (!pinned) {
       if (!opts.showElite && q.isElite) continue;
+      if (!opts.showDungeon && q.zoneAreaId != null && input.isDungeonArea?.(q.zoneAreaId) === true) continue;
       if (!opts.showTrivial && trivial) continue;
       if (opts.mode === "proximity" && opts.nearbyMaps != null && !inNearbyMaps(q, opts.nearbyMaps, input.uiMapOf)) continue;
       if (opts.mode === "zone" && (opts.zoneAreaId == null || q.zoneAreaId !== opts.zoneAreaId)) continue;

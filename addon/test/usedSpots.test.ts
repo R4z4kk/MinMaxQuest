@@ -119,7 +119,7 @@ describe("quest 6041 in the engine", () => {
               clusters,
               usedSpots: db.usedSpots,
             },
-            { mode: "log", zoneAreaId: null, showTrivial: true, showElite: true, minLevelGap: null, pinnedQuestId: null, maxLevel: 60 },
+            { mode: "log", zoneAreaId: null, showTrivial: true, showElite: true, showDungeon: true, minLevelGap: null, pinnedQuestId: null, maxLevel: 60 },
           ),
         route: () => null,
         firstHop: () => null,

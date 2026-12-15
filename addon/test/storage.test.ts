@@ -38,7 +38,7 @@ describe("loadCharDb", () => {
       pinnedQuestId: 99,
       expandedChain: "chain",
       hearthPos: { continent: 1, x: 5, y: 6 },
-      completion: { mode: "zone", zoneAreaId: 12, showTrivial: false, showElite: true },
+      completion: { mode: "zone", zoneAreaId: 12, showTrivial: false },
     };
     const db = loadCharDb(saved);
     expect(db.window).toEqual({ x: 1, y: 2 });

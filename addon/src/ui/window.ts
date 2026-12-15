@@ -25,7 +25,7 @@ export interface WindowApi extends Scalable {
   syncQuestTab(): void;
 }
 
-const TAB_ORDER: TabId[] = ["quest", "access", "completion", "group"];
+const TAB_ORDER: TabId[] = ["quest", "completion", "access", "group"];
 const TAB_LABEL: Record<TabId, L10nKey> = { quest: "tabQuest", access: "tabAccess", completion: "tabCompletion", group: "tabGroup" };
 const HEADER_HEIGHT = 26;
 export const TAB_HEIGHT = 24;

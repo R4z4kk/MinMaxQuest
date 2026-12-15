@@ -1,4 +1,5 @@
 import { guard } from "../core/report";
+import { coverRow } from "../questlog/questLogButton";
 
 export type Color = [number, number, number, number];
 
@@ -238,11 +239,13 @@ export function onClick(frame: WowFrame, handler: () => void): void {
   });
 }
 
-export function onRowClick(frame: WowFrame, left: () => void, right: () => void): void {
+// right returns the quest whose log it opened, if any: out of combat a secure button covering the row then shows its details.
+export function onRowClick(frame: WowFrame, left: () => void, right: () => number | null): void {
   frame.RegisterForClicks("LeftButtonUp", "RightButtonUp");
   frame.SetScript("OnClick", (_, mouse) => {
     guard(UI_FEATURE, mouse === "RightButton" ? right : left);
   });
+  frame.SetScript("OnEnter", () => coverRow(frame, left, right));
 }
 
 export interface Button {

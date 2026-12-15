@@ -75,6 +75,14 @@ export const SETTINGS: Setting[] = [
     },
   },
   {
+    id: "ShowGrey", section: "route", label: "showGrey", kind: "toggle",
+    get: (ctx) => ctx.db.completion.showTrivial,
+    set(ctx, on) {
+      ctx.db.completion.showTrivial = on;
+      ctx.refreshTargets();
+    },
+  },
+  {
     id: "Gap", section: "route", label: "maxQuestLevel", kind: "choice",
     choices: [{ value: 0, caption: () => t("off") }, { value: 1, caption: fixed("-1") }, { value: 2, caption: fixed("-2") }, { value: 3, caption: fixed("-3") }],
     get: (ctx) => ctx.db.minLevelGap ?? 0,

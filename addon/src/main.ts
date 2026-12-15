@@ -318,6 +318,7 @@ function start(): Game | null {
   const routing = createRouting(repo, charDb, positionsFor, TRAVEL, {
     maps: () => neighbours.around(C_Map.GetBestMapForUnit("player")),
     zoneOf: (uiMapId) => neighbours.zoneOf(uiMapId),
+    isDungeon: (uiMapId) => C_Map.GetMapInfo(uiMapId)?.mapType === Enum.UIMapType.Dungeon,
   }, planFor);
   const spf = createSpf({
     api: () => readSpfApi(),
