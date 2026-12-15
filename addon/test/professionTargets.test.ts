@@ -44,7 +44,7 @@ function input(q: QuestInfo, positions: Record<string, WorldPos[]>, over: Partia
   };
 }
 
-const opts = { mode: "log" as const, zoneAreaId: null, showTrivial: true, showElite: true, minLevelGap: null, pinnedQuestId: null, maxLevel: 60 };
+const opts = { mode: "log" as const, zoneAreaId: null, showTrivial: true, showElite: true, showDungeon: true, minLevelGap: null, pinnedQuestId: null, maxLevel: 60 };
 
 beforeAll(() => setLocale("enUS"));
 

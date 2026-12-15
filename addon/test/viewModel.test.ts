@@ -236,7 +236,7 @@ describe("completion header and footer", () => {
   ]);
 
   it("follows the player's zone in zone mode and keeps the last one when it is unknown", () => {
-    const completion = { mode: "zone" as const, zoneAreaId: 14, showTrivial: true, showElite: true };
+    const completion = { mode: "zone" as const, zoneAreaId: 14, showTrivial: true };
     expect(focusZone(completion, 12)).toBe(true);
     expect(completion.zoneAreaId).toBe(12);
     expect(focusZone(completion, 12)).toBe(false);

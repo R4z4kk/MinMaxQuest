@@ -11,27 +11,29 @@ function questMap(questId: number): number | null {
   return uiMapId != null && uiMapId !== 0 ? uiMapId : null;
 }
 
-export function openQuestLog(questId: number, inLog: boolean, label: string): void {
+// True once the quest is selected and its map asked to open.
+export function openQuestLog(questId: number, inLog: boolean, label: string): boolean {
   if (!inLog) {
     say(t("notInLog").replace("{quest}", label));
-    return;
+    return false;
   }
   const gamepad = InputUtil?.IsGamepadUIEnabled;
   if (gamepad != null && gamepad()) {
     say(t("logGamepad"));
-    return;
+    return false;
   }
   if (InCombatLockdown()) {
     say(t("logInCombat"));
-    return;
+    return false;
   }
   const select = C_QuestLog.SetSelectedQuest;
   const open = C_Map.OpenWorldMap;
   const uiMapId = questMap(questId);
   if (select == null || open == null || uiMapId == null) {
     say(t("logUnavailable"));
-    return;
+    return false;
   }
   select(questId);
   open(uiMapId);
+  return true;
 }

@@ -8,7 +8,7 @@ import { zoneTotals, type ZoneProgress } from "../targets/completion";
 import { playerZone, zoneEntries, type ZoneIndex } from "./maps";
 import { confirmSkip } from "./skipDialog";
 import {
-  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, hline, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
+  bar, button, COLOR, createKindIcon, createSectionHeader, GLYPH, hline, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
   WINDOW_WIDTH, type KindIcon, type SectionHeader,
 } from "./theme";
 import { CONTENT_TOP, createTabButton, placeTabs, TAB_HEIGHT, type TabButton, type TabView } from "./window";
@@ -38,8 +38,9 @@ const DETAIL_Y = -42;
 const STEP_TEXT_X = PAD + 22;
 const SKIP_ROOM = 50;
 const LIST_TOP = -84;
-const FILTER_Y = -BODY_HEIGHT + 46;
-const SLOTS = Math.floor((LIST_TOP - FILTER_Y - 4) / LINE_HEIGHT);
+const FOOTER_Y = -BODY_HEIGHT + 24;
+const FOOTER_LINE_Y = FOOTER_Y + 8;
+const SLOTS = Math.floor((LIST_TOP - FOOTER_LINE_Y - 4) / LINE_HEIGHT);
 const ICON_X = PAD;
 const LEVEL_X = PAD + 22;
 const NAME_X = PAD + 44;
@@ -81,8 +82,9 @@ export function togglePin(engine: Engine, db: CharDb, questId: number): void {
   engine.pin(db.pinnedQuestId === questId ? null : questId);
 }
 
-export function openInLog(engine: Engine, repo: QuestRepository, questId: number): void {
-  openQuestLog(questId, engine.snapshot()?.state.inLog.has(questId) ?? false, questLabel(questId, repo.get(questId)));
+// The quest, once its log is opening; null when it could not.
+export function openInLog(engine: Engine, repo: QuestRepository, questId: number): number | null {
+  return openQuestLog(questId, engine.snapshot()?.state.inLog.has(questId) ?? false, questLabel(questId, repo.get(questId))) ? questId : null;
 }
 
 function paintLine(line: Line, data: CompletionLine | null): void {
@@ -237,26 +239,12 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
           togglePin(engine, db, line.questId);
           draw();
         },
-        () => {
-          if (line.questId != null) openInLog(engine, repo, line.questId);
-        },
+        () => (line.questId == null ? null : openInLog(engine, repo, line.questId)),
       );
       paintLine(line, null);
       lines.push(line);
     }
-    const filterY = FILTER_Y;
-    hline(parent, filterY + 6);
-    const show = at(text(parent, SIZE.small, COLOR.sub), parent, filterY);
-    show.SetText(t("showFilters"));
-    const toggle = (key: "showTrivial" | "showElite") => () => {
-      db.completion[key] = !db.completion[key];
-      applyOptions();
-    };
-    const grey = checkbox(parent, "MinMaxQuestFilterGrey", t("filterGrey"), toggle("showTrivial"));
-    grey.frame.SetPoint("LEFT", show, "RIGHT", 8, 0);
-    const elite = checkbox(parent, "MinMaxQuestFilterElite", t("filterElite"), toggle("showElite"));
-    elite.frame.SetPoint("LEFT", grey.frame, "RIGHT", 10, 0);
-    hline(parent, filterY - 14);
+    hline(parent, FOOTER_LINE_Y);
     const w = {
       parent,
       zoneName: at(text(parent, SIZE.body, COLOR.text), parent, -9),
@@ -274,10 +262,8 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
       skip,
       empty,
       lines,
-      grey,
-      elite,
-      continent: at(text(parent, SIZE.small, COLOR.sub), parent, filterY - 22),
-      total: at(text(parent, SIZE.small, COLOR.accent, "RIGHT"), parent, filterY - 22, true),
+      continent: at(text(parent, SIZE.small, COLOR.sub), parent, FOOTER_Y),
+      total: at(text(parent, SIZE.small, COLOR.accent, "RIGHT"), parent, FOOTER_Y, true),
     };
     w.logCount.SetPoint("TOP", parent, "TOP", 0, LOG_COUNT_Y);
     w.stepIcon.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, STEP_Y);
@@ -330,8 +316,6 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     showIf(w.skip.frame, engine.current() != null);
     w.empty.SetText(lines.length === 0 ? t("noTarget") : "");
     w.lines.forEach((line, i) => paintLine(line, lines[i] ?? null));
-    w.grey.set(options.showTrivial);
-    w.elite.set(options.showElite);
     const footer = footerTexts(totals, zoneId, index);
     w.continent.SetText(footer.continent);
     w.total.SetText(footer.total);

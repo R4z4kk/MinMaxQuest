@@ -26,6 +26,7 @@ import type { PlanFor } from "./professions";
 export interface NearbyScope {
   maps(): Set<number>;
   zoneOf(uiMapId: number): number | null;
+  isDungeon(uiMapId: number): boolean;
 }
 
 export interface Routing {
@@ -70,6 +71,16 @@ export function createRouting(
   let builtFor = "";
   let solved: { plan: TravelPlan; graph: TravelGraph; ctx: TravelContext; snap: PlayerSnapshot } | null = null;
   const clusters = new Map<string, SpawnCluster[]>();
+  const dungeonAreas = new Map<number, boolean>();
+  const isDungeonArea = (areaId: number): boolean => {
+    let known = dungeonAreas.get(areaId);
+    if (known == null) {
+      const uiMapId = repo.uiMapIdForArea(areaId);
+      known = uiMapId != null && nearby != null && nearby.isDungeon(uiMapId);
+      dungeonAreas.set(areaId, known);
+    }
+    return known;
+  };
 
   const allQuests = (): QuestInfo[] => {
     if (quests == null) {
@@ -121,7 +132,7 @@ export function createRouting(
     completion(snap) {
       const current = solve(snap);
       if (current == null) return [];
-      const { mode, zoneAreaId, showTrivial, showElite } = db.completion;
+      const { mode, zoneAreaId, showTrivial } = db.completion;
       return selectTargets(
         {
           quests: allQuests(),
@@ -138,11 +149,12 @@ export function createRouting(
             const uiMapId = repo.uiMapIdForArea(areaId);
             return uiMapId == null || nearby == null ? uiMapId : nearby.zoneOf(uiMapId);
           },
+          isDungeonArea,
           penaltyOf: (p) => hearthPenaltyOf(current.plan, current.graph, p, current.ctx),
           ...(planFor != null ? { planFor } : {}),
         },
         {
-          mode, zoneAreaId, showTrivial, showElite, minLevelGap: db.minLevelGap, pinnedQuestId: db.pinnedQuestId, maxLevel: snap.maxLevel,
+          mode, zoneAreaId, showTrivial, showElite: db.routeElites, showDungeon: db.routeDungeons, minLevelGap: db.minLevelGap, pinnedQuestId: db.pinnedQuestId, maxLevel: snap.maxLevel,
           ...(mode === "proximity" && nearby != null ? { nearbyMaps: nearby.maps() } : {}),
         },
       );

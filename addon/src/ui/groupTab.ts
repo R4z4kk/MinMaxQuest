@@ -139,18 +139,20 @@ export function createGroupTab(deps: GroupDeps): TabView {
     }
   };
 
-  const clickRow = (row: Row, right: boolean): void => {
+  // The quest whose log it opened, if any.
+  const clickRow = (row: Row, right: boolean): number | null => {
     const line = row.line;
-    if (line == null || line.kind === "dungeon" || line.kind === "objective") return;
+    if (line == null || line.kind === "dungeon" || line.kind === "objective") return null;
     if (line.kind === "section") {
       if (open.has(line.section)) open.delete(line.section);
       else open.add(line.section);
       draw();
-    } else if (right) openInLog(engine, repo, line.quest.questId);
-    else {
-      togglePin(engine, db, line.quest.questId);
-      draw();
+      return null;
     }
+    if (right) return openInLog(engine, repo, line.quest.questId);
+    togglePin(engine, db, line.quest.questId);
+    draw();
+    return null;
   };
 
   const hoverFind = (row: Row): void => {
@@ -202,7 +204,9 @@ export function createGroupTab(deps: GroupDeps): TabView {
     );
     map.frame.SetScript("OnLeave", () => guard(UI_FEATURE, () => GameTooltip.Hide()));
     const row: Row = { frame, left, header, find, map, line: null };
-    onRowClick(frame, () => clickRow(row, false), () => clickRow(row, true));
+    onRowClick(frame, () => {
+      clickRow(row, false);
+    }, () => clickRow(row, true));
     onWheel(frame);
     return row;
   };

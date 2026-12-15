@@ -23,7 +23,6 @@ export interface CharDb {
     mode: "proximity" | "zone" | "log";
     zoneAreaId: number | null;
     showTrivial: boolean;
-    showElite: boolean;
   };
   minLevelGap: number | null;
   routeElites: boolean;
@@ -59,7 +58,7 @@ export const CHAR_DEFAULTS: CharDb = {
   arrow: null,
   itemButton: null,
   hidden: false,
-  completion: { mode: "proximity", zoneAreaId: null, showTrivial: true, showElite: true },
+  completion: { mode: "proximity", zoneAreaId: null, showTrivial: true },
   minLevelGap: null,
   routeElites: false,
   routeDungeons: false,

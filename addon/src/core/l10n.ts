@@ -45,9 +45,7 @@ export type L10nKey =
   | "modeLog"
   | "questsCount"
   | "percent"
-  | "showFilters"
-  | "filterGrey"
-  | "filterElite"
+  | "showGrey"
   | "eliteTag"
   | "totalProgress"
   | "pinnedTag"
@@ -207,9 +205,7 @@ const EN: Record<L10nKey, string> = {
   modeLog: "Log",
   questsCount: "{done} / {total} quests",
   percent: "{p}%",
-  showFilters: "Show:",
-  filterGrey: "Grey",
-  filterElite: "Elite",
+  showGrey: "Show grey quests",
   eliteTag: "Elite",
   totalProgress: "Total · {count}",
   pinnedTag: "Pinned",
@@ -370,9 +366,7 @@ const FR: Record<L10nKey, string> = {
   modeLog: "Journal",
   questsCount: "{done} / {total} quêtes",
   percent: "{p} %",
-  showFilters: "Afficher :",
-  filterGrey: "Grises",
-  filterElite: "Élites",
+  showGrey: "Afficher les quêtes grises",
   eliteTag: "Élite",
   totalProgress: "Total · {count}",
   pinnedTag: "Épinglée",

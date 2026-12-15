@@ -40,7 +40,7 @@ it("toggles the window with /mmq and opens the Quest tab by default", async () =
     const texts = await s.texts();
     expect(texts).toContain("MinMaxQuest");
     expect(texts.slice(texts.indexOf("MinMaxQuest"), texts.indexOf("MinMaxQuest") + 4)).toEqual([
-      "MinMaxQuest", "Quest", "Access", "Completion",
+      "MinMaxQuest", "Quest", "Completion", "Access",
     ]);
     expect(texts).toContain("Routes not installed - use Completion meanwhile");
     await s.cmd("");
@@ -167,7 +167,7 @@ it("shows a notice instead of the tabs when QuestieDB is unusable", async () => 
 
 it("switches Completion modes with sub-tabs, picks a zone, filters and unpins from the window", async () => {
   const s = await ui();
-  const completion = () => s.run("local c = MinMaxQuestCharDB.completion; return { c.mode, c.zoneAreaId or 0, c.showTrivial, c.showElite }");
+  const completion = () => s.run("local c = MinMaxQuestCharDB.completion; return { c.mode, c.zoneAreaId or 0, c.showTrivial }");
   const lit = async () => {
     const out: string[] = [];
     for (const mode of ["proximity", "zone", "log"]) {
@@ -183,24 +183,25 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
     await s.click("MinMaxQuestTabcompletion");
     expect(await lit()).toEqual(["proximity"]);
     await s.click("MinMaxQuestCompletionTabzone");
-    expect(await completion()).toEqual(["zone", 12, true, true]);
+    expect(await completion()).toEqual(["zone", 12, true]);
     expect(await lit()).toEqual(["zone"]);
     await s.click("MinMaxQuestCompletionTablog");
-    expect(await completion()).toEqual(["log", 12, true, true]);
+    expect(await completion()).toEqual(["log", 12, true]);
     expect(await lit()).toEqual(["log"]);
     expect(await s.texts()).toContain("0 / 20");
     await s.click("MinMaxQuestCompletionTabproximity");
-    expect(await completion()).toEqual(["proximity", 12, true, true]);
+    expect(await completion()).toEqual(["proximity", 12, true]);
     expect(await lit()).toEqual(["proximity"]);
-    await s.click("MinMaxQuestFilterGrey");
-    await s.click("MinMaxQuestFilterElite");
-    expect(await completion()).toEqual(["proximity", 12, false, false]);
+    await s.click("MinMaxQuestGear");
+    await s.click("MinMaxQuestShowGrey");
+    await s.click("MinMaxQuestGear");
+    expect(await completion()).toEqual(["proximity", 12, false]);
     await s.run("MinMaxQuestCharDB.completion.zoneAreaId = nil");
     await s.click("MinMaxQuestCompletionTabzone");
     await s.click("MinMaxQuestCompletionZone");
     expect(await s.texts()).toContain("Elwynn Forest");
     await s.click("MinMaxQuestZonePickerRow1");
-    expect(await completion()).toEqual(["zone", 12, false, false]);
+    expect(await completion()).toEqual(["zone", 12, false]);
     await s.cmd("pin 101");
     await s.click("MinMaxQuestCompletionUnpin");
     expect(await s.run("return MinMaxQuestCharDB.pinnedQuestId == nil")).toBe(true);
@@ -1748,6 +1749,80 @@ it("reports a client without the quest log APIs instead of failing", async () =>
     expect(await s.printed()).toBe("MinMaxQuest: this client can't open the quest log on a quest");
     await s.click(row);
     expect([100, 101]).toContain(await s.lineQuest());
+  } finally {
+    s.close();
+  }
+});
+
+const OVERLAY = "MinMaxQuestQuestLogButton";
+const TITLES = `
+named = function(name) return setmetatable({}, { __tostring = function() return name end }) end
+QuestLogQuests_GetQuestButton = function(id) return named("Title" .. id) end
+IsModifiedClick = function() return false end
+`;
+
+async function coveredLine(setup = "") {
+  const s = await completionTab(TITLES + setup);
+  const line = await s.questLine();
+  await s.run(`scripts["${line.row}.OnEnter"]()`);
+  const press = (mouse: string, down = false) => s.run(`scripts["${OVERLAY}.PreClick"](nil, "${mouse}", ${down})`);
+  const action = async () => [await s.last(`${OVERLAY}|SetAttribute|type|`), await s.last(`${OVERLAY}|SetAttribute|clickbutton|`)];
+  return { ...s, ...line, press, action };
+}
+
+it("shows a right-clicked quest's details through Blizzard's own title in the map's quest log", async () => {
+  const s = await coveredLine();
+  try {
+    expect(await s.run(`return templates.${OVERLAY}`)).toBe("SecureActionButtonTemplate");
+    const calls = await s.calls();
+    expect(calls).toContain(`${OVERLAY}|SetAttribute|useOnKeyDown|false`);
+    expect(calls.some((c) => c.startsWith(`${OVERLAY}|SetAllPoints|`))).toBe(true);
+    await s.press("RightButton", true);
+    expect(await s.opened()).toBe("");
+    await s.press("RightButton");
+    expect(await s.opened()).toBe(`select|${s.questId};map|${s.questId === 100 ? 1440 : 1429}`);
+    expect(await s.action()).toEqual([`${OVERLAY}|SetAttribute|type|click`, `${OVERLAY}|SetAttribute|clickbutton|Title${s.questId}`]);
+    await s.press("LeftButton");
+    expect(await s.action()).toEqual([`${OVERLAY}|SetAttribute|type|nil`, `${OVERLAY}|SetAttribute|clickbutton|nil`]);
+    expect(await s.lineQuest()).toBe(s.questId);
+  } finally {
+    s.close();
+  }
+});
+
+it("falls back to the quest's header in Blizzard's tracker, and clicks nothing without either", async () => {
+  const s = await coveredLine(`
+QuestLogQuests_GetQuestButton = function() return nil end
+headers = true
+QuestObjectiveTracker = { GetExistingBlock = function(self, id) if headers then return { HeaderButton = named("Header" .. id) } end end }
+CampaignQuestObjectiveTracker = { GetExistingBlock = function() return nil end }
+`);
+  try {
+    await s.press("RightButton");
+    expect(await s.action()).toEqual([`${OVERLAY}|SetAttribute|type|click`, `${OVERLAY}|SetAttribute|clickbutton|Header${s.questId}`]);
+    await s.run("headers = false");
+    await s.press("RightButton");
+    expect(await s.action()).toEqual([`${OVERLAY}|SetAttribute|type|nil`, `${OVERLAY}|SetAttribute|clickbutton|nil`]);
+  } finally {
+    s.close();
+  }
+});
+
+it("keeps the secure button off rows in combat and leaves the row's own chat line for a quest outside the log", async () => {
+  const s = await completionTab(TITLES + "inCombat = true");
+  try {
+    const { row } = await s.questLine();
+    await s.run(`scripts["${row}.OnEnter"]()`);
+    expect(await s.run(`return templates.${OVERLAY} == nil`)).toBe(true);
+    await s.run("inCombat = false; logQuests = {}");
+    await s.event(`"QUEST_LOG_UPDATE"`);
+    await s.tick();
+    const outside = await s.questLine();
+    await s.run(`scripts["${outside.row}.OnEnter"]()`);
+    await s.run(`scripts["${OVERLAY}.PreClick"](nil, "RightButton", false)`);
+    expect(await s.printed()).toMatch(/is not in your quest log$/);
+    expect(await s.opened()).toBe("");
+    expect(await s.last(`${OVERLAY}|SetAttribute|type|`)).toBe(`${OVERLAY}|SetAttribute|type|nil`);
   } finally {
     s.close();
   }
