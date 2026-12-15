@@ -197,14 +197,14 @@ describe("blocked entry", () => {
     const [row] = accessView([CORE], { ...base, expanded: "20" });
     expect(row).toMatchObject({ expanded: false, focusQuestId: null, started: false, steps: [] });
     expect(row.blockNote).toBe(
-      "Molten Core is not open on WoW: Forever yet. Blizzard has not said how players will get in. Checked on 2026-11-28.",
+      "Molten Core is not open on WoW: Forever yet. Blizzard has not said how players will get in. Checked on 2026-12-15.",
     );
     expect(accessLines([row], new Set(["raid"])).map((line) => line.kind)).toEqual(["group", "entry"]);
   });
 
   it("says it needs a re-check once the block expired", () => {
     setLocale("frFR");
-    const [row] = accessView([CORE], { ...base, today: "2026-12-11" });
-    expect(row.blockNote).toContain("\nPas revérifié depuis le 2026-11-28 : voir les notes de Blizzard.");
+    const [row] = accessView([CORE], { ...base, today: "2026-12-30" });
+    expect(row.blockNote).toContain("\nPas revérifié depuis le 2026-12-15 : voir les notes de Blizzard.");
   });
 });

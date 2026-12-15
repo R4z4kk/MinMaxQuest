@@ -13,6 +13,7 @@ const SOURCE: TravelData["source"] = {
   name: "Shortest Path Forever",
   version: "test",
   build: "test",
+  spfBuild: "test",
   cmangosCommit: "test",
   wagoBuild: "test",
   commit: "test",
