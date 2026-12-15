@@ -67,7 +67,7 @@ Enum = { UIMapType = { Continent = 2 } }
 C_Map.GetAreaInfo = function(id) if id == 12 then return "Elwynn Forest" end end
 C_Map.GetBestMapForUnit = function() return 1429 end
 C_Map.GetMapInfo = function() return nil end
-GetBuildInfo = function() return "1.60.1", "71139", "Nov 1 2026", 16001 end
+GetBuildInfo = function() return "1.60.1", "71427", "Nov 1 2026", 16001 end
 date = function() return "2026-11-27" end
 `;
 

@@ -7,10 +7,10 @@ export const QUESTIE_DB = {
 } as const;
 
 export const WAGO_DB2 = {
-  build: "1.60.1.71139",
-  source: "https://wago.tools/db2/<Table>/csv?build=1.60.1.71139",
-  verifiedOn: "2026-11-27",
-  expiresOn: "2026-12-27",
+  build: "1.60.1.71427",
+  source: "https://wago.tools/db2/<Table>/csv?build=1.60.1.71427",
+  verifiedOn: "2026-12-15",
+  expiresOn: "2027-01-14",
 } as const;
 
 export const SPF_ZONES = {

@@ -37,7 +37,7 @@ const repo: QuestRepository = {
 };
 
 const NO_TRAVEL: TravelData = {
-  source: { name: "Shortest Path Forever", version: "test", build: "test", cmangosCommit: "test", wagoBuild: "test", commit: "test", verifiedOn: "2026-11-27", expiresOn: "2026-12-27" },
+  source: { name: "Shortest Path Forever", version: "test", build: "test", spfBuild: "test", cmangosCommit: "test", wagoBuild: "test", commit: "test", verifiedOn: "2026-11-27", expiresOn: "2026-12-27" },
   taxiNodes: [],
   taxiEdges: [],
   transports: [],
