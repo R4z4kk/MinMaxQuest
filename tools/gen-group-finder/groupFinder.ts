@@ -1,7 +1,7 @@
 import { csvNumber } from "../route-builder/ingest/csv";
 import { INSTANCE_PARTY } from "../route-builder/ingest/instances";
 
-// wago.tools GroupFinderCategory build 1.60.1.71139: 2 Dungeons, 116 Quests & Zones.
+// wago.tools GroupFinderCategory build 1.60.1.71427: 2 Dungeons, 116 Quests & Zones.
 export const DUNGEON_CATEGORY = 2;
 export const ZONE_CATEGORY = 116;
 const WORLD = 0;

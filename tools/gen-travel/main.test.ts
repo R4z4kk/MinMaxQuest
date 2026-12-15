@@ -11,7 +11,8 @@ it("maps the vendored Shortest Path Forever data", async () => {
   const continents = new Set([0, 1]);
   for (const match of taxiSource.matchAll(/\bmap = (\d+)/g)) continents.add(Number(match[1]));
 
-  expect(data.source.build).toBe("1.60.1.71139");
+  expect(data.source.build).toBe("1.60.1.71427");
+  expect(data.source.spfBuild).toBe("1.60.1.71139");
   expect(data.source.name).toBe("Shortest Path Forever");
   expect(data.source.verifiedOn).toBe("2026-11-27");
   expect(data.source.expiresOn).toBe("2026-12-27");
@@ -52,7 +53,7 @@ it("imports the Darnassus and Rut'theran teleporters and drops lifts and falls",
 it("dates the portal and walk sources", async () => {
   const data = await generateTravel(VENDOR_DIR);
   expect(data.source.cmangosCommit).toBe("64adf9f62008df8d530e5d88e3c89aa85e42dc38");
-  expect(data.source.wagoBuild).toBe("1.60.1.71139");
+  expect(data.source.wagoBuild).toBe("1.60.1.71427");
 });
 
 it("imports Shortest Path Forever's baked walks between the places we model", async () => {

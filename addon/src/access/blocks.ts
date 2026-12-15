@@ -18,9 +18,10 @@ export const ACCESS_BLOCKS: Record<string, AccessBlock> = {
     reason: "blockMoltenCore",
     source:
       "https://news.blizzard.com/en-us/article/24303009 (December 9 raids: Barrow Deeps, Hyjal Summit, Onyxia's Lair; no Molten Core); "
-      + "https://www.wowhead.com/forever/blue-tracker/news/eu/wow-forever-hotfixes-november-25-2026-world-of-warcraft-blizzard-news-24315281 (no Molten Core entry)",
-    verifiedOn: "2026-11-28",
-    expiresOn: "2026-12-10",
+      + "https://news.blizzard.com/en-us/article/24315281/wow-forever-hotfixes-december-14-2026 (no Molten Core entry); "
+      + "wago.tools Map build 1.60.1.71427 (new maps: Hyjal Summit, The Barrow Deeps, Archimonde's Fall only)",
+    verifiedOn: "2026-12-15",
+    expiresOn: "2026-12-29",
   },
 };
 

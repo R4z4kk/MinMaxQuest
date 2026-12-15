@@ -125,7 +125,7 @@ describe("XP_PER_LEVEL", () => {
     expect(sum(51, 59)).toBe(1631100);
   });
   it("is reported when expired", () => {
-    expect(expiredConstants("2026-12-28")).toContain("XP_PER_LEVEL");
-    expect(expiredConstants("2026-12-27")).not.toContain("XP_PER_LEVEL");
+    expect(expiredConstants("2027-01-15")).toContain("XP_PER_LEVEL");
+    expect(expiredConstants("2027-01-14")).not.toContain("XP_PER_LEVEL");
   });
 });

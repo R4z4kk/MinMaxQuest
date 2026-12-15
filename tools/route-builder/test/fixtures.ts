@@ -29,7 +29,7 @@ export const WESTFALL: UiMapRect = { uiMapId: 1436, continent: 0, minX: -11733, 
 
 export const DUN_MOROGH: UiMapRect = { uiMapId: 1426, continent: 0, minX: -7160, minY: -3123, maxX: -3877, maxY: 1802, low: 1, high: 10 };
 export const TELDRASSIL: UiMapRect = { uiMapId: 1438, continent: 1, minX: 8438, minY: -1277, maxX: 11831, maxY: 3815, low: 1, high: 10 };
-// From vendor/wago/UiMapAssignment-1.60.1.71139.csv.
+// From vendor/wago/UiMapAssignment-1.60.1.71427.csv.
 export const ZEPHRAS_ISLE: UiMapRect = { uiMapId: 2521, continent: 2991, minX: 1247.917, minY: -1331.25, maxX: 4956.25, maxY: 4231.25, low: null, high: null };
 
 export function zones(): Map<number, UiMapRect> {
@@ -38,7 +38,7 @@ export function zones(): Map<number, UiMapRect> {
 
 export function travel(overrides: Partial<TravelData> = {}): TravelData {
   return {
-    source: { name: "Shortest Path Forever", version: "test", build: "test", cmangosCommit: "test", wagoBuild: "test", commit: "test", verifiedOn: "2026-11-27", expiresOn: "2026-12-27" },
+    source: { name: "Shortest Path Forever", version: "test", build: "test", spfBuild: "test", cmangosCommit: "test", wagoBuild: "test", commit: "test", verifiedOn: "2026-11-27", expiresOn: "2026-12-27" },
     taxiNodes: [],
     taxiEdges: [],
     transports: [],

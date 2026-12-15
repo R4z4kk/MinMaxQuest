@@ -9,7 +9,7 @@ import { buildGroupFinder, DUNGEON_CATEGORY, ZONE_CATEGORY, type GroupFinderNote
 const OUTPUT_FILE = join("addon", "src", "data", "generated", "groupFinder.ts");
 const REPORT_FILE = join("data", "group-finder", "report.md");
 const WAGO_DIR = join("vendor", "wago");
-const VERIFIED_ON = "2026-11-29";
+const VERIFIED_ON = "2026-12-15";
 
 const INTERFACE_TEXT = `export interface GroupFinderData {
   source: { wagoBuild: string; verifiedOn: string; expiresOn: string };

@@ -11,11 +11,11 @@ export interface DatedValue {
   expiresOn: string;
 }
 
-const VERIFIED_ON = "2026-11-27";
-const EXPIRES_ON = "2026-12-27";
+const VERIFIED_ON = "2026-12-15";
+const EXPIRES_ON = "2027-01-14";
 const MOVEMENT_SPEED_SOURCE = "https://warcraft.wiki.gg/wiki/Movement_speed";
 const RIDING_SOURCE = "https://warcraft.wiki.gg/wiki/Riding (Classic riding at 40); epic mount at 60 per Task 12a ruling";
-const SPELL_BUILD = "build 1.60.1.71139";
+const SPELL_BUILD = "build 1.60.1.71427";
 
 function dated(value: number, source: string): DatedValue {
   return { value, source, verifiedOn: VERIFIED_ON, expiresOn: EXPIRES_ON };
@@ -31,7 +31,12 @@ export const CONSTANTS = {
     30.03,
     "RXP direct flight times vs Forever TaxiPathNode lengths, research_notes/Optimisation des routes de leveling/missing_data_sources.md",
   ),
-  detourFactor: dated(1.25, "Questwarden docs/ROUTE_OPTIMIZATION.md (unvalidated)"),
+  detourFactor: {
+    value: 1.25,
+    source: "Questwarden docs/ROUTE_OPTIMIZATION.md (unvalidated)",
+    verifiedOn: "2026-11-27",
+    expiresOn: "2026-12-27",
+  } satisfies DatedValue,
   landmarkDetourFactor: dated(2, "75th percentile of baked / straight yards over 100-2500 yd pairs of Shortest Path Forever Walks.lua (commit 3f7008e), measured 2026-11-28"),
   hearthCooldownSec: dated(3600, `wago.tools SpellCooldowns ${SPELL_BUILD} spell 8690`),
   hearthCastSec: dated(10, `wago.tools SpellCastTimes ${SPELL_BUILD}`),

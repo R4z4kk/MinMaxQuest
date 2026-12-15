@@ -1,6 +1,6 @@
 MinMaxQuestRoutes = MinMaxQuestRoutes or {}
 MinMaxQuestRoutes.Alliance = {
-  meta = { build = "1.60.1.71139", questieDb = "v1.1.6", generatedOn = "2026-11-29", constants = { ["fast.dungeonSec"] = 1800, ["fast.eliteFactor"] = 1.5, ["fast.killSec"] = 20, ["fast.questDropChance"] = 0.6, ["lootSec"] = 3, ["maxStarterKills"] = 40, ["medium.dungeonSec"] = 2700, ["medium.eliteFactor"] = 2, ["medium.killSec"] = 30, ["medium.questDropChance"] = 0.4, ["npcInteractSec"] = 7, ["objectUseSec"] = 3, ["objectYield"] = 1, ["redQuestLevelDiff"] = 5, ["segmentEndLevel"] = 10, ["slow.dungeonSec"] = 3600, ["slow.eliteFactor"] = 3, ["slow.killSec"] = 50, ["slow.questDropChance"] = 0.25 } },
+  meta = { build = "1.60.1.71427", questieDb = "v1.1.6", generatedOn = "2026-12-15", constants = { ["fast.dungeonSec"] = 1800, ["fast.eliteFactor"] = 1.5, ["fast.killSec"] = 20, ["fast.questDropChance"] = 0.6, ["lootSec"] = 3, ["maxStarterKills"] = 40, ["medium.dungeonSec"] = 2700, ["medium.eliteFactor"] = 2, ["medium.killSec"] = 30, ["medium.questDropChance"] = 0.4, ["npcInteractSec"] = 7, ["objectUseSec"] = 3, ["objectYield"] = 1, ["redQuestLevelDiff"] = 5, ["segmentEndLevel"] = 10, ["slow.dungeonSec"] = 3600, ["slow.eliteFactor"] = 3, ["slow.killSec"] = 50, ["slow.questDropChance"] = 0.25 } },
   segments = {
     ["dun-morogh"] = {
       ["e0d0x0"] = [[a;1426;25.08;75.71;182;;786;;;1;0;57;0;;4294967373

@@ -16,7 +16,7 @@ mapInfo = {
 C_Map.GetAreaInfo = function(id) if id == 12 then return "Elwynn Forest" end end
 C_Map.GetBestMapForUnit = function() return 1429 end
 C_Map.GetMapInfo = function(id) return mapInfo[id] end
-GetBuildInfo = function() return "1.60.1", "71139", "Nov 1 2026", 16001 end
+GetBuildInfo = function() return "1.60.1", "71427", "Nov 1 2026", 16001 end
 date = function() return "2026-11-27" end
 `;
 
@@ -146,7 +146,7 @@ it("shows the build banner after a build override", async () => {
   try {
     await s.cmd("debug build 1");
     await s.cmd("");
-    expect(await s.texts()).toContain("Data built for build 1.60.1.71139");
+    expect(await s.texts()).toContain("Data built for build 1.60.1.71427");
   } finally {
     s.close();
   }
