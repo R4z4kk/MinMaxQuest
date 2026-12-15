@@ -6,14 +6,14 @@
 
 ## Latest update
 
-**0.2.0-beta.2**: first working beta, with everything from 0.2.0-beta.1 (which did not load in game) plus:
-- **Base (from beta.1):** a full level 1-60 route in the Quest tab with dungeon return trips and Re-sync; the BetterBags-style window; the Access tab (attunements, keys, Track in route); Completion sub-tabs Proximity, Zone and Log; an arrow that loops through spawn points and leads you to your corpse; the quest item button, the eye button, English or French.
-- **Fixes:** the addon loads (a WoW Lua limit), the Access tab no longer blocks the tabs, the quest item button uses its item through a macro (Nagmara's Vial included) with ActionButtonUseKeyDown on, the arrow texture ships in the package.
-- **Access:** only real unlocks are listed (Seal of Ascension moved to the keys); click an entry or a line to focus its quest.
-- **Travel:** auto-fly to the furthest flight master you know on the way, quests inserted at the spawn nearest to you, teleporters, and walks that follow real paths (Shortest Path Forever's walking times), with an optional trip check through Shortest Path Forever when it is installed.
-- **Professions:** herbs, ores, skins, fish, cloth and crafted goods are gathered, crafted or bought at the Auction House instead of farmed from mobs.
-- **Map:** numbered quest pins with ! and ? badges, and farm areas for kill and collect objectives.
-- **Window:** the Quest tab hides at the maximum level, and a lighter background.
+**0.2.0-beta.3**: everything since 0.2.0-beta.2:
+- **New Group tab:** dungeon and elite quests with a group finder button, and a dungeon mode that shows quest objectives on OpenMap's dungeon map.
+- **Completion:** now the second tab; Zone mode opens on the current zone with each zone's completion percent; compact Log mode header; in-instance objectives point at the dungeon entrance; elite and dungeon quests follow Settings › Route › Include elites / Include dungeons, and grey quests have their own setting.
+- **Right-click a quest row:** opens the quest log on that quest and shows its details.
+- **Route:** quests first instead of grinding, quests picked up when their objectives share the next area, farming on the way, item-started quests from mob loot, banked quest items withdrawn before buying or farming, nearest auctioneer, smarter aim at nearby steps.
+- **Window:** Settings panel behind the gear, live text size and window zoom, BetterBags Next look with fades, quest name only under the arrow, quest item hidden once only the turn-in is left.
+- **Access:** door keys Attune lacks are listed; Molten Core stays unselectable while the raid is closed.
+- **Data:** updated for client build 1.60.1.71427, which removes the outdated-data warning.
 
 ## Why MinMaxQuest
 
