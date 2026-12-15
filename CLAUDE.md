@@ -11,7 +11,7 @@
 
 ## Store summary
 
-The `## Notes:` line of `MinMaxQuest_Camelot.toc` is the short summary on CurseForge and Wago. Change it there first; the user copies it to both sites.
+`docs/store-summary.txt` is the short summary on CurseForge and Wago (not packaged). Change it there first; the user copies it to both sites.
 
 ## Releases
 
