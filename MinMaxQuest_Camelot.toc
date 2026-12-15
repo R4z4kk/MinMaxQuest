@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: MinMaxQuest
-## Notes: Quest guide for WoW Forever
+## Notes: Your questing companion with two modes: Access tracks dungeon and raid unlocks; Completion helps you finish your remaining quests.
 ## Version: @project-version@
 ## Dependencies: QuestieDB
 ## OptionalDeps: ShortestPathForever, OpenMap
