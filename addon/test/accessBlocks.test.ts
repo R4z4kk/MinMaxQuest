@@ -24,6 +24,6 @@ describe("access blocks", () => {
   it("expires loudly so Blizzard's status gets re-checked", () => {
     const { expiresOn } = ACCESS_BLOCKS.moltenCoreBlock;
     expect(expiredConstants(expiresOn)).not.toContain("moltenCoreBlock");
-    expect(expiredConstants("2026-12-11")).toContain("moltenCoreBlock");
+    expect(expiredConstants("2026-12-30")).toContain("moltenCoreBlock");
   });
 });

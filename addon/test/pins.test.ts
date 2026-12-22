@@ -51,7 +51,7 @@ end
 
 UISpecialFrames = {}
 Enum = { UIMapType = { Continent = 2 } }
-GetBuildInfo = function() return "1.60.1", "71139", "Nov 1 2026", 16001 end
+GetBuildInfo = function() return "1.60.1", "71427", "Nov 1 2026", 16001 end
 date = function() return "2026-11-27" end
 
 tips = {}

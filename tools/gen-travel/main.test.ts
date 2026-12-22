@@ -5,13 +5,15 @@ import { generateTravel } from "./main";
 
 const VENDOR_DIR = "vendor/shortest-path-forever";
 
+// Parses the whole vendored Shortest Path Forever data: about 4 s locally, over the 5 s default on CI runners.
 it("maps the vendored Shortest Path Forever data", async () => {
   const data = await generateTravel(VENDOR_DIR);
   const taxiSource = readFileSync(join(VENDOR_DIR, "Taxi.lua"), "utf8");
   const continents = new Set([0, 1]);
   for (const match of taxiSource.matchAll(/\bmap = (\d+)/g)) continents.add(Number(match[1]));
 
-  expect(data.source.build).toBe("1.60.1.71139");
+  expect(data.source.build).toBe("1.60.1.71427");
+  expect(data.source.spfBuild).toBe("1.60.1.71139");
   expect(data.source.name).toBe("Shortest Path Forever");
   expect(data.source.verifiedOn).toBe("2026-11-27");
   expect(data.source.expiresOn).toBe("2026-12-27");
@@ -23,7 +25,7 @@ it("maps the vendored Shortest Path Forever data", async () => {
   expect(data.taxiNodes.every((node) => continents.has(node.pos.continent))).toBe(true);
   const nodeIds = new Set(data.taxiNodes.map((node) => node.id));
   expect(data.taxiEdges.every((edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to))).toBe(true);
-});
+}, 30_000);
 
 it("derives faction and directed boat legs", async () => {
   const data = await generateTravel(VENDOR_DIR);
@@ -52,7 +54,7 @@ it("imports the Darnassus and Rut'theran teleporters and drops lifts and falls",
 it("dates the portal and walk sources", async () => {
   const data = await generateTravel(VENDOR_DIR);
   expect(data.source.cmangosCommit).toBe("64adf9f62008df8d530e5d88e3c89aa85e42dc38");
-  expect(data.source.wagoBuild).toBe("1.60.1.71139");
+  expect(data.source.wagoBuild).toBe("1.60.1.71427");
 });
 
 it("imports Shortest Path Forever's baked walks between the places we model", async () => {

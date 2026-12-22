@@ -1,7 +1,8 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
 import { currentLocale, resolveLanguage, t, type L10nKey } from "../core/l10n";
-import { FEATURES, OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
+import { FONT_SIZES, OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
 import { setPanelOpacity, setPanelStyle } from "./skin";
+import { setTextScale } from "./theme";
 
 export interface SettingsContext {
   db: CharDb;
@@ -56,8 +57,6 @@ export type Setting = ToggleSetting | ChoiceSetting | ActionSetting;
 
 const fixed = (caption: string) => () => caption;
 
-const ROUTE_ONLY = ["RouteElites", "RouteDungeons"];
-
 // Adding a setting: one entry here plus its l10n strings.
 export const SETTINGS: Setting[] = [
   {
@@ -73,6 +72,14 @@ export const SETTINGS: Setting[] = [
     get: (ctx) => ctx.db.routeDungeons,
     set(ctx, on) {
       ctx.db.routeDungeons = on;
+      ctx.refreshTargets();
+    },
+  },
+  {
+    id: "ShowGrey", section: "route", label: "showGrey", kind: "toggle",
+    get: (ctx) => ctx.db.completion.showTrivial,
+    set(ctx, on) {
+      ctx.db.completion.showTrivial = on;
       ctx.refreshTargets();
     },
   },
@@ -122,6 +129,16 @@ export const SETTINGS: Setting[] = [
     },
   },
   {
+    id: "FontSize", section: "display", label: "textSize", kind: "choice",
+    choices: FONT_SIZES.map((percent) => ({ value: percent, caption: fixed(`${percent}%`) })),
+    get: (ctx) => ctx.account.fontSize,
+    set(ctx, value) {
+      if (typeof value !== "number") return;
+      ctx.account.fontSize = value;
+      setTextScale(value / 100);
+    },
+  },
+  {
     id: "Style", section: "display", label: "panelStyle", kind: "choice",
     choices: [{ value: "night", caption: () => t("styleNight") }, { value: "layers", caption: () => t("styleLayers") }],
     get: (ctx) => ctx.account.style,
@@ -147,7 +164,3 @@ export const SETTINGS: Setting[] = [
     run: () => ReloadUI(),
   },
 ];
-
-export function shownSettings(): Setting[] {
-  return SETTINGS.filter((setting) => FEATURES.questMode || !ROUTE_ONLY.includes(setting.id));
-}

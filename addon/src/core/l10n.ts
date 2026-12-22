@@ -47,6 +47,7 @@ export type L10nKey =
   | "percent"
   | "filterGrey"
   | "filterElite"
+  | "showGrey"
   | "eliteTag"
   | "totalProgress"
   | "pinnedTag"
@@ -81,6 +82,7 @@ export type L10nKey =
   | "styleNight"
   | "styleLayers"
   | "panelOpacity"
+  | "textSize"
   | "includeElites"
   | "includeDungeons"
   | "autoFly"
@@ -210,6 +212,7 @@ const EN: Record<L10nKey, string> = {
   percent: "{p}%",
   filterGrey: "Grey",
   filterElite: "Elite",
+  showGrey: "Show grey quests",
   eliteTag: "Elite",
   totalProgress: "Total · {count}",
   pinnedTag: "Pinned",
@@ -244,6 +247,7 @@ const EN: Record<L10nKey, string> = {
   styleNight: "Night",
   styleLayers: "Layers",
   panelOpacity: "Background opacity",
+  textSize: "Text size",
   includeElites: "Include elites",
   includeDungeons: "Include dungeons",
   autoFly: "Auto-fly at flight masters",
@@ -374,6 +378,7 @@ const FR: Record<L10nKey, string> = {
   percent: "{p} %",
   filterGrey: "Grises",
   filterElite: "Élites",
+  showGrey: "Afficher les quêtes grises",
   eliteTag: "Élite",
   totalProgress: "Total · {count}",
   pinnedTag: "Épinglée",
@@ -408,6 +413,7 @@ const FR: Record<L10nKey, string> = {
   styleNight: "Nuit",
   styleLayers: "Couches",
   panelOpacity: "Opacité du fond",
+  textSize: "Taille du texte",
   includeElites: "Inclure les élites",
   includeDungeons: "Inclure les donjons",
   autoFly: "Vol auto aux maîtres de vol",

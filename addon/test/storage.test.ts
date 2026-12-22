@@ -38,7 +38,7 @@ describe("loadCharDb", () => {
       pinnedQuestId: 99,
       expandedChain: "chain",
       hearthPos: { continent: 1, x: 5, y: 6 },
-      completion: { mode: "zone", zoneAreaId: 12, showTrivial: false, showElite: true },
+      completion: { mode: "zone", zoneAreaId: 12, showTrivial: false },
     };
     const db = loadCharDb(saved);
     expect(db.window).toEqual({ x: 1, y: 2 });
@@ -155,5 +155,10 @@ describe("loadAccountDb", () => {
     expect(loadAccountDb(null).style).toBe("night");
     expect(loadAccountDb({ style: "layers" }).style).toBe("layers");
     for (const style of ["halo", 3]) expect(loadAccountDb({ style }).style).toBe("night");
+  });
+  it("keeps a listed text size and repairs any other", () => {
+    expect(loadAccountDb(null).fontSize).toBe(100);
+    for (const fontSize of [90, 110, 120]) expect(loadAccountDb({ fontSize }).fontSize).toBe(fontSize);
+    for (const fontSize of [0, 105, 130, 110.5, "x"]) expect(loadAccountDb({ fontSize }).fontSize).toBe(100);
   });
 });

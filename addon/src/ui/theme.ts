@@ -1,4 +1,5 @@
 import { guard } from "../core/report";
+import { coverRow } from "../questlog/questLogButton";
 import { border, outline, surface } from "./skin";
 
 export type Color = [number, number, number, number];
@@ -130,9 +131,36 @@ export function fader(frame: WowFrame): Fader {
   };
 }
 
+interface ScaledText {
+  fontString: WowFontString;
+  font: string;
+  size: number;
+}
+
+const texts: ScaledText[] = [];
+// Re-fits widgets whose size follows their text.
+const refits: (() => void)[] = [];
+let textScale = 1;
+
+function applyFont(entry: ScaledText): void {
+  entry.fontString.SetFont(entry.font, Math.round(entry.size * textScale), "");
+}
+
+export function onTextScale(refit: () => void): void {
+  refits.push(refit);
+}
+
+export function setTextScale(scale: number): void {
+  textScale = scale;
+  for (const entry of texts) applyFont(entry);
+  for (const refit of refits) refit();
+}
+
 export function text(parent: WowFrame, size: number, c: Color, justify: "LEFT" | "RIGHT" = "LEFT", font: string = FONT): WowFontString {
   const fontString = parent.CreateFontString(null, "OVERLAY");
-  fontString.SetFont(font, size, "");
+  const entry: ScaledText = { fontString, font, size };
+  texts.push(entry);
+  applyFont(entry);
   paint(fontString, c);
   fontString.SetJustifyH(justify);
   fontString.SetWordWrap(false);
@@ -157,11 +185,13 @@ export function onClick(frame: WowFrame, handler: () => void): void {
   });
 }
 
-export function onRowClick(frame: WowFrame, left: () => void, right: () => void): void {
+// right returns the quest whose log it opened, if any: out of combat a secure button covering the row then shows its details.
+export function onRowClick(frame: WowFrame, left: () => void, right: () => number | null): void {
   frame.RegisterForClicks("LeftButtonUp", "RightButtonUp");
   frame.SetScript("OnClick", (_, mouse) => {
     guard(UI_FEATURE, mouse === "RightButton" ? right : left);
   });
+  frame.SetScript("OnEnter", () => coverRow(frame, left, right));
 }
 
 export interface Button {
@@ -180,10 +210,16 @@ export function button(parent: WowFrame, name: string | null, value: string, han
   const caption = text(frame, SIZE.small, COLOR.sub);
   caption.SetPoint("CENTER", frame, "CENTER", 0, 0);
   onClick(frame, handler);
+  let shown = value;
+  let room = Infinity;
+  const refit = (): void => frame.SetWidth(fit(caption, shown, room - BUTTON_PADDING) + BUTTON_PADDING);
+  refits.push(refit);
   const api: Button = {
     frame,
     setText(next, max = Infinity) {
-      frame.SetWidth(fit(caption, next, max - BUTTON_PADDING) + BUTTON_PADDING);
+      shown = next;
+      room = max;
+      refit();
     },
     setPrimary(on) {
       paintEdge(on ? COLOR.accent : COLOR.line);
@@ -245,7 +281,11 @@ export function checkbox(parent: WowFrame, name: string, value: string, handler:
   const caption = text(frame, SIZE.small, COLOR.sub);
   caption.SetPoint("LEFT", box, "RIGHT", 4, 0);
   caption.SetText(value);
-  frame.SetSize(caption.GetStringWidth() + 14, 14);
+  const fit = (): void => {
+    frame.SetSize(caption.GetStringWidth() + 14, 14);
+  };
+  fit();
+  refits.push(fit);
   onClick(frame, handler);
   return {
     frame,

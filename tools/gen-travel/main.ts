@@ -4,6 +4,7 @@ import { LuaFactory } from "wasmoon";
 import { fetchCmangos, readSqlFile } from "../route-builder/ingest/cmangos";
 import { CMANGOS_CLASSIC_DB, WAGO_DB2 } from "../route-builder/sources";
 import { importPortals, mergePortals, type SpfPortal } from "./portals";
+import { taxiBuild } from "./taxiBuild";
 import { importWalks, type OurPlace, type SpfPair, type SpfPlace } from "./walks";
 import type { WorldPos } from "../../addon/src/core/geometry";
 import type { TravelData } from "../../addon/src/data/generated/travel";
@@ -117,6 +118,7 @@ function seconds(milliseconds: number): number {
 export async function generateTravel(vendorDir: string): Promise<TravelData> {
   const taxiSource = readFileSync(join(vendorDir, "Taxi.lua"), "utf8");
   const { version, commit, verifiedOn } = readVersion(readFileSync(join(vendorDir, "VERSION"), "utf8"));
+  const spfBuild = readHeaderBuild(taxiSource);
   const lua = await new LuaFactory().createEngine();
   let extracted: Record<string, unknown>;
   try {
@@ -240,7 +242,8 @@ export async function generateTravel(vendorDir: string): Promise<TravelData> {
       name: "Shortest Path Forever",
       version,
       commit,
-      build: readHeaderBuild(taxiSource),
+      build: taxiBuild(spfBuild, WAGO_DB2.build),
+      spfBuild,
       cmangosCommit: CMANGOS_CLASSIC_DB.commit,
       wagoBuild: WAGO_DB2.build,
       verifiedOn,
@@ -262,7 +265,9 @@ export interface TravelData {
     name: "Shortest Path Forever";
     version: string;
     commit: string;
+    // The client build the data holds for; spfBuild is the one Shortest Path Forever baked it from.
     build: string;
+    spfBuild: string;
     cmangosCommit: string;
     wagoBuild: string;
     verifiedOn: string;

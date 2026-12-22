@@ -20,7 +20,7 @@ declare function GetBuildInfo(): LuaMultiReturn<[string, string, string, number]
 declare function date(format: string): string;
 declare const UISpecialFrames: string[];
 declare const Enum: {
-  UIMapType: { Continent: number };
+  UIMapType: { Continent: number; Dungeon: number };
   QuestTag: { Group: number } | null;
   FlightPathState: { Current: number; Reachable: number; Unreachable: number } | null;
 };
@@ -162,6 +162,15 @@ declare const ChatFrame_OpenChat: ((this: void, text: string) => void) | null;
 
 declare const GetQuestUiMapID: ((this: void, questId: number) => number | null) | null;
 declare const InputUtil: { IsGamepadUIEnabled: ((this: void) => boolean) | null } | null;
+declare const RegisterStateDriver: ((this: void, frame: WowFrame, state: string, values: string) => void) | null;
+declare const IsModifiedClick: ((this: void, action: string) => boolean) | null;
+declare const QuestLogQuests_GetQuestButton: ((this: void, questId: number) => WowFrame | null) | null;
+declare const QuestMapFrame: WowFrame | null;
+interface WowObjectiveTracker {
+  GetExistingBlock(questId: number): { HeaderButton: WowFrame | null } | null;
+}
+declare const QuestObjectiveTracker: WowObjectiveTracker | null;
+declare const CampaignQuestObjectiveTracker: WowObjectiveTracker | null;
 
 declare namespace C_Timer {
   function NewTicker(seconds: number, callback: () => void): unknown;
@@ -232,6 +241,8 @@ interface WowFontString extends WowRegion, WowLayered {
   SetShadowOffset(x: number, y: number): void;
 }
 
+type WowStrata = "BACKGROUND" | "LOW" | "MEDIUM" | "HIGH" | "DIALOG" | "FULLSCREEN" | "FULLSCREEN_DIALOG" | "TOOLTIP";
+
 interface WowFrame extends WowRegion {
   SetMovable(movable: boolean): void;
   EnableMouse(enabled: boolean): void;
@@ -251,9 +262,12 @@ interface WowFrame extends WowRegion {
   SetScript(event: "PreClick" | "PostClick", handler: ((frame: WowFrame, button: string, down: boolean) => void) | null): void;
   RegisterForClicks(...buttons: string[]): void;
   SetScript(event: "OnMouseWheel", handler: ((frame: WowFrame, delta: number) => void) | null): void;
-  SetFrameStrata(strata: "MEDIUM" | "HIGH" | "DIALOG"): void;
+  SetFrameStrata(strata: WowStrata): void;
+  GetFrameStrata(): WowStrata;
   SetFrameLevel(level: number): void;
   GetFrameLevel(): number;
+  IsMouseOver(): boolean;
+  SetPropagateMouseMotion(propagate: boolean): void;
   EnableMouseWheel(enabled: boolean): void;
   SetScript(event: "OnEnter" | "OnLeave" | "OnHide", handler: ((frame: WowFrame) => void) | null): void;
   SetScript(event: "OnEvent", handler: (frame: WowFrame, event: string, ...args: unknown[]) => void): void;

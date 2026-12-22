@@ -6,7 +6,9 @@ export interface TravelData {
     name: "Shortest Path Forever";
     version: string;
     commit: string;
+    // The client build the data holds for; spfBuild is the one Shortest Path Forever baked it from.
     build: string;
+    spfBuild: string;
     cmangosCommit: string;
     wagoBuild: string;
     verifiedOn: string;
@@ -29,7 +31,7 @@ export interface TravelData {
 }
 
 export const TRAVEL: TravelData = {
-  source: {"name":"Shortest Path Forever","version":"1.48.0","commit":"3f7008ec66f5455295283588ddf6de80ff4991a7","build":"1.60.1.71139","cmangosCommit":"64adf9f62008df8d530e5d88e3c89aa85e42dc38","wagoBuild":"1.60.1.71139","verifiedOn":"2026-11-27","expiresOn":"2026-12-27"},
+  source: {"name":"Shortest Path Forever","version":"1.48.0","commit":"3f7008ec66f5455295283588ddf6de80ff4991a7","build":"1.60.1.71427","spfBuild":"1.60.1.71139","cmangosCommit":"64adf9f62008df8d530e5d88e3c89aa85e42dc38","wagoBuild":"1.60.1.71427","verifiedOn":"2026-11-27","expiresOn":"2026-12-27"},
   taxiNodes: [
     {"id":2,"name":"Stormwind, Elwynn","pos":{"continent":0,"x":-8832.8,"y":478.6},"faction":"A"},
     {"id":4,"name":"Sentinel Hill, Westfall","pos":{"continent":0,"x":-10628.9,"y":1036.7},"faction":"A"},

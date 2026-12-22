@@ -13,7 +13,7 @@ import { wowMapDeps, type ZoneIndex } from "./maps";
 import { createQuestTab } from "./questTab";
 import { createSettingsPanel, type SettingsPanel } from "./settingsPanel";
 import { setPanelOpacity, setPanelStyle } from "./skin";
-import { COLOR, PAD, SIZE, text, UI_FEATURE } from "./theme";
+import { COLOR, PAD, SIZE, setTextScale, text, UI_FEATURE } from "./theme";
 import { createWindow, type TabId, type TabView, type WindowApi } from "./window";
 
 export interface UiGame {
@@ -57,7 +57,9 @@ function noticeTab(message: string): TabView {
   };
 }
 
-function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void, dungeonAreas: () => Set<number> | null): Record<TabId, TabView> {
+function gameTabs(
+  db: CharDb, game: UiGame, setTab: (tab: TabId) => void, dungeonAreas: () => Set<number> | null, filtersChanged: () => void,
+): Record<TabId, TabView> {
   const { engine, repo } = game;
   const maps = wowMapDeps(repo);
   return {
@@ -71,7 +73,7 @@ function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void, dungeo
       openCompletion: () => setTab("completion"),
     }),
     access: createAccessTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
-    completion: createCompletionTab({ db, engine, repo, quests: () => game.quests(), zones: () => game.zones() }),
+    completion: createCompletionTab({ db, engine, repo, quests: () => game.quests(), zones: () => game.zones(), filtersChanged: () => filtersChanged() }),
     group: createGroupTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId), here: () => dungeonAreas() }),
   };
 }
@@ -85,13 +87,14 @@ export function createUi(ctx: UiContext): Ui {
     const game = ctx.game();
     setPanelStyle(account.style);
     setPanelOpacity(account.opacity / 100);
+    setTextScale(account.fontSize / 100);
     let window: WindowApi | null = null;
     let settings: SettingsPanel | null = null;
     const notice = noticeTab(t("questieMissing"));
     const tabs =
       game == null
         ? { quest: notice, access: notice, completion: notice, group: notice }
-        : gameTabs(db, game, (tab) => window?.setTab(tab), () => ctx.dungeonAreas());
+        : gameTabs(db, game, (tab) => window?.setTab(tab), () => ctx.dungeonAreas(), () => settings?.refresh());
     window = createWindow(
       db,
       account,
@@ -110,7 +113,10 @@ export function createUi(ctx: UiContext): Ui {
       db,
       account,
       arrow: () => ctx.arrow(),
-      refreshTargets: () => game?.engine.refreshTargets(true),
+      refreshTargets() {
+        game?.engine.refreshTargets(true);
+        tabs.completion.refresh();
+      },
       refreshPins: () => game?.refreshPins(),
       setScale: (percent) => shown.setScale(percent),
     });

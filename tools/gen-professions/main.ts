@@ -14,7 +14,7 @@ import { buildProfessions, objectiveItems, TBC_CLOTH, type LootRow, type Profess
 const OUTPUT_FILE = join("addon", "src", "data", "generated", "professions.ts");
 const REPORT_FILE = join("data", "professions", "report.md");
 const WAGO_DIR = join("vendor", "wago");
-const VERIFIED_ON = "2026-11-28";
+const VERIFIED_ON = "2026-12-15";
 const LOVE_POTION = 4201;
 const LINEN_CLOTH = 2589;
 const GORETUSK_LIVER = 723;

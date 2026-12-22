@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { COLOR, createKindIcon, createSectionHeader, fader, FADE_IN_SEC, FADE_OUT_SEC, FONT_TITLE, SIZE, WINDOW_HEIGHT, WINDOW_WIDTH, type IconKind } from "../src/ui/theme";
+import { button, checkbox, COLOR, createKindIcon, createSectionHeader, fader, FADE_IN_SEC, FADE_OUT_SEC, FONT, FONT_TITLE, setTextScale, SIZE, text, WINDOW_HEIGHT, WINDOW_WIDTH, type IconKind } from "../src/ui/theme";
 
 interface Fake {
   name: string;
@@ -136,6 +136,25 @@ it("draws a section header with its count and no rule", () => {
 
 it("uses the BetterBags Next open and close times", () => {
   expect([FADE_IN_SEC, FADE_OUT_SEC]).toEqual([0.45, 0.24]);
+});
+
+it("resizes every text and re-fits buttons and checkboxes to the chosen text size", () => {
+  const parent = fake("frame", log).api;
+  text(parent, SIZE.title, COLOR.text, "LEFT", FONT_TITLE);
+  button(parent, null, "Go", () => {});
+  checkbox(parent, "Box", "On", () => {});
+  log.length = 0;
+  try {
+    setTextScale(1.2);
+    expect(log).toContain(`font|SetFont|${FONT_TITLE}|19|`);
+    expect(log).toContain(`font|SetFont|${FONT}|13|`);
+    expect(log).toContain("frame|SetWidth|53");
+    expect(log).toContain("frame|SetSize|54|14");
+    text(parent, SIZE.body, COLOR.text);
+    expect(log).toContain(`font|SetFont|${FONT}|14|`);
+  } finally {
+    setTextScale(1);
+  }
 });
 
 interface FakeGroup {

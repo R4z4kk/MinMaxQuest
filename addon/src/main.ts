@@ -31,7 +31,7 @@ import { playerZone, questZoneIndex, wowMapDeps, type ZoneIndex } from "./ui/map
 import { createUi } from "./ui/ui";
 import { focusZone } from "./ui/viewModel";
 
-_G.MinMaxQuest = { version: "0.2.0-beta.2", features: FEATURES };
+_G.MinMaxQuest = { version: "@project-version@", features: FEATURES };
 
 const TICK_SEC = 0.5;
 const ZONE_FOCUS_FEATURE = "zoneFocus";
@@ -321,6 +321,7 @@ function start(): Game | null {
   const routing = createRouting(repo, charDb, positionsFor, TRAVEL, {
     maps: () => neighbours.around(C_Map.GetBestMapForUnit("player")),
     zoneOf: (uiMapId) => neighbours.zoneOf(uiMapId),
+    isDungeon: (uiMapId) => C_Map.GetMapInfo(uiMapId)?.mapType === Enum.UIMapType.Dungeon,
   }, planFor);
   const spf = createSpf({
     api: () => readSpfApi(),

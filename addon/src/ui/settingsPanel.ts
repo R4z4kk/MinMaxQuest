@@ -1,13 +1,13 @@
 import { t } from "../core/l10n";
 import { guard } from "../core/report";
-import { SECTIONS, shownSettings, type ActionSetting, type ChoiceSetting, type SettingSection, type SettingsContext, type ToggleSetting } from "./settings";
+import { SECTIONS, SETTINGS, type ActionSetting, type ChoiceSetting, type SettingSection, type SettingsContext, type ToggleSetting } from "./settings";
 import { panel, surface } from "./skin";
 import { button, BUTTON_HEIGHT, checkbox, COLOR, fader, fill, FONT_TITLE, GLYPH, onClick, paint, PAD, SIZE, text, UI_FEATURE, type Fader } from "./theme";
 import { scaleGrip, type Scalable } from "./window";
 
 const NAME = "MinMaxQuestSettings";
 const SETTINGS_WIDTH = 320;
-const SETTINGS_HEIGHT = 232;
+const SETTINGS_HEIGHT = 270;
 const HEADER = 26;
 const FOOTER = 22;
 const SIDEBAR = 96;
@@ -24,6 +24,7 @@ const GAP_TO_WINDOW = 4;
 
 export interface SettingsPanel {
   toggle(): void;
+  refresh(): void;
 }
 
 interface Row {
@@ -91,7 +92,7 @@ function rowHeight(kind: "toggle" | "choice" | "action"): number {
 
 function buildRows(parent: WowFrame, ctx: SettingsContext, redraw: () => void): Row[] {
   const next: Record<SettingSection, number> = { route: BODY_Y, navigation: BODY_Y, display: BODY_Y };
-  return shownSettings().map((setting) => {
+  return SETTINGS.map((setting) => {
     const y = next[setting.section];
     next[setting.section] = y - rowHeight(setting.kind);
     if (setting.kind === "toggle") return toggleRow(parent, setting, ctx, y, redraw);
@@ -198,6 +199,9 @@ export function createSettingsPanel(window: Scalable, ctx: SettingsContext): Set
       frame = current;
       current.fade.show();
       draw();
+    },
+    refresh() {
+      if (frame != null && frame.frame.IsShown()) draw();
     },
   };
 }

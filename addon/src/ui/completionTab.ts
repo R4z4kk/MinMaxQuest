@@ -10,7 +10,7 @@ import { createListRow, createScrollList, HEADER_DROP, headerLines, type ListRow
 import { confirmSkip } from "./skipDialog";
 import { surface } from "./skin";
 import {
-  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, fill, fit, FONT_TITLE, GLYPH, onClick, onRowClick, paint, PAD, SIZE, text, UI_FEATURE,
+  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, fill, fit, FONT_TITLE, GLYPH, onClick, onRowClick, onTextScale, paint, PAD, SIZE, text, UI_FEATURE,
   WINDOW_HEIGHT, WINDOW_WIDTH, type Bar, type Button, type Checkbox, type KindIcon,
   type SectionHeader,
 } from "./theme";
@@ -27,6 +27,8 @@ export interface CompletionDeps {
   repo: QuestRepository;
   quests(): QuestInfo[];
   zones(): ZoneIndex;
+  // The filters are also in Settings.
+  filtersChanged(): void;
 }
 
 const INNER = WINDOW_WIDTH - 2 * PAD;
@@ -43,8 +45,7 @@ const LIST_Y = MODES_Y - MODES_HEIGHT - 5;
 const FOOTER_INSET = 6;
 const FOOTER_HEIGHT = 34;
 const FOOTER_WIDTH = WINDOW_WIDTH - 2 * FOOTER_INSET;
-// Leaves room for the count and both filters in either language.
-const ZONE_ROOM = 112;
+const COUNT_GAP = 6;
 // Stops short of the size grip.
 const FOOTER_BAR_WIDTH = FOOTER_WIDTH - PAD - 20;
 const LIST_HEIGHT = WINDOW_HEIGHT - CONTENT_TOP + LIST_Y - FOOTER_HEIGHT - FOOTER_INSET - 4;
@@ -83,8 +84,9 @@ export function togglePin(engine: Engine, db: CharDb, questId: number): void {
   engine.pin(db.pinnedQuestId === questId ? null : questId);
 }
 
-export function openInLog(engine: Engine, repo: QuestRepository, questId: number): void {
-  openQuestLog(questId, engine.snapshot()?.state.inLog.has(questId) ?? false, questLabel(questId, repo.get(questId)));
+// The quest, once its log is opening; null when it could not.
+export function openInLog(engine: Engine, repo: QuestRepository, questId: number): number | null {
+  return openQuestLog(questId, engine.snapshot()?.state.inLog.has(questId) ?? false, questLabel(questId, repo.get(questId))) ? questId : null;
 }
 
 function paintLine(line: Line, data: CompletionLine | null): void {
@@ -215,7 +217,7 @@ interface Footer {
   elite: Checkbox;
 }
 
-type Filter = "showTrivial" | "showElite";
+type Filter = "grey" | "elite";
 
 function createFooter(
   parent: WowFrame, drag: (handle: WowFrame) => void, openPicker: () => void, toggle: (key: Filter) => void, showTotals: (owner: WowFrame) => void,
@@ -234,9 +236,9 @@ function createFooter(
   }
   const name = text(frame, SIZE.small, COLOR.text);
   name.SetPoint("TOPLEFT", frame, "TOPLEFT", GAP, -8);
-  const elite = checkbox(frame, "MinMaxQuestFilterElite", t("filterElite"), () => toggle("showElite"));
+  const elite = checkbox(frame, "MinMaxQuestFilterElite", t("filterElite"), () => toggle("elite"));
   elite.frame.SetPoint("TOPRIGHT", frame, "TOPRIGHT", -GAP, -6);
-  const grey = checkbox(frame, "MinMaxQuestFilterGrey", t("filterGrey"), () => toggle("showTrivial"));
+  const grey = checkbox(frame, "MinMaxQuestFilterGrey", t("filterGrey"), () => toggle("grey"));
   grey.frame.SetPoint("RIGHT", elite.frame, "LEFT", -GAP, 0);
   return { name, count: text(frame, SIZE.small, COLOR.sub), bar: bar(frame, FOOTER_BAR_WIDTH, GAP, -24), zone, grey, elite };
 }
@@ -317,9 +319,7 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
         togglePin(engine, db, line.questId);
         draw();
       },
-      () => {
-        if (line.questId != null) openInLog(engine, repo, line.questId);
-      },
+      () => (line.questId == null ? null : openInLog(engine, repo, line.questId)),
     );
     return line;
   };
@@ -350,8 +350,10 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
       drag,
       openPicker,
       (key) => {
-        db.completion[key] = !db.completion[key];
+        if (key === "grey") db.completion.showTrivial = !db.completion.showTrivial;
+        else db.routeElites = !db.routeElites;
         applyOptions();
+        deps.filtersChanged();
       },
       showTotals,
     );
@@ -372,7 +374,7 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
   };
 
   const drawFooter = (footer: Footer): void => {
-    const { mode, zoneAreaId, showTrivial, showElite } = db.completion;
+    const { mode, zoneAreaId, showTrivial } = db.completion;
     const inLog = mode === "log";
     const inZone = mode === "zone";
     const zoneId = headerZone(mode, zoneAreaId, currentZone());
@@ -381,19 +383,21 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     const logSize = engine.snapshot()?.state.inLog.size ?? 0;
     const logMax = inLog ? questLogMax() : null;
     const total = inLog ? logMax : zone.total;
-    if (inZone) footer.zone.setText(`${GLYPH.dropdown} ${label}`, ZONE_ROOM);
-    else fit(footer.name, label, ZONE_ROOM);
+    footer.count.SetText(inLog ? logCountText(logSize, logMax) : countText(zone));
+    const filters = inLog ? 0 : footer.grey.frame.GetWidth() + footer.elite.frame.GetWidth() + 2 * GAP;
+    const room = FOOTER_WIDTH - 2 * GAP - COUNT_GAP - footer.count.GetStringWidth() - filters;
+    if (inZone) footer.zone.setText(`${GLYPH.dropdown} ${label}`, room);
+    else fit(footer.name, label, room);
     showIf(footer.zone.frame, inZone);
     showIf(footer.name, !inZone);
     footer.count.ClearAllPoints();
-    footer.count.SetPoint("LEFT", inZone ? footer.zone.frame : footer.name, "RIGHT", 6, 0);
-    footer.count.SetText(inLog ? logCountText(logSize, logMax) : countText(zone));
+    footer.count.SetPoint("LEFT", inZone ? footer.zone.frame : footer.name, "RIGHT", COUNT_GAP, 0);
     footer.bar.setShown(total != null);
     if (total != null) footer.bar.setFraction(total > 0 ? (inLog ? logSize : zone.done) / total : 0);
     showIf(footer.grey.frame, !inLog);
     showIf(footer.elite.frame, !inLog);
     footer.grey.set(showTrivial);
-    footer.elite.set(showElite);
+    footer.elite.set(db.routeElites);
   };
 
   const draw = (): void => {
@@ -417,6 +421,7 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     notified = true;
     guard(UI_FEATURE, refresh);
   });
+  onTextScale(refresh);
 
   return {
     render(parent, drag) {

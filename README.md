@@ -6,14 +6,14 @@
 
 ## Latest update
 
-**0.2.0-beta.2**: first working beta, with everything from 0.2.0-beta.1 (which did not load in game) plus:
-- **Base (from beta.1):** a full level 1-60 route in the Quest tab with dungeon return trips and Re-sync; the BetterBags-style window; the Access tab (attunements, keys, Track in route); Completion sub-tabs Proximity, Zone and Log; an arrow that loops through spawn points and leads you to your corpse; the quest item button, the eye button, English or French.
-- **Fixes:** the addon loads (a WoW Lua limit), the Access tab no longer blocks the tabs, the quest item button uses its item through a macro (Nagmara's Vial included) with ActionButtonUseKeyDown on, the arrow texture ships in the package.
-- **Access:** only real unlocks are listed (Seal of Ascension moved to the keys); click an entry or a line to focus its quest.
-- **Travel:** auto-fly to the furthest flight master you know on the way, quests inserted at the spawn nearest to you, teleporters, and walks that follow real paths (Shortest Path Forever's walking times), with an optional trip check through Shortest Path Forever when it is installed.
-- **Professions:** herbs, ores, skins, fish, cloth and crafted goods are gathered, crafted or bought at the Auction House instead of farmed from mobs.
-- **Map:** numbered quest pins with ! and ? badges, and farm areas for kill and collect objectives.
-- **Window:** the Quest tab hides at the maximum level, and a lighter background.
+**0.2.0-beta.3**: everything since 0.2.0-beta.2:
+- **New Group tab:** dungeon and elite quests with a group finder button, and a dungeon mode that shows quest objectives on OpenMap's dungeon map.
+- **Completion:** now the second tab; Zone mode opens on the current zone with each zone's completion percent; compact Log mode header; in-instance objectives point at the dungeon entrance; elite and dungeon quests follow Settings › Route › Include elites / Include dungeons, and grey quests have their own setting.
+- **Right-click a quest row:** opens the quest log on that quest and shows its details.
+- **Route:** quests first instead of grinding, quests picked up when their objectives share the next area, farming on the way, item-started quests from mob loot, banked quest items withdrawn before buying or farming, nearest auctioneer, smarter aim at nearby steps.
+- **Window:** Settings panel behind the gear, live text size and window zoom, BetterBags Next look with fades, quest name only under the arrow, quest item hidden once only the turn-in is left.
+- **Access:** door keys Attune lacks are listed; Molten Core stays unselectable while the raid is closed.
+- **Data:** updated for client build 1.60.1.71427, which removes the outdated-data warning.
 
 ## Why MinMaxQuest
 
@@ -26,17 +26,18 @@
 ### Window
 - A single window with three tabs: **Access**, **Completion** and **Group**. It opens on Completion, in Proximity mode.
 - 320 × 480 on every tab at 100 %. Drag the grip at the bottom-right corner (of the window or of the Settings panel), or pick a **Size** in Settings › Display (90, 100, 115, 130 or 150 %), to zoom the whole window, text included, from 80 to 150 %. The size is saved account-wide and the window's top-left corner stays in place.
+- **Text size** in Settings › Display (90, 100, 110 or 120 %, 100 % by default, saved account-wide) resizes the text of the window, the Settings panel and the dialogs live, on top of the size, without changing the window's dimensions.
 - The window and the last opened tab are remembered across sessions.
 - **Gear button** (top right): opens the **Settings** panel beside the window, sections on the left and their settings on the right. Click the gear again, the ×, or press Escape to close it.
-  - **Route:** max quest level (off, -1, -2, -3).
+  - **Route:** include elites, include dungeons, show grey quests, max quest level (off, -1, -2, -3).
   - **Navigation:** auto-fly at flight masters, Blizzard map waypoint, lock arrow.
-  - **Display:** language, size, background style (**Night** by default, or **Layers**), background opacity (45, 60, 75, 85 or 100 %, 75 % by default), and a **Reload** button when the language change needs it. Style and opacity apply at once and are saved account-wide.
+  - **Display:** language, size, text size, background style (**Night** by default, or **Layers**), background opacity (45, 60, 75, 85 or 100 %, 75 % by default), and a **Reload** button when the language change needs it. Style and opacity apply at once and are saved account-wide.
   - The footer reminds you of `/mmq help`.
 - **Eye button** left of the gear (a silver eye matching the gear): hides the window, the arrow, the quest item button and the map and minimap pins together, and pauses automatic flying. `/mmq` brings them back. The hidden state is saved per character.
 - Modern see-through panel with rounded corners, a soft shadow and a muted gold accent. **Night** is a plain anthracite; **Layers** is darker and sets each section on its own violet block. Only the background is see-through: text and icons stay solid, with a thin shadow so they read over bright ground. The window and the Settings panel fade in when they open and fade out when they close. The title and section headers use the game's Friz Quadrata font; the rest uses a narrow font.
 - Sections have a header with a count. Rows light up under the mouse, the active one stays lit, and each starts with a type icon: pick up (!) and turn in (?) in yellow, kill in red, collect in green, fly, hearthstone, done (check) or in progress (»).
 - The zone picker, the skip dialog and the build banner use the same style; the zone picker is always opaque.
-- **Right-click a quest row** (a Completion or Group row) to open the world map's quest log on that quest: the map opens on the quest's zone with the quest selected. A chat line explains when it can't: the quest is not in your log, you are in combat, or the controller UI is on (open the log with your controller then).
+- **Right-click a quest row** (a Completion or Group row) to open that quest in the world map's quest log: the map opens on the quest's zone and shows the quest's details, through Blizzard's own quest title so the map stays usable in combat. If the map's quest log panel is collapsed, the quest's header in Blizzard's objective tracker is used instead. A chat line explains when it can't: the quest is not in your log, you are in combat, or the controller UI is on (open the log with your controller then).
 - Available in English and French. The **Language** row in Settings › Display (Auto, English, Français) is saved account-wide; Auto follows the game client. A **Reload** button appears when a change needs a UI reload. Quest, NPC and zone names always follow the game client language.
 
 ### Guide arrow
@@ -69,7 +70,7 @@
 - A selector under the card chooses the mode: **Proximity**, **Zone** and **Log**.
 - **Proximity** mode covers the current zone and neighbouring zones (same continent, within about 300 yards of it), sorted by real travel time. Quests without a known zone are left out; with no zone known for your position, the list stays empty.
 - **Zone** mode opens on your current zone: clicking **Zone** in the selector, logging in and entering a new zone all bring it back there (an unknown zone, such as an instance, keeps the last one). The zone button at the bottom (only shown in this mode) opens the zone picker, which lets you look at any other zone: your current zone comes first, marked », then the others by name, each with its completion percentage.
-- **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the zone is ignored, and the Grey and Elite filters, which do not apply, are hidden.
+- **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the zone and the grey, elite and dungeon filters are ignored.
 - In **Log** mode the bottom strip shows the quest log count over its maximum, with a bar (the maximum is read from the game; if the game doesn't give it, the count is shown alone and a chat message says so once).
 - **Dungeon objectives:** a mob or object found only inside a dungeon (Edwin VanCleef in The Deadmines) is shown in every mode, with its objective, and the arrow points to the dungeon entrance, as Questie does. A dungeon with no known entrance is reported once in chat.
 - Targets without a place (craft, fish) show "—" as their time and come last.
@@ -77,7 +78,7 @@
 - The list holds every target and scrolls with the mouse wheel. The row the arrow points to is lit.
 - **Click a row to focus that quest:** the arrow targets it until you turn it in or click the row again (or **Pinned · ×** on the card).
 - The bottom strip shows the zone's progress with a bar; hover it for the percentage and the continent and overall totals. They count the quests Completion can suggest you, at any level: quests of your race and class, without repeatable quests, quests that need a reputation, a profession or a spell, and quests blocked on Forever. Once you do one of two mutually exclusive quests, the other leaves the count, so a zone can reach 100%.
-- **Grey** and **Elite** filters. Quests you can't take yet are never shown.
+- **Filters** in Settings › Route: grey quests show when **Show grey quests** is ticked (the default), elite quests only when **Include elites** is ticked, and quests sorted under a dungeon or raid only when **Include dungeons** is ticked. Quests you can't take yet are never shown. **Grey** and **Elite** in the bottom strip are shortcuts to the first two (hidden in Log mode).
 - Repeatable quests and holiday or event quests (Darkmoon Faire, Winter Veil, Lunar Festival...) are never suggested. At max level, cloth donation quests are hidden too.
 
 ### Access tab
@@ -172,7 +173,7 @@
 
 - **Source:** TypeScript compiled to a single Lua 5.1 file with TypeScriptToLua.
 - **Build and test:** `npm ci` then `npm test`. This compiles `build/MinMaxQuest.lua` and runs the unit tests plus the compiled addon in a Lua VM.
-- **Release:** push a tag `vX.Y.Z` for a release, or `vX.Y.Z-beta.N` / `vX.Y.Z-alpha.N` for a test version. CI packages the addon and uploads it to CurseForge, Wago and GitHub Releases.
+- **Release:** every merge to `main` uploads an alpha to CurseForge and Wago. Push a tag `vX.Y.Z` for a release, or `vX.Y.Z-beta.N` / `vX.Y.Z-alpha.N` for a test version. CI packages the addon and uploads it to CurseForge, Wago and GitHub Releases.
 
 ## Credits and license
 

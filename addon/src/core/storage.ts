@@ -12,6 +12,8 @@ export interface AccountDb {
   // Panel background opacity in percent.
   opacity: number;
   style: PanelStyle;
+  // Text size in percent, on top of the window size.
+  fontSize: number;
 }
 
 export interface CharDb {
@@ -26,7 +28,6 @@ export interface CharDb {
     mode: "proximity" | "zone" | "log";
     zoneAreaId: number | null;
     showTrivial: boolean;
-    showElite: boolean;
   };
   minLevelGap: number | null;
   routeElites: boolean;
@@ -45,10 +46,12 @@ export interface CharDb {
   usedSpots: { [key: string]: { continent: number; x: number; y: number }[] };
 }
 
-export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 75, style: "night" };
+export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 75, style: "night", fontSize: 100 };
 export const SCALES = [90, 100, 115, 130, 150];
 // 94, the former default, is left out on purpose: a stored 94 falls back to the new default.
 export const OPACITIES = [45, 60, 75, 85, 100];
+// Above 120 % the text no longer fits the fixed row heights.
+export const FONT_SIZES = [90, 100, 110, 120];
 export const MIN_SCALE = 80;
 export const MAX_SCALE = 150;
 
@@ -60,7 +63,7 @@ export const CHAR_DEFAULTS: CharDb = {
   arrow: null,
   itemButton: null,
   hidden: false,
-  completion: { mode: "proximity", zoneAreaId: null, showTrivial: true, showElite: true },
+  completion: { mode: "proximity", zoneAreaId: null, showTrivial: true },
   minLevelGap: null,
   routeElites: false,
   routeDungeons: false,
@@ -162,5 +165,6 @@ export function loadAccountDb(saved: unknown): AccountDb {
   if (Math.floor(db.scale) !== db.scale || db.scale < MIN_SCALE || db.scale > MAX_SCALE) db.scale = ACCOUNT_DEFAULTS.scale;
   if (!OPACITIES.includes(db.opacity)) db.opacity = ACCOUNT_DEFAULTS.opacity;
   if (db.style !== "night" && db.style !== "layers") db.style = ACCOUNT_DEFAULTS.style;
+  if (!FONT_SIZES.includes(db.fontSize)) db.fontSize = ACCOUNT_DEFAULTS.fontSize;
   return db;
 }

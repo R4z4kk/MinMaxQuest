@@ -227,7 +227,7 @@ export function createQuestTab(deps: QuestDeps): TabView {
       },
       () => {
         const questId = viewed?.currentQuestId ?? null;
-        if (questId != null) openInLog(deps.engine, deps.repo, questId);
+        return questId == null ? null : openInLog(deps.engine, deps.repo, questId);
       },
     );
     const skip = button(parent, "MinMaxQuestRouteSkip", t("skip"), () => {
@@ -266,7 +266,7 @@ export function createQuestTab(deps: QuestDeps): TabView {
         },
         () => {
           const questId = viewed?.nextQuestIds[slot] ?? 0;
-          if (questId !== 0) openInLog(deps.engine, deps.repo, questId);
+          return questId === 0 ? null : openInLog(deps.engine, deps.repo, questId);
         },
       );
       nextRows.push({ hit, icon, text: line });
