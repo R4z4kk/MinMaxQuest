@@ -70,6 +70,9 @@ const RACE_IDS: Record<string, number> = { Human: 1, Orc: 2, Dwarf: 3, NightElf:
 
 type Row = Record<string, unknown>;
 
+// Attune 16001-52 comments this row out while the raid is closed but keeps its steps; ours stays listed, blocked by moltenCoreBlock.
+const DISABLED_ATTUNES: Row[] = [{ ID: "20", NAME: `${MARK}Molten Core`, GROUP: `${MARK}RAIDS`, FACTION: "Both" }];
+
 interface RawStep {
   index: number;
   attune: string;
@@ -249,6 +252,16 @@ function buildSteps(attune: string, raws: RawStep[], notes: AttuneNotes, raceMas
     });
 }
 
+function restoreDisabled(attunes: Row[], hasSteps: (id: string) => boolean): Row[] {
+  const rows = [...attunes];
+  for (const disabled of DISABLED_ATTUNES) {
+    if (rows.some((row) => row.ID === disabled.ID) || !hasSteps(String(disabled.ID))) continue;
+    const at = rows.findIndex((row) => row.GROUP === disabled.GROUP);
+    rows.splice(at < 0 ? rows.length : at, 0, disabled);
+  }
+  return rows;
+}
+
 export async function parseAttune(files: AttuneFiles, raceMaskById: Record<number, number>): Promise<AttuneImport> {
   const { attunes, steps, enUS, frFR } = await evaluate(files);
   const notes: AttuneNotes = { skippedEntries: [], droppedSteps: [], droppedFollows: [], orFollows: [], filteredSteps: { excludedRaces: 0, optional: 0, counted: 0, orGroup: 0 }, placeholderRefs: [], frenchFallbacks: [] };
@@ -267,7 +280,7 @@ export async function parseAttune(files: AttuneFiles, raceMaskById: Record<numbe
 
   const entries: AccessEntry[] = [];
   const seen = new Set<string>();
-  for (const row of attunes) {
+  for (const row of restoreDisabled(attunes, (id) => stepsByAttune.has(id))) {
     const id = text(row, "ID", `${DATA_LABEL}: attune`);
     const label = `${DATA_LABEL}: attune ${id}`;
     if (seen.has(id)) throw new Error(`${label}: duplicate ID`);

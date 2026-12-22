@@ -12,6 +12,14 @@ describe("parseAttune", () => {
     ]);
   });
 
+  it("keeps Molten Core at the head of the raids when Attune comments it out", async () => {
+    const data = ATTUNE_DATA.replace('  {ID="20",NAME', '  -- {ID="20",NAME')
+      .replace('  {ID="154",NAME', '  {ID="30",NAME=AttuneLang["Initiate"],GROUP=AttuneLang["RAIDS"],FACTION="Horde"},\n  {ID="154",NAME');
+    const { entries } = await parseAttune({ ...ATTUNE_FILES, data }, RACE_MASKS);
+    expect(entries.map((e) => e.id)).toEqual(["160", "20", "30", "154"]);
+    expect(entries[1]).toEqual((await parseAttune(ATTUNE_FILES, RACE_MASKS)).entries[1]);
+  });
+
   it("skips the character trials", async () => {
     const { entries, notes } = await parseAttune(ATTUNE_FILES, RACE_MASKS);
     expect(entries.some((e) => e.id === "500")).toBe(false);

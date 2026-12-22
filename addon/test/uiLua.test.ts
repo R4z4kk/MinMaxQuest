@@ -1017,12 +1017,13 @@ it("shows the off-route banner and clears it on Re-sync", async () => {
     const banner = (await s.texts()).filter((line) => line.startsWith("Off route: level 6")).pop();
     expect(banner).toMatch(/^Off route: level 6, route expects \d+$/);
     expect(await s.visibilityOf("MinMaxQuestResync")).toBe("MinMaxQuestResync|Show");
+    await s.clearCalls();
     await s.click("MinMaxQuestResync");
     // The fake world lacks most route quests, so only what Re-sync itself guarantees is checked.
     expect(await s.run("return MinMaxQuestCharDB.route.startIndex > 0")).toBe(true);
     const after = await s.texts();
     expect(Number(footerOf(after).match(/step (\d+)\//)?.[1])).toBeGreaterThan(1);
-    expect(after.filter((line) => line.startsWith("Off route")).pop()).not.toBe(banner);
+    expect(after).not.toContain(banner);
   } finally {
     s.close();
   }
@@ -1245,6 +1246,7 @@ it("shows the real active mode in the Access tab footer", async () => {
 it("shows objective progress and the distance to the next step", async () => {
   const s = await routeTab(`
     logQuests = { 33 }
+    C_QuestLog.GetAllCompletedQuestIDs = function() return { 5261 } end
     objectives[33] = { { finished = false, numFulfilled = 6, numRequired = 10 } }
     player = { 1500, 2000 }
   `);

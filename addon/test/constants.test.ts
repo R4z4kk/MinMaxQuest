@@ -9,7 +9,7 @@ describe("expiredConstants", () => {
   it("is empty before expiry", () => expect(expiredConstants("2026-12-01")).toEqual([]));
   it("lists expired names", () => expect(expiredConstants("2027-01-15")).toContain("runSpeed"));
   it("is not expired on the expiry day", () =>
-    expect(expiredConstants("2026-12-27").filter((name) => !(name in ACCESS_BLOCKS))).toEqual([]));
+    expect(expiredConstants("2027-01-14").filter((name) => !(name in ACCESS_BLOCKS))).toEqual([]));
   it("lists the portal time among expired constants", () => expect(expiredConstants("2027-01-15")).toContain("portalSec"));
   it("every constant has a source", () => {
     for (const entry of Object.values(CONSTANTS)) expect(entry.source.length).toBeGreaterThan(0);
@@ -17,15 +17,15 @@ describe("expiredConstants", () => {
   it("no constant is expired today", () =>
     expect(expiredConstants(new Date().toISOString().slice(0, 10))).toEqual([]));
   it("reports expired travel data", () => {
-    expect(expiredConstants("2026-12-28")).toContain("TRAVEL");
+    expect(expiredConstants("2027-01-15")).toContain("TRAVEL");
     expect(expiredConstants(TRAVEL.source.expiresOn)).not.toContain("TRAVEL");
   });
   it("reports expired access data", () => {
-    expect(expiredConstants("2026-12-28")).toContain("ACCESS");
+    expect(expiredConstants("2027-01-15")).toContain("ACCESS");
     expect(expiredConstants(ACCESS.source.expiresOn)).not.toContain("ACCESS");
   });
   it("reports expired profession data", () => {
-    expect(expiredConstants("2026-12-28")).toContain("PROFESSIONS");
+    expect(expiredConstants("2027-01-15")).toContain("PROFESSIONS");
     expect(expiredConstants(PROFESSIONS.source.expiresOn)).not.toContain("PROFESSIONS");
   });
   it("checks any dated record", () =>

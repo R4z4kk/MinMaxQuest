@@ -32,7 +32,11 @@ describe("snapshotLib", () => {
     expect(() => lib.Support.Get("Other" as "ZoneDB")).toThrow('snapshot: unknown support module "Other"');
   });
 
-    it("rejects a snapshot from another contract", () => {
+  it("accepts a snapshot from a newer contract", () => {
+    expect(createQuestRepository(snapshotLib(snapshot({ contract: 7, tag: "new" }))).ok).toBe(true);
+  });
+
+  it("rejects a snapshot from an older contract", () => {
     const result = createQuestRepository(snapshotLib(snapshot({ contract: 3, tag: "old" })));
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toContain("contract");

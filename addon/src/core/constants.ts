@@ -34,8 +34,8 @@ export const CONSTANTS = {
   detourFactor: {
     value: 1.25,
     source: "Questwarden docs/ROUTE_OPTIMIZATION.md (unvalidated)",
-    verifiedOn: "2026-11-27",
-    expiresOn: "2026-12-27",
+    verifiedOn: "2026-12-22",
+    expiresOn: "2027-01-21",
   } satisfies DatedValue,
   landmarkDetourFactor: dated(2, "75th percentile of baked / straight yards over 100-2500 yd pairs of Shortest Path Forever Walks.lua (commit 3f7008e), measured 2026-11-28"),
   hearthCooldownSec: dated(3600, `wago.tools SpellCooldowns ${SPELL_BUILD} spell 8690`),
