@@ -166,7 +166,7 @@
 
 ## Roadmap
 
-- **Quest tab** (precomputed level 1-60 routes with dungeon return trips): turned off while the routes are reworked.
+- **Quest tab** (precomputed level 1-60 routes with dungeon return trips): turned off, and its route data left out of the download, while the routes are reworked.
 - Daily data refresh and automatic releases.
 - Class quests are not planned for now.
 

@@ -598,6 +598,18 @@ it("opens on Completion without the Quest tab but with its filters in the settin
   }
 });
 
+it("runs without route files and without a notice with quest mode off, also for a character saved in quest mode", async () => {
+  const s = await ui(`${KILL_IN_LOG}; MinMaxQuestCharDB = { tab = "quest", activeMode = "quest" }`, false);
+  try {
+    await s.tick();
+    await s.cmd("");
+    expect(await s.texts()).toContain("Test Quest 3/10");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
 it("keeps the footer filters and the settings in step", async () => {
   const s = await ui();
   const ticked = (name: string) =>
