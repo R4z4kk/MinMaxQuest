@@ -3,6 +3,8 @@ import { distance, type WorldPos } from "../core/geometry";
 export interface SpawnCluster {
   center: WorldPos;
   points: WorldPos[];
+  // Every spawn of the objective, for the map; points is only the loop to walk.
+  area?: WorldPos[];
 }
 
 export const CLUSTER_RADIUS_YARDS = 60;
@@ -13,8 +15,12 @@ export const SPAWN_CAP = 200;
 const CAP_CELL_YARDS = 1000;
 const CAPPED: SpawnCluster[] = [];
 
+function readable(points: WorldPos[]): WorldPos[] {
+  return points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+}
+
 export function clusterSpawns(points: WorldPos[], radius: number): SpawnCluster[] {
-  const valid = points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  const valid = readable(points);
   const assigned: boolean[] = [];
   const clusters: SpawnCluster[] = [];
   for (let i = 0; i < valid.length; i++) {
@@ -39,6 +45,26 @@ export function clusterSpawns(points: WorldPos[], radius: number): SpawnCluster[
     });
   }
   return clusters;
+}
+
+// Groups of points linked by steps of at most link yards; the first group holds points[0].
+export function chainGroups(points: WorldPos[], link: number): WorldPos[][] {
+  const grouped: boolean[] = [];
+  const groups: WorldPos[][] = [];
+  for (let i = 0; i < points.length; i++) {
+    if (grouped[i]) continue;
+    grouped[i] = true;
+    const group = [points[i]];
+    for (let k = 0; k < group.length; k++) {
+      for (let j = i + 1; j < points.length; j++) {
+        if (grouped[j] || !(distance(group[k], points[j]) <= link)) continue;
+        grouped[j] = true;
+        group.push(points[j]);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
 }
 
 export function pickCluster(clusters: SpawnCluster[], timeTo: (p: WorldPos) => number): SpawnCluster | null {
@@ -131,8 +157,10 @@ function nearestPoints(points: WorldPos[], from: WorldPos | null, cap: number): 
 }
 
 export function objectiveClusters(points: WorldPos[]): SpawnCluster[] {
+  const area = readable(points);
   return clusterSpawns(points, CLUSTER_RADIUS_YARDS).map((c) => ({
     center: c.center,
     points: waypointLoop(points, c, c.center, WAYPOINT_RADIUS_YARDS, WAYPOINT_MAX),
+    area,
   }));
 }

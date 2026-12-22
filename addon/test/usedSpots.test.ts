@@ -67,6 +67,7 @@ describe("unusedClusters", () => {
     for (const cluster of kept) {
       expect(cluster.points).not.toContain(FIRST);
       expect(cluster.points).toContainEqual(cluster.center);
+      expect(cluster.area).toEqual(STRUCTURES.filter((p) => p !== FIRST));
     }
   });
 

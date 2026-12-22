@@ -437,6 +437,51 @@ it("draws a dashed farm area with a glow per spawn and a Name x/y label for an o
   }
 });
 
+const SPREAD = `
+spawns[600] = { [12] = {} }
+for i = 0, 29 do spawns[600][12][i + 1] = { 10 + i * 20, 10 + (i % 2) * 10 } end
+spawns[700] = { [12] = { { 10, 2000 }, { 40, 2000 }, { 10, 2040 } } }
+`;
+
+it("covers every spawn on the world map, one outline per group, and keeps the minimap to the loop", async () => {
+  const s = await pins(`${FARM_QUEST}${SPREAD}
+    quests[101].objectives = { nil, nil, nil, nil, { { { 600, 700 }, 600, "Wolf" } } }
+  `);
+  try {
+    await s.cmd("pin 101");
+    await s.printed();
+    expect(await s.run(`return countShown("texture", "MinMaxQuestFarmArea")`)).toBe(33);
+    expect(await s.run(`return countShown("line", "MinMaxQuestFarmArea")`)).toBeGreaterThan(100);
+    expect(await s.run(`return childTexts("MinMaxQuestFarmArea")`)).toBe("Wolf 2/5");
+    const dots = (await s.list("log")).filter((l) => l.startsWith("mini|") && l.endsWith("|false"));
+    expect(dots.length).toBeGreaterThan(3);
+    expect(dots.length).toBeLessThanOrEqual(25);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("skips the spawns outside the shown map and still draws the others", async () => {
+  const s = await pins(`${FARM_QUEST}
+    spawns[600][12][5] = { 10, 150 }
+    local inside = hbdCore.GetZoneCoordinatesFromWorldInstance
+    hbdCore.GetZoneCoordinatesFromWorldInstance = function(self, x, ...)
+      if x > 2100 then return nil, nil end
+      return inside(self, x, ...)
+    end
+  `);
+  try {
+    await s.cmd("pin 101");
+    await s.printed();
+    expect(await s.run(`return countShown("texture", "MinMaxQuestFarmArea")`)).toBe(4);
+    expect(await s.run(`return countShown("line", "MinMaxQuestFarmArea")`)).toBeGreaterThan(8);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
 it("draws no farm area for an objective with fewer than 3 spawns", async () => {
   const s = await pins(`${FARM_QUEST}
     spawns[600] = { [12] = { { 10, 10 }, { 14, 10 } } }

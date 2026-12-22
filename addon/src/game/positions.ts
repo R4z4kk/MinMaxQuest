@@ -111,7 +111,7 @@ export function createPlaceFor(
     if (kind === "turnin") return from(q.finisherNpcs, q.finisherObjects, true);
     const objective = q.objectives.find((o) => o.index === objectiveIndex);
     if (objective == null) return null;
-    if (objective.kind === "npc") return from([objective.id], [], false);
+    if (objective.kind === "npc") return from([objective.id, ...(objective.altIds ?? [])], [], false);
     if (objective.kind === "object") return from([], [objective.id], false);
     if (objective.kind !== "item") return null;
     const plan = planFor?.(q, objective.index) ?? null;
@@ -184,7 +184,7 @@ export function createPositions(
     if (kind === "turnin") return collect(friendlyNpcs(q.finisherNpcs), q.finisherObjects);
     const objective = q.objectives.find((o) => o.index === objectiveIndex);
     if (objective == null) return [];
-    if (objective.kind === "npc") return collect([objective.id], []);
+    if (objective.kind === "npc") return collect([objective.id, ...(objective.altIds ?? [])], []);
     if (objective.kind === "object") return collect([], [objective.id]);
     if (objective.kind !== "item") return [];
     const plan = planFor?.(q, objective.index) ?? null;

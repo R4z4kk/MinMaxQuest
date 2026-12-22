@@ -129,7 +129,8 @@
 - The current step's pin is bigger and has a pulsing halo.
 - A small "!" (quest to pick up) or "?" (quest to turn in) badge at the pin's top-right; the number stays.
 - A minimap pin for the current step, with a tooltip.
-- **Farm area** for a kill or collect objective with 3 or more spawn points: on the world map, a dashed gold outline hugging the spawn points, a soft glow on each spawn point and a "Name x/y" label with the objective progress; on the minimap, the soft glows only. Not a circle.
+- **Farm area** for a kill or collect objective with 3 or more spawn points: on the world map, a soft glow on every spawn point of the objective (the 200 nearest to you when there are more), a dashed gold outline around each group of spawns out to its farthest points, and a "Name x/y" label with the objective progress on the group the arrow is in; on the minimap, the soft glows of the spawns near the arrow only. Not a circle.
+- When several creatures count for the same objective ("3 Mosshoof Coursers or Thunderhead Skystormers"), the arrow and the farm area use the spawns of all of them.
 - Optional native Blizzard waypoint (Settings › Navigation). A waypoint you placed yourself is never cleared or replaced.
 
 ### Data and safety
@@ -165,7 +166,7 @@
 
 ## Roadmap
 
-- **Quest tab** (precomputed level 1-60 routes with dungeon return trips): turned off while the routes are reworked.
+- **Quest tab** (precomputed level 1-60 routes with dungeon return trips): turned off, and its route data left out of the download, while the routes are reworked.
 - Daily data refresh and automatic releases.
 - Class quests are not planned for now.
 
