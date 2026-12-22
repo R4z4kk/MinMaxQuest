@@ -1,7 +1,8 @@
 import { expiredConstants } from "../core/constants";
 import { TRAVEL } from "../data/generated/travel";
 import { getBuildOverride } from "../game/buildOverride";
-import { COLOR, panel, PAD, SIZE, text } from "./theme";
+import { panel } from "./skin";
+import { COLOR, PAD, SIZE, text } from "./theme";
 import { bannerText } from "./viewModel";
 
 export interface Banner {
@@ -21,7 +22,7 @@ export function createBanner(window: WowFrame, routesBuild: () => string | null)
   frame.SetHeight(18);
   frame.SetPoint("BOTTOMLEFT", window, "TOPLEFT", 0, 2);
   frame.SetPoint("BOTTOMRIGHT", window, "TOPRIGHT", 0, 2);
-  panel(frame);
+  panel(frame, { shape: "card" });
   const message = text(frame, SIZE.small, COLOR.accent);
   message.SetPoint("LEFT", frame, "LEFT", PAD, 0);
   message.SetPoint("RIGHT", frame, "RIGHT", -PAD, 0);

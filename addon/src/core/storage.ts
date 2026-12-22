@@ -1,4 +1,5 @@
 export type LanguageSetting = "auto" | "enUS" | "frFR";
+export type PanelStyle = "night" | "layers";
 
 // Quest mode off: the Quest tab and the route are hidden, Completion drives the arrow. Tests turn it on.
 export const FEATURES = { questMode: false };
@@ -10,6 +11,7 @@ export interface AccountDb {
   scale: number;
   // Panel background opacity in percent.
   opacity: number;
+  style: PanelStyle;
 }
 
 export interface CharDb {
@@ -43,10 +45,10 @@ export interface CharDb {
   usedSpots: { [key: string]: { continent: number; x: number; y: number }[] };
 }
 
-// 94 % is the BetterBags Next panel body (BetterBags sonata/themes/next/default.lua:19).
-export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 94 };
+export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 75, style: "night" };
 export const SCALES = [90, 100, 115, 130, 150];
-export const OPACITIES = [60, 75, 85, 94, 100];
+// 94, the former default, is left out on purpose: a stored 94 falls back to the new default.
+export const OPACITIES = [45, 60, 75, 85, 100];
 export const MIN_SCALE = 80;
 export const MAX_SCALE = 150;
 
@@ -159,5 +161,6 @@ export function loadAccountDb(saved: unknown): AccountDb {
   if (db.locale !== "auto" && db.locale !== "enUS" && db.locale !== "frFR") db.locale = ACCOUNT_DEFAULTS.locale;
   if (Math.floor(db.scale) !== db.scale || db.scale < MIN_SCALE || db.scale > MAX_SCALE) db.scale = ACCOUNT_DEFAULTS.scale;
   if (!OPACITIES.includes(db.opacity)) db.opacity = ACCOUNT_DEFAULTS.opacity;
+  if (db.style !== "night" && db.style !== "layers") db.style = ACCOUNT_DEFAULTS.style;
   return db;
 }

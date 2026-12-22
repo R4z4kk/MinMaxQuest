@@ -1,6 +1,7 @@
 import { guard } from "../core/report";
 import type { ZoneEntry } from "./maps";
-import { COLOR, GLYPH, onClick, panel, PAD, SIZE, text, UI_FEATURE } from "./theme";
+import { panel, surface } from "./skin";
+import { COLOR, GLYPH, onClick, PAD, SIZE, text, UI_FEATURE } from "./theme";
 import { percentText } from "./viewModel";
 
 export interface ZonePicker {
@@ -37,7 +38,7 @@ export function createZonePicker(parent: WowFrame): ZonePicker {
     created.SetWidth(WIDTH);
     created.EnableMouse(true);
     created.EnableMouseWheel(true);
-    panel(created);
+    panel(created, { solid: true });
     created.SetScript("OnMouseWheel", (_, delta) => {
       guard(UI_FEATURE, () => {
         const last = Math.max(0, entries.length - VISIBLE_ROWS);
@@ -51,6 +52,7 @@ export function createZonePicker(parent: WowFrame): ZonePicker {
       const row = CreateFrame("Button", `${NAME}Row${i + 1}`, created);
       row.SetSize(WIDTH - 2, ROW_HEIGHT);
       row.SetPoint("TOPLEFT", created, "TOPLEFT", 1, -4 - i * ROW_HEIGHT);
+      surface(row, "hover", { layer: "HIGHLIGHT", dx: 4 });
       const name = text(row, SIZE.small, COLOR.text);
       name.SetPoint("LEFT", row, "LEFT", PAD - 2, 0);
       name.SetWidth(WIDTH - 2 * PAD - PERCENT_WIDTH);
@@ -85,7 +87,7 @@ export function createZonePicker(parent: WowFrame): ZonePicker {
       offset = 0;
       chosen = onSelect;
       picker.ClearAllPoints();
-      picker.SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2);
+      picker.SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 6);
       picker.SetHeight(Math.max(1, Math.min(VISIBLE_ROWS, list.length)) * ROW_HEIGHT + 8);
       draw();
       picker.Show();

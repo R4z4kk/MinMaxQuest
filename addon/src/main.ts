@@ -285,8 +285,11 @@ function tick(current: Game): void {
   }
   current.engine.refreshTargets(force);
   syncArrow();
-  // Objective counts on the farm area label change without a new target.
-  if (force) current.refreshPins();
+  // Objective counts on the farm area label and the current step card change without a new target.
+  if (force) {
+    current.refreshPins();
+    ui.refreshCompletion();
+  }
   if (itemInfoPending) {
     itemInfoPending = false;
     ui.refreshAccess();

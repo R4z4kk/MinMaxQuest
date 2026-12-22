@@ -1,6 +1,7 @@
 import { t } from "../core/l10n";
 import { guard, reportOnce } from "../core/report";
 import type { GroupSearch } from "./groupModel";
+import { surface } from "./skin";
 import { UI_FEATURE } from "./theme";
 
 export interface GroupFinderButton {
@@ -42,6 +43,8 @@ export function createGroupFinderButton(): GroupFinderButton {
   button.SetAttribute("useOnKeyDown", false);
   button.SetAttribute("type", "macro");
   button.SetAttribute("type2", MESSAGE_TYPE);
+  // It takes the mouse from the button under it.
+  surface(button, "hover", { layer: "HIGHLIGHT" });
   button.Hide();
   const browseTab = CreateFrame("Button", TAB_NAME, UIParent, "SecureActionButtonTemplate");
   browseTab.SetAttribute("type", "click");

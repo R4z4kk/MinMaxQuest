@@ -1,4 +1,5 @@
 import { guard } from "../core/report";
+import { border, outline, surface } from "./skin";
 
 export type Color = [number, number, number, number];
 
@@ -6,24 +7,20 @@ function hex(value: number, alpha = 1): Color {
   return [Math.floor(value / 65536) / 255, (Math.floor(value / 256) % 256) / 255, (value % 256) / 255, alpha];
 }
 
-// Panel body, top wash and edge of BetterBags Next (BetterBags sonata/themes/next/default.lua:19-20, 29, 700).
 export const COLOR = {
-  bg: [0.045, 0.04, 0.085, 0.94] as Color,
-  wash: [0.55, 0.45, 1.0, 0.16] as Color,
-  line: [0.78, 0.72, 1.0, 0.35] as Color,
+  line: [1, 1, 1, 0.12] as Color,
   title: hex(0xf1e7c8),
   done: hex(0x8f8aa8),
   rowText: hex(0xdddddd),
-  iconBg: hex(0x2a2446),
-  buttonLine: [1, 1, 1, 0.12] as Color,
-  track: [1, 1, 1, 0.08] as Color,
-  openRow: [1, 1, 1, 0.025] as Color,
+  track: [0, 0, 0, 0.45] as Color,
   text: hex(0xdddddd),
-  sub: hex(0x9d95c4),
+  sub: hex(0xb3acd2),
   accent: hex(0xc9a75a),
   // Blizzard quest text / icon yellow, for map pins and farm areas.
   quest: hex(0xffd100),
-  grey: hex(0x6f6f6f),
+  kill: hex(0xf08a74),
+  collect: hex(0x8fd0a0),
+  grey: hex(0x858585),
   nextText: hex(0xcfcfcf),
   stepText: hex(0xbdbdbd),
 };
@@ -45,9 +42,8 @@ export const GLYPH = {
 const CHECK_TEXTURE = "Interface\\Buttons\\UI-CheckBox-Check";
 export const BUTTON_HEIGHT = 16;
 const BUTTON_PADDING = 12;
-const BAR_HEIGHT = 3;
-const ICON_FRAME = 16;
-const ICON_GLYPH = 12;
+const BAR_HEIGHT = 4;
+const ICON_SIZE = 16;
 const HEADER_HEIGHT = 18;
 const HEADER_GAP = 6;
 
@@ -70,66 +66,9 @@ export function paint(fontString: WowFontString, c: Color): void {
   fontString.SetTextColor(c[0], c[1], c[2]);
 }
 
-export function border(frame: WowFrame, c: Color): WowTexture[] {
-  const edges: [string, string, boolean][] = [
-    ["TOPLEFT", "TOPRIGHT", true],
-    ["BOTTOMLEFT", "BOTTOMRIGHT", true],
-    ["TOPLEFT", "BOTTOMLEFT", false],
-    ["TOPRIGHT", "BOTTOMRIGHT", false],
-  ];
-  return edges.map(([from, to, horizontal]) => {
-    const edge = frame.CreateTexture(null, "BORDER");
-    fill(edge, c);
-    edge.SetPoint(from, frame, from, 0, 0);
-    edge.SetPoint(to, frame, to, 0, 0);
-    if (horizontal) edge.SetHeight(1);
-    else edge.SetWidth(1);
-    return edge;
-  });
-}
-
-// BetterBags settings wash height (sonata/themes/next/default.lua:699).
-export const WASH_HEIGHT = 220;
 // BetterBags Next open and close times (sonata/themes/next/default.lua:250-251).
 export const FADE_IN_SEC = 0.45;
 export const FADE_OUT_SEC = 0.24;
-
-const bodies: WowTexture[] = [];
-let bodyAlpha = COLOR.bg[3];
-
-export function setPanelOpacity(alpha: number): void {
-  bodyAlpha = alpha;
-  for (const body of bodies) body.SetColorTexture(COLOR.bg[0], COLOR.bg[1], COLOR.bg[2], alpha);
-}
-
-// A lavender glow added from the top, fading out downward.
-function wash(frame: WowFrame, height: number): void {
-  if (typeof CreateColor !== "function") return;
-  const texture = frame.CreateTexture(null, "BACKGROUND");
-  try {
-    const [r, g, b, a] = COLOR.wash;
-    texture.SetDrawLayer("BACKGROUND", 1);
-    texture.SetColorTexture(1, 1, 1, 1);
-    texture.SetBlendMode("ADD");
-    texture.SetGradient("VERTICAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, a));
-    texture.SetHeight(Math.min(WASH_HEIGHT, height));
-    texture.SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0);
-    texture.SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0);
-  } catch {
-    texture.Hide();
-  }
-}
-
-// height: the panel's height, for the top wash; 0 for none.
-export function panel(frame: WowFrame, height = 0): void {
-  const bg = frame.CreateTexture(null, "BACKGROUND");
-  bg.SetColorTexture(COLOR.bg[0], COLOR.bg[1], COLOR.bg[2], bodyAlpha);
-  bg.SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0);
-  bg.SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0);
-  bodies.push(bg);
-  if (height > 0) wash(frame, height);
-  border(frame, COLOR.line);
-}
 
 export interface Fader {
   show(): void;
@@ -191,22 +130,25 @@ export function fader(frame: WowFrame): Fader {
   };
 }
 
-export function hline(parent: WowFrame, y: number, edge: "TOP" | "BOTTOM" = "TOP"): WowTexture {
-  const line = parent.CreateTexture(null, "BORDER");
-  fill(line, COLOR.line);
-  line.SetHeight(1);
-  line.SetPoint(`${edge}LEFT`, parent, `${edge}LEFT`, 0, y);
-  line.SetPoint(`${edge}RIGHT`, parent, `${edge}RIGHT`, 0, y);
-  return line;
-}
-
 export function text(parent: WowFrame, size: number, c: Color, justify: "LEFT" | "RIGHT" = "LEFT", font: string = FONT): WowFontString {
   const fontString = parent.CreateFontString(null, "OVERLAY");
   fontString.SetFont(font, size, "");
   paint(fontString, c);
   fontString.SetJustifyH(justify);
   fontString.SetWordWrap(false);
+  // Keeps text readable over bright ground behind a see-through panel.
+  fontString.SetShadowColor(0, 0, 0, 0.9);
+  fontString.SetShadowOffset(1, -1);
   return fontString;
+}
+
+// Sizes a font string to its text, cut at max; returns the width.
+export function fit(fontString: WowFontString, value: string, max: number): number {
+  fontString.SetWidth(0);
+  fontString.SetText(value);
+  const width = Math.min(Math.ceil(fontString.GetStringWidth()) + 1, max);
+  fontString.SetWidth(width);
+  return width;
 }
 
 export function onClick(frame: WowFrame, handler: () => void): void {
@@ -224,25 +166,27 @@ export function onRowClick(frame: WowFrame, left: () => void, right: () => void)
 
 export interface Button {
   frame: WowFrame;
-  setText(value: string): void;
+  // max: widest frame, the caption is cut to fit.
+  setText(value: string, max?: number): void;
   setPrimary(on: boolean): void;
 }
 
 export function button(parent: WowFrame, name: string | null, value: string, handler: () => void): Button {
   const frame = CreateFrame("Button", name, parent);
   frame.SetHeight(BUTTON_HEIGHT);
-  const edges = border(frame, COLOR.buttonLine);
+  surface(frame, "control");
+  surface(frame, "hover", { layer: "HIGHLIGHT" });
+  const paintEdge = outline(frame, "card", COLOR.line);
   const caption = text(frame, SIZE.small, COLOR.sub);
   caption.SetPoint("CENTER", frame, "CENTER", 0, 0);
   onClick(frame, handler);
   const api: Button = {
     frame,
-    setText(next) {
-      caption.SetText(next);
-      frame.SetWidth(caption.GetStringWidth() + BUTTON_PADDING);
+    setText(next, max = Infinity) {
+      frame.SetWidth(fit(caption, next, max - BUTTON_PADDING) + BUTTON_PADDING);
     },
     setPrimary(on) {
-      for (const edge of edges) fill(edge, on ? COLOR.accent : COLOR.buttonLine);
+      paintEdge(on ? COLOR.accent : COLOR.line);
       paint(caption, on ? COLOR.text : COLOR.sub);
     },
   };
@@ -293,7 +237,7 @@ export function checkbox(parent: WowFrame, name: string, value: string, handler:
   const box = CreateFrame("Frame", null, frame);
   box.SetSize(10, 10);
   box.SetPoint("LEFT", frame, "LEFT", 0, 0);
-  border(box, COLOR.buttonLine);
+  border(box, COLOR.sub);
   const check = box.CreateTexture(null, "OVERLAY");
   check.SetTexture(CHECK_TEXTURE);
   check.SetSize(14, 14);
@@ -327,22 +271,18 @@ const KIND_TEXTURE: Record<IconKind, string | null> = {
   empty: null,
 };
 
+const KIND_TINT: Partial<Record<IconKind, Color>> = { kill: COLOR.kill, collect: COLOR.collect };
+
 export interface KindIcon {
   frame: WowFrame;
   set(kind: IconKind): void;
 }
 
-export function createKindIcon(parent: WowFrame): KindIcon {
+export function createKindIcon(parent: WowFrame, size: number = ICON_SIZE): KindIcon {
   const frame = CreateFrame("Frame", null, parent);
-  frame.SetSize(ICON_FRAME, ICON_FRAME);
-  const background = frame.CreateTexture(null, "BACKGROUND");
-  fill(background, COLOR.iconBg);
-  background.SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0);
-  background.SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0);
-  border(frame, COLOR.accent);
+  frame.SetSize(size, size);
   const glyph = frame.CreateTexture(null, "ARTWORK");
-  glyph.SetSize(ICON_GLYPH, ICON_GLYPH);
-  glyph.SetPoint("CENTER", frame, "CENTER", 0, 0);
+  glyph.SetAllPoints(frame);
   const mark = text(frame, SIZE.body, COLOR.accent);
   mark.SetPoint("CENTER", frame, "CENTER", 0, 0);
   mark.SetText("»");
@@ -351,7 +291,10 @@ export function createKindIcon(parent: WowFrame): KindIcon {
     set(kind) {
       const path = KIND_TEXTURE[kind];
       if (path != null) {
+        const tint = KIND_TINT[kind] ?? null;
         glyph.SetTexture(path);
+        glyph.SetDesaturated(tint != null);
+        glyph.SetVertexColor(tint?.[0] ?? 1, tint?.[1] ?? 1, tint?.[2] ?? 1, 1);
         glyph.Show();
       } else glyph.Hide();
       if (kind === "progress") mark.Show();
@@ -374,11 +317,6 @@ export function createSectionHeader(parent: WowFrame, width: number): SectionHea
   caption.SetPoint("LEFT", frame, "LEFT", 0, 0);
   const total = text(frame, SIZE.small, COLOR.sub);
   total.SetPoint("LEFT", caption, "RIGHT", HEADER_GAP, 0);
-  const rule = frame.CreateTexture(null, "BORDER");
-  fill(rule, COLOR.line);
-  rule.SetHeight(1);
-  rule.SetPoint("LEFT", total, "RIGHT", HEADER_GAP, 0);
-  rule.SetPoint("RIGHT", frame, "RIGHT", 0, 0);
   return {
     frame,
     set(label, count) {

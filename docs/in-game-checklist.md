@@ -9,34 +9,43 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 
 ## Fenêtre
 - [ ] `/mmq` affiche/cache ensemble la fenêtre, la flèche et le bouton d'objet ; onglets Quête | Accès | Complétion, taille fixe 320 × 480 ; position et onglet gardés après `/reload`.
-- [ ] Rendu : fond violet, accent doré, Arial Narrow et Friz Quadrata ; les petits symboles (✓, », ×, flèche ▾) s'affichent (pas de carrés). Vérifier aussi le tiret « — » quand une cible est injoignable.
+- [ ] Rendu : accent doré, Arial Narrow et Friz Quadrata ; les petits symboles (✓, », ×, flèche ▾) s'affichent (pas de carrés). Vérifier aussi le tiret « — » quand une cible est injoignable.
 - [ ] Bouton œil (à gauche de l'engrenage) : cache fenêtre, flèche, bouton d'objet, repères carte/minicarte et vol auto ; état gardé après `/reload` ; `/mmq` fait tout revenir ; un repère posé à la main n'est pas effacé ; l'icône s'affiche (pas de carré vide).
 - [ ] Textes en français sur client frFR (accents corrects : « À rendre », « Étape en cours »).
 - [ ] Option Langue (Auto / English / Français) : le texte change ; un bouton « Recharger » apparaît si nécessaire et recharge l'interface ; les noms de quêtes, PNJ et zones suivent toujours la langue du client.
 
-## Look BetterBags
-- [ ] Titre « MinMaxQuest » et en-têtes de section en Friz Quadrata, avec compteur et fine ligne jusqu'au bord.
+## Look moderne
+- [ ] Coins arrondis nets sur la fenêtre, les Réglages, la carte, les boutons et les lignes, de 80 à 150 % ; aucun carré vert (texture manquante) ni coin étiré.
+- [ ] Ombre douce autour de la fenêtre, sans assombrir l'intérieur.
+- [ ] Style Nuit (défaut) et Couches : changement immédiat dans Réglages › Affichage, gardé après `/reload` ; en Couches, un bloc violet par section, qui suit le défilement.
+- [ ] Opacité 45 à 100 % : seul le fond change ; textes lisibles sur la neige, le sable et de nuit. Une installation restée à 94 % passe à 75 %.
+- [ ] Survol : lignes, boutons, modes et lignes du sélecteur de zone s'éclairent ; rien ne reste allumé après.
+- [ ] Icônes : épée teintée rouge, main teintée verte, « ! » et « ? » jaunes.
+- [ ] Sélecteur de zone opaque, ouvert vers le haut depuis le bandeau du bas.
+- [ ] La fenêtre se déplace aussi depuis le bandeau du bas et les en-têtes de Complétion ; l'infobulle des totaux ne couvre pas le sélecteur de zone.
+- [ ] Un monstre tué sans bouger : compteur et barre de la carte avancent.
+- [ ] Titre « MinMaxQuest » et en-têtes de section en Friz Quadrata, avec compteur.
 - [ ] Toutes les icônes de type visibles (« ! », « ? », tuer, collecter, vol, pierre de foyer, coche, « » ») : aucun carré vert.
-- [ ] Panneau violet sombre, onglets avec soulignement doré.
+- [ ] Onglets principaux avec soulignement doré.
 - [ ] Fenêtre en 320 × 480 sur chaque onglet, en frFR comme en enUS.
-- [ ] Complétion : sections À rendre / Objectifs / À prendre (vides cachées), ligne de la cible surlignée avec « » et toujours visible dans une longue liste.
+- [ ] Complétion : sections À rendre / Objectifs / À prendre (vides cachées), ligne de la cible surlignée ; toute la liste défile à la molette, sans « +N autres ».
 - [ ] Accès : sections repliables avec fait / total, icône d'entrée (fait, en cours, intact), niveau à droite ou barre dorée quand commencée.
 - [ ] Quête : sections « Étape en cours » et « Ensuite » avec icônes, Donjons repliable.
 - [ ] Œil argent à côté du rouage, même taille et même rendu ; le rouage ouvre / ferme Réglages à gauche de la fenêtre (× et Échap ferment aussi).
 - [ ] Réglages : sections Itinéraire / Navigation / Affichage à gauche, réglages à droite ; chaque réglage s'applique tout de suite.
 - [ ] Poignée en bas à droite (fenêtre et Réglages) : zoome de 80 à 150 %, le coin haut gauche ne bouge pas ; Taille 90-150 % pareil ; gardé après /reload.
-- [ ] Fenêtres annexes (sélecteur de zone, confirmation de saut, bandeau de version) dans la même palette.
+- [ ] Fenêtres annexes (sélecteur de zone, confirmation de saut, bandeau de version) dans le même style.
 
 ## Complétion
-- [ ] Liste triée par « ~temps » ; la flèche suit la ligne surlignée dans les sections.
-- [ ] Sous-onglets Proximité | Zone | Journal (même style que Quête / Accès / Complétion) : un clic change de mode ; le sélecteur de zone n'apparaît qu'en mode Zone, il liste les zones et filtre.
+- [ ] Liste triée par temps ; la flèche suit la ligne surlignée dans les sections.
+- [ ] Sélecteur Proximité | Zone | Journal sous la carte : un clic change de mode ; le bouton de zone (bandeau du bas) n'apparaît qu'en mode Zone, il liste les zones et filtre.
 - [ ] Proximité : seulement la zone actuelle et les zones voisines (plus de liste du continent entier) ; les compteurs des sections suivent ; une quête de donjon prise chez un PNJ d'une zone voisine apparaît.
 - [ ] Pierre de foyer en Complétion : proposée seulement si elle fait gagner ~15 min ; le temps affiché ne compte pas la pénalité.
 - [ ] Filtres Grises / Élites ; aucune quête bloquée n'apparaît.
 - [ ] Les objectifs « tuer X » : la flèche parcourt les points du groupe de mobs et passe au suivant à ~25 m.
 - [ ] Objectif « tuer / collecter » : la flèche boucle sur les points (25 max, à 250 m) et recommence jusqu'à la fin de l'objectif ; le repère carte et minicarte suit le point courant. Idem en mode Quête.
 - [ ] Les donneurs de l'autre faction ne sont pas proposés.
-- [ ] Mode Journal : seules les quêtes du journal sont ciblées (objectifs et rendus, triés par temps de trajet) ; filtres Grises/Élites et zone ignorés ; en-tête sans chevauchement, en frFR comme en enUS.
+- [ ] Mode Journal : seules les quêtes du journal sont ciblées (objectifs et rendus, triés par temps de trajet) ; filtres Grises/Élites cachés, zone ignorée ; bandeau du bas sans chevauchement, en frFR comme en enUS.
 
 ## Flèche
 - [ ] `/mmq arrow test` : pointe vers le haut face au nord, tourne dans le bon sens quand on pivote (si elle tourne à l'envers, le signe de rotation est inversé).
@@ -53,7 +62,7 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 ## Passer / épingler
 - [ ] Clic sur une ligne (Complétion, « Suivant » de Quête, étape de quête ou entrée dépliée d'Accès) → la flèche cible cette quête, nom en doré dans Quête / Accès ; re-clic → automatique ; clic sur l'étape courante (Quête) → automatique.
 - [ ] Clic droit sur une ligne (Complétion, « Suivant », étape courante) d'une quête du journal → la carte s'ouvre sur la zone de la quête, quête sélectionnée dans le journal de la carte ; l'épingle ne change pas. Hors journal, en combat ou en mode manette → une ligne de chat, rien ne s'ouvre. Ensuite, en combat, les repères Blizzard de la carte restent cliquables (pas de taint).
-- [ ] Complétion › Journal : un seul bloc en haut avec « N / max » centré (max lu du jeu, aucun message « GetMaxNumQuestsCanAccept unavailable »), l'étape en cours et son objectif (ou « Aller au maître de vol » puis la quête visée) et **Passer** à côté de l'étape. Retour en Proximité → en-tête de zone et **Passer** dans la bande, comme avant.
+- [ ] Complétion : carte « en cours » dans les 3 modes, avec l'étape et son objectif (ou « Aller au maître de vol » puis la quête visée), le temps, la barre et **Passer**. Bandeau du bas : zone et faites / total (totaux au survol) ; en Journal, « N / max » (max lu du jeu, aucun message « GetMaxNumQuestsCanAccept unavailable »).
 - [ ] « Passer » sur une quête avec suites → dialogue avec la liste et l'XP perdue ; sans suite → passée directement.
 - [ ] `/mmq skipped` liste les quêtes passées ; `/mmq unskip <id>` / `/mmq unskip all` les réactive.
 - [ ] Journal de quêtes : petit losange à droite de chaque quête ; clic → épinglée (la flèche et la fenêtre basculent, ligne « Épinglée · × ») ; re-clic ou × → automatique. Les losanges restent alignés en faisant défiler le journal (sinon : décalage d'index à corriger).

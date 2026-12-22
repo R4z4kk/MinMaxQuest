@@ -68,7 +68,7 @@ interface NextRow {
 }
 
 function remainingText(seconds: number): string {
-  return seconds >= SECONDS_PER_HOUR ? `~${formatCount(seconds / SECONDS_PER_HOUR)} h` : formatDuration(seconds);
+  return seconds >= SECONDS_PER_HOUR ? `${formatCount(seconds / SECONDS_PER_HOUR)} h` : formatDuration(seconds);
 }
 
 export function createQuestTab(deps: QuestDeps): TabView {

@@ -1,15 +1,17 @@
 import { t } from "../core/l10n";
 import { guard } from "../core/report";
 import { SECTIONS, shownSettings, type ActionSetting, type ChoiceSetting, type SettingSection, type SettingsContext, type ToggleSetting } from "./settings";
-import { button, BUTTON_HEIGHT, checkbox, COLOR, fader, fill, FONT_TITLE, GLYPH, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE, type Fader } from "./theme";
+import { panel, surface } from "./skin";
+import { button, BUTTON_HEIGHT, checkbox, COLOR, fader, fill, FONT_TITLE, GLYPH, onClick, paint, PAD, SIZE, text, UI_FEATURE, type Fader } from "./theme";
 import { scaleGrip, type Scalable } from "./window";
 
 const NAME = "MinMaxQuestSettings";
 const SETTINGS_WIDTH = 320;
-const SETTINGS_HEIGHT = 192;
+const SETTINGS_HEIGHT = 232;
 const HEADER = 26;
 const FOOTER = 22;
 const SIDEBAR = 96;
+const SIDEBAR_INSET = 6;
 const SECTION_ROW = 20;
 const CONTENT_X = SIDEBAR + PAD;
 const CONTENT_WIDTH = SETTINGS_WIDTH - CONTENT_X - PAD;
@@ -105,8 +107,9 @@ interface SectionTab {
 
 function sectionTab(parent: WowFrame, id: SettingSection, caption: string, index: number, select: () => void): SectionTab {
   const frame = CreateFrame("Button", `${NAME}Section${id}`, parent);
-  frame.SetSize(SIDEBAR - 1, SECTION_ROW);
-  frame.SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -HEADER - 6 - index * SECTION_ROW);
+  frame.SetSize(SIDEBAR - SIDEBAR_INSET, SECTION_ROW);
+  frame.SetPoint("TOPLEFT", parent, "TOPLEFT", SIDEBAR_INSET, -HEADER - 6 - index * SECTION_ROW);
+  surface(frame, "hover", { layer: "HIGHLIGHT", dx: 3, dy: 1 });
   const marker = frame.CreateTexture(null, "OVERLAY");
   fill(marker, COLOR.accent);
   marker.SetSize(2, SECTION_ROW - 6);
@@ -127,7 +130,7 @@ function sectionTab(parent: WowFrame, id: SettingSection, caption: string, index
 function frameChrome(frame: WowFrame, onClose: () => void): void {
   frame.SetSize(SETTINGS_WIDTH, SETTINGS_HEIGHT);
   frame.EnableMouse(true);
-  panel(frame, SETTINGS_HEIGHT);
+  panel(frame);
   const title = text(frame, SIZE.section, COLOR.title, "LEFT", FONT_TITLE);
   title.SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -7);
   title.SetText(t("settings"));
@@ -138,13 +141,12 @@ function frameChrome(frame: WowFrame, onClose: () => void): void {
   cross.SetPoint("CENTER", close, "CENTER", 0, 0);
   cross.SetText(GLYPH.close);
   onClick(close, onClose);
-  hline(frame, -HEADER);
-  hline(frame, FOOTER, "BOTTOM");
-  const divider = frame.CreateTexture(null, "BORDER");
-  fill(divider, COLOR.line);
-  divider.SetWidth(1);
-  divider.SetPoint("TOPLEFT", frame, "TOPLEFT", SIDEBAR, -HEADER);
-  divider.SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", SIDEBAR, FOOTER);
+  const sidebar = surface(frame, "footer");
+  // Above the panel body, on the same layer.
+  sidebar.SetDrawLayer("BACKGROUND", 1);
+  sidebar.ClearAllPoints();
+  sidebar.SetPoint("TOPLEFT", frame, "TOPLEFT", SIDEBAR_INSET, -HEADER);
+  sidebar.SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", SIDEBAR, FOOTER);
   const help = text(frame, SIZE.label, COLOR.sub);
   help.SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD, 7);
   help.SetText(t("settingsHelp"));

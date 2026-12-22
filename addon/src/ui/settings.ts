@@ -1,7 +1,7 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
 import { currentLocale, resolveLanguage, t, type L10nKey } from "../core/l10n";
 import { FEATURES, OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
-import { setPanelOpacity } from "./theme";
+import { setPanelOpacity, setPanelStyle } from "./skin";
 
 export interface SettingsContext {
   db: CharDb;
@@ -119,6 +119,16 @@ export const SETTINGS: Setting[] = [
     get: (ctx) => ctx.account.scale,
     set(ctx, value) {
       if (typeof value === "number") ctx.setScale(value);
+    },
+  },
+  {
+    id: "Style", section: "display", label: "panelStyle", kind: "choice",
+    choices: [{ value: "night", caption: () => t("styleNight") }, { value: "layers", caption: () => t("styleLayers") }],
+    get: (ctx) => ctx.account.style,
+    set(ctx, value) {
+      if (value !== "night" && value !== "layers") return;
+      ctx.account.style = value;
+      setPanelStyle(value);
     },
   },
   {

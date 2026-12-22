@@ -30,12 +30,12 @@
 - **Gear button** (top right): opens the **Settings** panel beside the window, sections on the left and their settings on the right. Click the gear again, the ×, or press Escape to close it.
   - **Route:** max quest level (off, -1, -2, -3).
   - **Navigation:** auto-fly at flight masters, Blizzard map waypoint, lock arrow.
-  - **Display:** language, size, background opacity (60, 75, 85, 94 or 100 %, 94 % by default, saved account-wide), and a **Reload** button when the language change needs it.
+  - **Display:** language, size, background style (**Night** by default, or **Layers**), background opacity (45, 60, 75, 85 or 100 %, 75 % by default), and a **Reload** button when the language change needs it. Style and opacity apply at once and are saved account-wide.
   - The footer reminds you of `/mmq help`.
 - **Eye button** left of the gear (a silver eye matching the gear): hides the window, the arrow, the quest item button and the map and minimap pins together, and pauses automatic flying. `/mmq` brings them back. The hidden state is saved per character.
-- Dark indigo panel with a soft lavender glow at the top, a thin lavender edge and a muted gold accent, matching BetterBags Next. The window and the Settings panel fade in when they open and fade out when they close. The title and section headers use the game's Friz Quadrata font; the rest uses a narrow font.
-- Sections have a header with a count and a thin line to the edge. Rows start with a small gold-bordered type icon: pick up (!), turn in (?), kill, collect, fly, hearthstone, done (check) or in progress (»).
-- The zone picker, the skip dialog and the build banner use the same palette.
+- Modern see-through panel with rounded corners, a soft shadow and a muted gold accent. **Night** is a plain anthracite; **Layers** is darker and sets each section on its own violet block. Only the background is see-through: text and icons stay solid, with a thin shadow so they read over bright ground. The window and the Settings panel fade in when they open and fade out when they close. The title and section headers use the game's Friz Quadrata font; the rest uses a narrow font.
+- Sections have a header with a count. Rows light up under the mouse, the active one stays lit, and each starts with a type icon: pick up (!) and turn in (?) in yellow, kill in red, collect in green, fly, hearthstone, done (check) or in progress (»).
+- The zone picker, the skip dialog and the build banner use the same style; the zone picker is always opaque.
 - **Right-click a quest row** (a Completion or Group row) to open the world map's quest log on that quest: the map opens on the quest's zone with the quest selected. A chat line explains when it can't: the quest is not in your log, you are in combat, or the controller UI is on (open the log with your controller then).
 - Available in English and French. The **Language** row in Settings › Display (Auto, English, Français) is saved account-wide; Auto follows the game client. A **Reload** button appears when a change needs a UI reload. Quest, NPC and zone names always follow the game client language.
 
@@ -65,17 +65,18 @@
 
 ### Completion tab
 - Lists every quest you can still do, at any level, and keeps working past level 60.
-- Three sub-tabs under the main tabs choose the mode: **Proximity**, **Zone** and **Log**.
+- **Current step card** at the top, in every mode: the step's icon, quest, objective (for example "Kobold Vermin 3/10", or "Go to the flight master" followed by the quest it leads to), travel time, a progress bar when the objective has a count, **Skip**, and **Pinned · ×** to unpin.
+- A selector under the card chooses the mode: **Proximity**, **Zone** and **Log**.
 - **Proximity** mode covers the current zone and neighbouring zones (same continent, within about 300 yards of it), sorted by real travel time. Quests without a known zone are left out; with no zone known for your position, the list stays empty.
-- **Zone** mode opens on your current zone: clicking the **Zone** sub-tab, logging in and entering a new zone all bring it back there (an unknown zone, such as an instance, keeps the last one). The zone picker (only shown in this mode) lets you look at any other zone: your current zone comes first, marked », then the others by name, each with its completion percentage.
-- **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the Grey and Elite filters and the zone are ignored.
-- In **Log** mode the header is one compact block: the quest log count over its maximum, centred at the top (the maximum is read from the game; if the game doesn't give it, the count is shown alone and a chat message says so once), the current step with its objective (for example "Kobold Vermin 3/10", or "Go to the flight master" followed by the quest it leads to) and **Skip** next to the step.
+- **Zone** mode opens on your current zone: clicking **Zone** in the selector, logging in and entering a new zone all bring it back there (an unknown zone, such as an instance, keeps the last one). The zone button at the bottom (only shown in this mode) opens the zone picker, which lets you look at any other zone: your current zone comes first, marked », then the others by name, each with its completion percentage.
+- **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the zone is ignored, and the Grey and Elite filters, which do not apply, are hidden.
+- In **Log** mode the bottom strip shows the quest log count over its maximum, with a bar (the maximum is read from the game; if the game doesn't give it, the count is shown alone and a chat message says so once).
 - **Dungeon objectives:** a mob or object found only inside a dungeon (Edwin VanCleef in The Deadmines) is shown in every mode, with its objective, and the arrow points to the dungeon entrance, as Questie does. A dungeon with no known entrance is reported once in chat.
 - Targets without a place (craft, fish) show "—" as their time and come last.
 - Targets are grouped in sections: **To turn in**, **Objectives** and **To pick up** (empty sections are hidden; counts are totals), each sorted by estimated travel time.
-- The row the arrow points to is highlighted with » and always stays visible, even in a long list. **Skip** and the **Pinned · ×** unpin button sit in a strip under the header (in Log mode, **Skip** moves next to the current step).
-- **Click a row to focus that quest:** the arrow targets it until you turn it in or click the row again (or **Pinned · ×**).
-- Progress counters for the zone and in total. They count the quests Completion can suggest you, at any level: quests of your race and class, without repeatable quests, quests that need a reputation, a profession or a spell, and quests blocked on Forever. Once you do one of two mutually exclusive quests, the other leaves the count, so a zone can reach 100%.
+- The list holds every target and scrolls with the mouse wheel. The row the arrow points to is lit.
+- **Click a row to focus that quest:** the arrow targets it until you turn it in or click the row again (or **Pinned · ×** on the card).
+- The bottom strip shows the zone's progress with a bar; hover it for the percentage and the continent and overall totals. They count the quests Completion can suggest you, at any level: quests of your race and class, without repeatable quests, quests that need a reputation, a profession or a spell, and quests blocked on Forever. Once you do one of two mutually exclusive quests, the other leaves the count, so a zone can reach 100%.
 - **Grey** and **Elite** filters. Quests you can't take yet are never shown.
 - Repeatable quests and holiday or event quests (Darkmoon Faire, Winter Veil, Lunar Festival...) are never suggested. At max level, cloth donation quests are hidden too.
 

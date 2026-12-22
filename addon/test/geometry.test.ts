@@ -33,7 +33,7 @@ describe("formatDistance", () => {
 
 describe("formatDuration", () => {
   it("shows <1 min under 60 s", () => expect(formatDuration(59)).toBe("<1 min"));
-  it("rounds to minutes", () => expect(formatDuration(100)).toBe("~2 min"));
+  it("rounds to minutes", () => expect(formatDuration(100)).toBe("2 min"));
   it("shows a dash for Infinity", () => expect(formatDuration(Infinity)).toBe("—"));
   it("shows a dash for NaN", () => expect(formatDuration(NaN)).toBe("—"));
 });

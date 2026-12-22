@@ -7,9 +7,10 @@ import type { QuestRepository } from "../data/questRepository";
 import type { Engine } from "../game/engine";
 import { clientFactionName, clientItemName, clientQuestTitle, itemCount, repEarned } from "../game/playerState";
 import { accessLines, accessView, trackedGroups, trackedText, type AccessLine, type ChainView } from "./accessModel";
+import { createListRow, createScrollList, HEADER_DROP, headerLines, ROW_WIDTH, type ListRow, type ScrollList } from "./scrollList";
 import {
-  bar, checkbox, COLOR, createKindIcon, createSectionHeader, fill, GLYPH, hline, onClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
-  WINDOW_WIDTH, type Bar, type Checkbox, type KindIcon, type SectionHeader,
+  bar, checkbox, COLOR, createKindIcon, createSectionHeader, fill, GLYPH, onClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
+  type Bar, type Checkbox, type KindIcon, type SectionHeader,
 } from "./theme";
 import { togglePin } from "./completionTab";
 import { CONTENT_TOP, type TabView } from "./window";
@@ -21,23 +22,18 @@ export interface AccessDeps {
   areaName(areaId: number): string | null;
 }
 
+// The footer line is quest mode only.
 const FOOTER = 28;
-const LIST_HEIGHT = WINDOW_HEIGHT - CONTENT_TOP - FOOTER;
-const ROW = 18;
-const POOL = Math.floor(LIST_HEIGHT / ROW);
-const GUTTER = 6;
-const ROW_WIDTH = WINDOW_WIDTH - GUTTER;
+const BOTTOM_PAD = 6;
 const INNER = ROW_WIDTH - 2 * PAD;
 const STEP_INDENT = 22;
 const ICON_ROOM = 22;
 const BAR_WIDTH = 60;
 const RIGHT_ROOM = BAR_WIDTH + 6;
-const BAR_Y = -7;
-const WHEEL_LINES = 3;
+const BAR_Y = -8;
 
 interface Row {
-  frame: WowFrame;
-  highlight: WowTexture;
+  row: ListRow;
   left: WowFontString;
   right: WowFontString;
   header: SectionHeader;
@@ -51,12 +47,10 @@ interface Row {
 export function createAccessTab(deps: AccessDeps): TabView {
   const { db, engine, repo } = deps;
   let content: WowFrame | null = null;
-  let root: WowFrame | null = null;
+  let list: ScrollList | null = null;
   const rows: Row[] = [];
-  let thumb: WowTexture | null = null;
   let lines: AccessLine[] = [];
   let views: ChainView[] = [];
-  let offset = 0;
   // Null until the first draw, which opens the groups holding a tracked entry.
   let openGroups: Set<AccessGroup> | null = null;
   let footerTracked: WowFontString | null = null;
@@ -107,10 +101,11 @@ export function createAccessTab(deps: AccessDeps): TabView {
   const bind = (row: Row, line: AccessLine | null): void => {
     row.line = line;
     if (line == null) {
-      row.frame.Hide();
+      row.row.frame.Hide();
       return;
     }
-    row.frame.Show();
+    const { frame } = row.row;
+    frame.Show();
     row.strike.Hide();
     row.bar.setShown(false);
     row.track.frame.Hide();
@@ -119,9 +114,9 @@ export function createAccessTab(deps: AccessDeps): TabView {
     row.icon.frame.Hide();
     row.left.Show();
     row.left.ClearAllPoints();
-    const inBlock = line.kind === "step" || line.kind === "track" || (line.kind === "entry" && line.view.expanded);
-    if (inBlock) row.highlight.Show();
-    else row.highlight.Hide();
+    const focusId = line.kind === "entry" ? line.view.focusQuestId : line.kind === "step" ? line.step.questId : null;
+    const focused = focusId != null && focusId === db.pinnedQuestId;
+    row.row.setActive(focused || (line.kind === "entry" && line.view.expanded));
     if (line.kind === "group") {
       row.left.Hide();
       row.header.set(line.label, `${line.count} ${line.open ? GLYPH.dropdown : GLYPH.current}`);
@@ -130,10 +125,9 @@ export function createAccessTab(deps: AccessDeps): TabView {
       const view = line.view;
       row.icon.set(line.icon);
       row.icon.frame.Show();
-      row.left.SetPoint("LEFT", row.frame, "LEFT", PAD + ICON_ROOM, 0);
+      row.left.SetPoint("LEFT", frame, "LEFT", PAD + ICON_ROOM, 0);
       row.left.SetWidth(INNER - ICON_ROOM - RIGHT_ROOM);
       row.left.SetText(view.name);
-      const focused = view.focusQuestId != null && view.focusQuestId === db.pinnedQuestId;
       paint(row.left, view.blockNote != null ? COLOR.sub : view.tracked || focused ? COLOR.accent : view.complete ? COLOR.done : COLOR.rowText);
       if (view.started) {
         row.bar.setShown(true);
@@ -144,17 +138,16 @@ export function createAccessTab(deps: AccessDeps): TabView {
       }
     } else if (line.kind === "step") {
       const { state } = line.step;
-      row.left.SetPoint("LEFT", row.frame, "LEFT", PAD + STEP_INDENT, 0);
+      row.left.SetPoint("LEFT", frame, "LEFT", PAD + STEP_INDENT, 0);
       row.left.SetWidth(INNER - STEP_INDENT);
       row.left.SetText((state === "current" ? GLYPH.current : "") + line.step.text);
-      const focused = line.step.questId != null && line.step.questId === db.pinnedQuestId;
       paint(row.left, state === "done" ? COLOR.done : state === "current" || focused ? COLOR.accent : COLOR.stepText);
       if (state === "done") {
         row.strike.SetWidth(Math.min(row.left.GetStringWidth(), INNER - STEP_INDENT));
         row.strike.Show();
       }
     } else {
-      row.left.SetPoint("LEFT", row.frame, "LEFT", PAD, 0);
+      row.left.SetPoint("LEFT", frame, "LEFT", PAD, 0);
       row.left.SetWidth(INNER / 2);
       row.left.SetText(line.view.count);
       paint(row.left, COLOR.sub);
@@ -163,31 +156,10 @@ export function createAccessTab(deps: AccessDeps): TabView {
     }
   };
 
-  const bindAll = (): void => {
-    rows.forEach((row, i) => bind(row, lines[offset + i] ?? null));
-    const list = root;
-    if (thumb == null || list == null) return;
-    if (lines.length <= POOL) {
-      thumb.Hide();
-      return;
-    }
-    thumb.SetHeight(Math.max(ROW, (LIST_HEIGHT * POOL) / lines.length));
-    thumb.ClearAllPoints();
-    thumb.SetPoint("TOPRIGHT", list, "TOPRIGHT", -2, -(LIST_HEIGHT * offset) / lines.length);
-    thumb.Show();
-  };
-
-  const clampOffset = (value: number): number => Math.max(0, Math.min(value, lines.length - POOL));
-
-  const scroll = (delta: number): void => {
-    offset = clampOffset(offset - delta * WHEEL_LINES);
-    bindAll();
-  };
-
   const draw = (): void => {
     footerMode?.SetText(t("activeMode").replace("{mode}", t(db.activeMode === "quest" ? "tabQuest" : "tabCompletion")));
     const snap = engine.snapshot();
-    if (root == null || snap == null) return;
+    if (list == null || snap == null) return;
     views = accessView(entriesFor(snap.faction), {
       level: snap.state.level,
       raceMask: snap.state.raceMask,
@@ -208,32 +180,19 @@ export function createAccessTab(deps: AccessDeps): TabView {
     });
     if (openGroups == null) openGroups = trackedGroups(views);
     lines = accessLines(views, openGroups);
-    offset = clampOffset(offset);
-    bindAll();
+    list.show(lines.length, headerLines(lines, (line) => line.kind === "group"));
     footerTracked?.SetText(trackedText(db.trackedChains.length));
   };
 
-  const onWheel = (frame: WowFrame): void => {
-    frame.EnableMouseWheel(true);
-    frame.SetScript("OnMouseWheel", (_, delta) => {
-      guard(UI_FEATURE, () => scroll(delta));
-    });
-  };
-
-  const createRow = (list: WowFrame, index: number): Row => {
-    const name = `MinMaxQuestAccessRow${index + 1}`;
-    const frame = CreateFrame("Button", name, list);
-    frame.SetSize(ROW_WIDTH, ROW);
-    frame.SetPoint("TOPLEFT", list, "TOPLEFT", 0, -index * ROW);
-    const highlight = frame.CreateTexture(null, "BACKGROUND");
-    fill(highlight, COLOR.openRow);
-    highlight.SetPoint("TOPLEFT", frame, "TOPLEFT", 1, 0);
-    highlight.SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0);
+  const createRow = (parent: ScrollList, slot: number): Row => {
+    const name = `MinMaxQuestAccessRow${slot + 1}`;
+    const listRow = createListRow(parent, name, slot);
+    const { frame } = listRow;
     const left = text(frame, SIZE.body, COLOR.text);
     const right = text(frame, SIZE.small, COLOR.sub, "RIGHT");
     right.SetPoint("RIGHT", frame, "RIGHT", -PAD, 0);
     const header = createSectionHeader(frame, INNER);
-    header.frame.SetPoint("LEFT", frame, "LEFT", PAD, 0);
+    header.frame.SetPoint("LEFT", frame, "LEFT", PAD, HEADER_DROP);
     const icon = createKindIcon(frame);
     icon.frame.SetPoint("LEFT", frame, "LEFT", PAD, 0);
     const strike = frame.CreateTexture(null, "OVERLAY");
@@ -241,7 +200,7 @@ export function createAccessTab(deps: AccessDeps): TabView {
     strike.SetHeight(1);
     strike.SetPoint("LEFT", left, "LEFT", 0, 0);
     const row: Row = {
-      frame, highlight, left, right, header, icon, strike,
+      row: listRow, left, right, header, icon, strike,
       bar: bar(frame, BAR_WIDTH, ROW_WIDTH - PAD - BAR_WIDTH, BAR_Y),
       track: checkbox(frame, `${name}Track`, t("trackInRoute"), () => {
         const line = row.line;
@@ -263,7 +222,6 @@ export function createAccessTab(deps: AccessDeps): TabView {
       });
     });
     frame.SetScript("OnLeave", () => guard(UI_FEATURE, () => GameTooltip.Hide()));
-    onWheel(frame);
     return row;
   };
 
@@ -275,17 +233,10 @@ export function createAccessTab(deps: AccessDeps): TabView {
   return {
     render(parent) {
       content = parent;
-      const list = CreateFrame("Frame", "MinMaxQuestAccessList", parent);
-      list.SetSize(WINDOW_WIDTH, LIST_HEIGHT);
-      list.SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0);
-      onWheel(list);
-      for (let i = 0; i < POOL; i++) rows.push(createRow(list, i));
-      thumb = list.CreateTexture(null, "OVERLAY");
-      fill(thumb, COLOR.buttonLine);
-      thumb.SetWidth(2);
-      thumb.Hide();
-      root = list;
-      hline(parent, FOOTER, "BOTTOM");
+      const height = WINDOW_HEIGHT - CONTENT_TOP - (FEATURES.questMode ? FOOTER : BOTTOM_PAD);
+      const created = createScrollList(parent, "MinMaxQuestAccessList", 0, height, (slot, line) => bind(rows[slot], lines[line] ?? null));
+      for (let i = 0; i < created.slots; i++) rows.push(createRow(created, i));
+      list = created;
       if (!FEATURES.questMode) return;
       footerMode = text(parent, SIZE.small, COLOR.sub);
       footerMode.SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", PAD, 9);

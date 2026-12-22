@@ -45,7 +45,6 @@ export type L10nKey =
   | "modeLog"
   | "questsCount"
   | "percent"
-  | "showFilters"
   | "filterGrey"
   | "filterElite"
   | "eliteTag"
@@ -78,6 +77,9 @@ export type L10nKey =
   | "sectionNavigation"
   | "sectionDisplay"
   | "uiScale"
+  | "panelStyle"
+  | "styleNight"
+  | "styleLayers"
   | "panelOpacity"
   | "includeElites"
   | "includeDungeons"
@@ -206,7 +208,6 @@ const EN: Record<L10nKey, string> = {
   modeLog: "Log",
   questsCount: "{done} / {total} quests",
   percent: "{p}%",
-  showFilters: "Show:",
   filterGrey: "Grey",
   filterElite: "Elite",
   eliteTag: "Elite",
@@ -239,6 +240,9 @@ const EN: Record<L10nKey, string> = {
   sectionNavigation: "Navigation",
   sectionDisplay: "Display",
   uiScale: "Size",
+  panelStyle: "Background style",
+  styleNight: "Night",
+  styleLayers: "Layers",
   panelOpacity: "Background opacity",
   includeElites: "Include elites",
   includeDungeons: "Include dungeons",
@@ -368,7 +372,6 @@ const FR: Record<L10nKey, string> = {
   modeLog: "Journal",
   questsCount: "{done} / {total} quêtes",
   percent: "{p} %",
-  showFilters: "Afficher :",
   filterGrey: "Grises",
   filterElite: "Élites",
   eliteTag: "Élite",
@@ -401,6 +404,9 @@ const FR: Record<L10nKey, string> = {
   sectionNavigation: "Navigation",
   sectionDisplay: "Affichage",
   uiScale: "Taille",
+  panelStyle: "Style du fond",
+  styleNight: "Nuit",
+  styleLayers: "Couches",
   panelOpacity: "Opacité du fond",
   includeElites: "Inclure les élites",
   includeDungeons: "Inclure les donjons",
