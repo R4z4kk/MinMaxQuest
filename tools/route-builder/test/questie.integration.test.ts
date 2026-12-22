@@ -17,7 +17,7 @@ describe("QuestieDB offline load", () => {
       expect(typeof snapshot.quests[DALARAN_SEWER_KEY]?.name).toBe("string");
       expect(snapshot.npcFlagValues.innkeeper).toBeGreaterThan(0);
       expect(snapshot.dungeons[SHADOWFANG_KEEP]?.name).toBe("Shadowfang Keep");
-      expect(snapshot.contract).toBe(4);
+      expect(snapshot.contract).toBe(7);
     },
     LOAD_TIMEOUT_MS,
   );

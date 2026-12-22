@@ -1,9 +1,9 @@
 export const QUESTIE_DB = {
   repo: "https://github.com/Questie/QuestieDB.git",
-  tag: "v1.1.6",
-  source: "https://github.com/Questie/QuestieDB/releases/tag/v1.1.6",
-  verifiedOn: "2026-11-27",
-  expiresOn: "2026-12-27",
+  tag: "v1.1.16",
+  source: "https://github.com/Questie/QuestieDB/releases/tag/v1.1.16",
+  verifiedOn: "2026-12-22",
+  expiresOn: "2027-01-21",
 } as const;
 
 export const WAGO_DB2 = {
@@ -14,10 +14,10 @@ export const WAGO_DB2 = {
 } as const;
 
 export const SPF_ZONES = {
-  version: "v1.48.0",
-  source: "https://github.com/cjber/shortest-path-forever/blob/v1.48.0/Data/Zones.lua",
-  verifiedOn: "2026-11-27",
-  expiresOn: "2026-12-27",
+  version: "v1.59.5",
+  source: "https://github.com/cjber/shortest-path-forever/blob/v1.59.5/Data/Zones.lua",
+  verifiedOn: "2026-12-22",
+  expiresOn: "2027-01-21",
 } as const;
 
 export const CMANGOS_CLASSIC_DB = {
@@ -26,15 +26,15 @@ export const CMANGOS_CLASSIC_DB = {
   file: "Full_DB/ClassicDB_1_12_1_z2815.sql.gz",
   source: "https://raw.githubusercontent.com/cmangos/classic-db/64adf9f62008df8d530e5d88e3c89aa85e42dc38/Full_DB/ClassicDB_1_12_1_z2815.sql.gz",
   license: "GPL-3.0",
-  verifiedOn: "2026-11-27",
-  expiresOn: "2026-12-27",
+  verifiedOn: "2026-12-22",
+  expiresOn: "2027-01-21",
 } as const;
 
 // Read from the locally installed addon; the user chose to reuse its data (no license declared).
 export const ATTUNE = {
-  version: "16001-46",
+  version: "16001-52",
   path: "../Attune",
   source: "Attune by CixiDelmont, https://warcraftratings.com",
-  verifiedOn: "2026-11-27",
-  expiresOn: "2026-12-27",
+  verifiedOn: "2026-12-22",
+  expiresOn: "2027-01-21",
 } as const;

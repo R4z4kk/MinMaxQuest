@@ -43,9 +43,9 @@ function hints(s: QuestieSnapshot): LibQuestieDBApi["ObjectiveFirst"] {
 export function snapshotLib(s: QuestieSnapshot): LibQuestieDBApi {
   return {
     RequireContract: (required: number) =>
-      (s.contract === required
+      (s.contract >= required
         ? [true]
-        : [false, `${REQUIRED_CONTRACT_LABEL} ${s.contract} (tag ${s.tag}) does not match required contract ${required}`]) as unknown as ReturnType<LibQuestieDBApi["RequireContract"]>,
+        : [false, `${REQUIRED_CONTRACT_LABEL} ${s.contract} (tag ${s.tag}) is older than required contract ${required}`]) as unknown as ReturnType<LibQuestieDBApi["RequireContract"]>,
     Enum: { raceMaskById: s.raceMaskById, classKeys: {} },
     Quest: {
       Get: (id, field) => s.quests[id]?.[field] ?? null,

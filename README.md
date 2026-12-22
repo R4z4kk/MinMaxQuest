@@ -184,6 +184,6 @@ MinMaxQuest is free software under the **GPL-3.0** license.
 - [HereBeDragons](https://github.com/Nevcairiel/HereBeDragons) (BSD) for map pins
 - Quest data from [QuestieDB](https://github.com/Questie/QuestieDB); route objective counts and starter item drop rates from [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0)
 - Profession data (gathering nodes, skinning and fishing loot, crafts, cloth, auctioneers, bankers) built from QuestieDB, [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0) and wago.tools DB2 tables (game data (c) Blizzard Entertainment)
-- Access entries imported from [Attune](https://warcraftratings.com) by CixiDelmont (version 16001-46). Attune declares no license; its data is reused with credit. Door keys checked against [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0) and the wago.tools Lock table
+- Access entries imported from [Attune](https://warcraftratings.com) by CixiDelmont (version 16001-52). Attune declares no license; its data is reused with credit. Door keys checked against [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-3.0) and the wago.tools Lock table
 
 Source code and issues: https://github.com/R4z4kk/MinMaxQuest

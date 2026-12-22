@@ -1,8 +1,8 @@
 import { expiredConstants, expiredRecords, type DatedValue } from "../../../addon/src/core/constants";
 import { ATTUNE, CMANGOS_CLASSIC_DB, QUESTIE_DB, SPF_ZONES, WAGO_DB2 } from "../sources";
 
-const VERIFIED_ON = "2026-11-27";
-const EXPIRES_ON = "2026-12-27";
+const VERIFIED_ON = "2026-12-22";
+const EXPIRES_ON = "2027-01-21";
 const SPEC = "unverified estimate, MinMaxQuest spec §7.7";
 const KILL_SOURCE =
   "user's own figures and Kami Labs https://kami-labs.fr/en/wow-forever/combien-de-temps-monter-niveau-60-wow-forever/ (unverified scenario)";
@@ -27,9 +27,9 @@ export const BUILDER = {
   redQuestLevelDiff: {
     value: 5,
     source:
-      "GetRelativeDifficultyColor, levelDiff >= 5 is impossible: https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_FrameXMLUtil/Mainline/DifficultyUtil.lua (branch forever, 1.60.1.71139)",
-    verifiedOn: "2026-11-29",
-    expiresOn: "2026-12-29",
+      "GetRelativeDifficultyColor, levelDiff >= 5 is impossible: https://github.com/Gethe/wow-ui-source/blob/d3c9f5a2632e742b0314bd01ac547abf30d4b8f5/Interface/AddOns/Blizzard_FrameXMLUtil/Mainline/DifficultyUtil.lua (branch forever, 1.60.1.71542)",
+    verifiedOn: "2026-12-22",
+    expiresOn: "2027-01-21",
   } satisfies DatedValue,
 };
 

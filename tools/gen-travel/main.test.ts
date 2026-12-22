@@ -13,10 +13,10 @@ it("maps the vendored Shortest Path Forever data", async () => {
   for (const match of taxiSource.matchAll(/\bmap = (\d+)/g)) continents.add(Number(match[1]));
 
   expect(data.source.build).toBe("1.60.1.71427");
-  expect(data.source.spfBuild).toBe("1.60.1.71139");
+  expect(data.source.spfBuild).toBe("1.60.1.71346");
   expect(data.source.name).toBe("Shortest Path Forever");
-  expect(data.source.verifiedOn).toBe("2026-11-27");
-  expect(data.source.expiresOn).toBe("2026-12-27");
+  expect(data.source.verifiedOn).toBe("2026-12-22");
+  expect(data.source.expiresOn).toBe("2027-01-14");
   expect(data.taxiNodes.length).toBeGreaterThanOrEqual(60);
   expect(data.taxiEdges.length).toBeGreaterThan(0);
   expect(data.transports.length).toBeGreaterThan(0);
@@ -74,15 +74,15 @@ it("imports Shortest Path Forever's baked walks between the places we model", as
     return null;
   };
 
-  expect(data.source.commit).toBe("3f7008ec66f5455295283588ddf6de80ff4991a7");
+  expect(data.source.commit).toBe("23351f059c5a6ed90fe5fe092bb488101dcf3439");
   expect(data.taxiNodes.every((node) => placeAt(node.pos) >= 0)).toBe(true);
-  expect(yards(taxiPlace(3242), taxiPlace(65))).toBe(6413);
-  expect(yards(taxiPlace(65), taxiPlace(3242))).toBe(7415);
+  expect(yards(taxiPlace(3242), taxiPlace(65))).toBe(6402);
+  expect(yards(taxiPlace(65), taxiPlace(3242))).toBe(7414);
   expect(yards(taxiPlace(22), taxiPlace(77))).toBeNull();
   const stormwindTram = placeAt({ continent: 0, x: -8346.5, y: 514 });
   expect(stormwindTram).toBeGreaterThanOrEqual(0);
-  expect(yards(stormwindTram, taxiPlace(2))).toBe(781);
-  expect(yards(taxiPlace(2), stormwindTram)).toBe(809);
+  expect(yards(stormwindTram, taxiPlace(2))).toBe(784);
+  expect(yards(taxiPlace(2), stormwindTram)).toBe(810);
   expect(data.walks.length % 4).toBe(0);
   expect(data.walks.every((value) => Number.isInteger(value) && value >= -1)).toBe(true);
 });
