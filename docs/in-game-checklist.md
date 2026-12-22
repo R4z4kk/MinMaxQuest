@@ -91,10 +91,11 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 - [ ] L'épingle 1 est plus grande que la 2 et son halo pulse en boucle ; pas de halo sur la 2 ; le halo s'arrête quand l'épingle disparaît.
 - [ ] Badge « ! » (quête à prendre) ou « ? » (quête à rendre) en haut à droite de l'épingle, numéro conservé ; aucun badge sur un objectif.
 - [ ] Minicarte : épingle numérotée de l'étape actuelle avec halo, info-bulle au survol (zone haute de la goutte seulement).
-- [ ] Zone de farm (objectif tuer/collecter avec 3 points ou plus) : contour en tirets dorés qui épouse les points, pas un cercle ; rien pour 1 ou 2 points.
-- [ ] Zone de farm : un halo doux sur chaque point d'apparition, sur la carte du monde et sur la minicarte (pas de contour sur la minicarte).
+- [ ] Zone de farm (objectif tuer/collecter avec 3 points ou plus) : contour en tirets dorés jusqu'aux points les plus éloignés, un contour par groupe de points, pas un cercle ; rien pour 1 ou 2 points.
+- [ ] Zone de farm, quête 86812 (Azshara, 3 coursiers ou tête-tonnerre) : les deux monstres ont leurs halos et leur contour ; la flèche va au plus proche des deux.
+- [ ] Zone de farm : un halo doux sur chaque point d'apparition sur la carte du monde ; sur la minicarte, seulement les points proches de la flèche, sans contour.
 - [ ] Zone de farm : étiquette « Nom x/y » au-dessus de la zone ; le compteur suit les kills.
-- [ ] Zone de farm : redessinée en changeant de carte (zone → continent → zone) et à l'ouverture de la carte ; rien sur une carte qui ne contient pas les points ; tirets et étiquette sous les épingles, pas au-dessus des menus.
+- [ ] Zone de farm : redessinée en changeant de carte (zone → continent → zone) et à l'ouverture de la carte ; les points hors de la carte affichée sont ignorés, rien si aucun n'y est ; tirets et étiquette sous les épingles, pas au-dessus des menus.
 - [ ] Bouton œil : épingles, halos, zone de farm et halos de minicarte disparaissent et reviennent avec `/mmq`.
 - [ ] Ouvrir la carte en combat avec une zone de farm affichée : aucune erreur ni taint.
 

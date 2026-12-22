@@ -41,10 +41,12 @@ export function unusedClusters(clusters: SpawnCluster[], used: WorldPos[] | null
   if (spots.size > need) return clusters;
   const isUsed = (p: WorldPos): boolean => used.some((u) => distance(u, p) <= USED_SPOT_YARDS);
   const kept: SpawnCluster[] = [];
+  const unusedIn = (points: WorldPos[]): WorldPos[] => points.filter((p) => !isUsed(p));
   for (const cluster of clusters) {
-    const points = cluster.points.filter((p) => !isUsed(p));
-    if (points.length === cluster.points.length) kept.push(cluster);
-    else if (points.length > 0) kept.push({ center: isUsed(cluster.center) ? points[0] : cluster.center, points });
+    const points = unusedIn(cluster.points);
+    if (points.length === 0) continue;
+    const center = points.length < cluster.points.length && isUsed(cluster.center) ? points[0] : cluster.center;
+    kept.push({ center, points, area: unusedIn(cluster.area ?? cluster.points) });
   }
   return kept.length > 0 ? kept : clusters;
 }

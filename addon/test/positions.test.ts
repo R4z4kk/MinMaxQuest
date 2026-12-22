@@ -98,6 +98,12 @@ describe("positionsFor", () => {
     expect(positionsFor(q, "objective", 4)).toEqual([]);
   });
 
+  it("places a kill objective on every creature that credits it", () => {
+    const { positionsFor } = setup();
+    const q = quest({ objectives: [{ kind: "npc", id: 11, altIds: [12, 13], required: 3, index: 1 }] });
+    expect(xs(positionsFor(q, "objective", 1))).toEqual([30, 70, 80]);
+  });
+
   it("reads item sources once per item", () => {
     const { positionsFor, calls } = setup();
     const q = quest({ objectives: [{ kind: "item", id: 7, required: 1, index: 1 }] });
@@ -136,6 +142,12 @@ describe("createPlaceFor", () => {
   it("keeps the first spawn when the player position is unknown", () => {
     const place = createPlaceFor(placeRepo, () => "A", () => null, toWorld);
     expect(place(q, "turnin", null)).toEqual({ uiMapId: 7, x: 10, y: 0 });
+  });
+
+  it("falls back to another creature that credits the kill when the first has no spawn", () => {
+    const some: QuestRepository = { ...placeRepo, npcSpawns: (id) => (id === 21 ? SPAWNS : []) };
+    const kill = quest({ objectives: [{ kind: "npc", id: 20, altIds: [21], required: 1, index: 1 }] });
+    expect(createPlaceFor(some, () => "A", () => null, toWorld)(kill, "objective", 1)).toEqual({ uiMapId: 7, x: 10, y: 0 });
   });
 });
 

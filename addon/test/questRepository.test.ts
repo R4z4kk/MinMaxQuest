@@ -108,7 +108,7 @@ describe("createQuestRepository", () => {
     expect(q?.objectives).toEqual([
       { kind: "npc", id: 200, required: 8, index: 1 },
       { kind: "item", id: 300, required: 4, index: 2 },
-      { kind: "npc", id: 400, required: 2, index: 3 },
+      { kind: "npc", id: 400, altIds: [401], required: 2, index: 3 },
     ]);
     expect(result.repo.uiMapIdForArea(12)).toBe(1429);
     expect(result.repo.itemSources(5)).toEqual({ npcs: [7, 8], objects: [] });

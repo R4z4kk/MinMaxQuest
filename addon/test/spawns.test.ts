@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorldPos } from "../src/core/geometry";
-import { CLUSTER_RADIUS_YARDS, SPAWN_CAP, WAYPOINT_MAX, WAYPOINT_RADIUS_YARDS, clusterSpawns, killLoop, nearbyClusters, nearestCluster, nextLoopIndex, pickCluster, waypointLoop } from "../src/targets/spawns";
+import { CLUSTER_RADIUS_YARDS, SPAWN_CAP, WAYPOINT_MAX, WAYPOINT_RADIUS_YARDS, chainGroups, clusterSpawns, killLoop, nearbyClusters, nearestCluster, nextLoopIndex, objectiveClusters, pickCluster, waypointLoop } from "../src/targets/spawns";
 
 const at = (x: number, y: number, continent = 0): WorldPos => ({ continent, x, y });
 
@@ -86,6 +86,25 @@ describe("waypointLoop", () => {
     expect(loop([at(0, 0), at(300, 0), at(5, 0, 1), at(240, 0)])).toEqual([at(0, 0), at(240, 0)]);
   });
   it("returns the single point", () => expect(loop([at(0, 0)])).toEqual([at(0, 0)]));
+});
+
+describe("chainGroups", () => {
+  it("chains points link by link and splits on a wider gap", () => {
+    const points = [at(0, 0), at(900, 0), at(400, 0), at(200, 0), at(1100, 0)];
+    expect(chainGroups(points, 250)).toEqual([[at(0, 0), at(200, 0), at(400, 0)], [at(900, 0), at(1100, 0)]]);
+  });
+  it("keeps continents apart", () => expect(chainGroups([at(0, 0, 0), at(0, 0, 1)], 250)).toHaveLength(2));
+  it("returns nothing for no points", () => expect(chainGroups([], 250)).toEqual([]));
+});
+
+describe("objectiveClusters", () => {
+  it("keeps every spawn of the objective next to the capped loop, unreadable points dropped", () => {
+    const points = Array.from({ length: 40 }, (_, i) => at(i * 100, 0));
+    for (const cluster of objectiveClusters([...points, at(NaN, 0)])) {
+      expect(cluster.points.length).toBeLessThan(10);
+      expect(cluster.area).toEqual(points);
+    }
+  });
 });
 
 describe("nearestCluster", () => {

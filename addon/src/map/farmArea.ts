@@ -2,7 +2,7 @@ import type { WorldPos } from "../core/geometry";
 import { guard } from "../core/report";
 import type { QuestInfo, QuestRepository } from "../data/questRepository";
 import type { CompletionInput, Target } from "../targets/completion";
-import { WAYPOINT_MAX } from "../targets/spawns";
+import { chainGroups, SPAWN_CAP, WAYPOINT_MAX, WAYPOINT_RADIUS_YARDS } from "../targets/spawns";
 import { COLOR, FONT_TITLE } from "../ui/theme";
 import { convexHull, dashSegments, inflate, type Vec2 } from "./hull";
 import { MAP_MEDIA } from "./media";
@@ -21,7 +21,7 @@ interface WorldLayer {
 export const FARM_FEATURE = "farmArea";
 const HBD = "HereBeDragons-2.0";
 const MIN_SPAWNS = 3;
-const LINE_POOL = 96;
+const LINE_POOL = 240;
 const DASH_PX = 6;
 const GAP_PX = 4;
 const LINE_PX = 2;
@@ -34,9 +34,16 @@ const LABEL_SIZE = 12;
 const LABEL_GAP = 4;
 const LEVEL_TYPE = "PIN_FRAME_LEVEL_AREA_POI";
 
+// Loop points first, then the rest of the objective's spawns; an auction house or bank stop keeps only its loop.
 export function farmSpawns(target: Target | null): WorldPos[] | null {
   if (target == null || target.kind !== "objective" || target.cluster == null) return null;
-  return target.cluster.points.length >= MIN_SPAWNS ? target.cluster.points : null;
+  const loop = target.cluster.points;
+  const spawns = loop.slice();
+  if (target.obtain == null && target.cluster.area != null) {
+    const inLoop = new Set(loop);
+    for (const p of target.cluster.area) if (!inLoop.has(p)) spawns.push(p);
+  }
+  return spawns.length >= MIN_SPAWNS ? spawns : null;
 }
 
 export type ObjectiveNames = Pick<QuestRepository, "npcName" | "objectName" | "itemName">;
@@ -54,14 +61,18 @@ export function objectiveLabel(target: Target, quest: QuestInfo | null, names: O
   return count == null || count.need <= 0 ? shown : `${shown} ${count.have}/${count.need}`;
 }
 
-function areaKey(target: Target, points: WorldPos[]): string {
+function pointsKey(points: WorldPos[]): string {
   let sx = 0;
   let sy = 0;
   for (const p of points) {
     sx += p.x;
     sy += p.y;
   }
-  return `${target.questId}:${target.objectiveIndex}:${points[0].continent}:${points.length}:${sx}:${sy}`;
+  return `${points.length}:${sx}:${sy}`;
+}
+
+function areaKey(target: Target, points: WorldPos[]): string {
+  return `${target.questId}:${target.objectiveIndex}:${points[0].continent}:${pointsKey(target.cluster?.points ?? [])}:${pointsKey(points)}`;
 }
 
 function createWorldLayer(map: WowWorldMap, canvas: WowFrame): WorldLayer {
@@ -78,7 +89,7 @@ function createWorldLayer(map: WowWorldMap, canvas: WowFrame): WorldLayer {
     lines.push(line);
   }
   const glows: WowTexture[] = [];
-  for (let i = 0; i < WAYPOINT_MAX; i++) {
+  for (let i = 0; i < SPAWN_CAP; i++) {
     const glow = overlay.CreateTexture(null, "ARTWORK");
     glow.SetTexture(MAP_MEDIA.glow);
     glow.SetSize(GLOW_PX, GLOW_PX);
@@ -118,15 +129,17 @@ function project(hbd: HbdCore, pos: WorldPos, mapId: number, size: Vec2): Vec2 |
   return x == null || y == null ? null : { x: x * size.x, y: y * size.y };
 }
 
-function drawOutline(layer: WorldLayer, corners: Vec2[]): void {
-  const dashes = dashSegments(corners, DASH_PX, GAP_PX, layer.lines.length);
+// Draws on the lines from first on, at most max of them; returns the first line left.
+function drawOutline(layer: WorldLayer, corners: Vec2[], first: number, max: number): number {
+  const dashes = dashSegments(corners, DASH_PX, GAP_PX, max);
   for (let i = 0; i < dashes.length; i++) {
     const dash = dashes[i];
-    const line = layer.lines[i];
+    const line = layer.lines[first + i];
     line.SetStartPoint("TOPLEFT", layer.overlay, dash.x1, -dash.y1);
     line.SetEndPoint("TOPLEFT", layer.overlay, dash.x2, -dash.y2);
     line.Show();
   }
+  return first + dashes.length;
 }
 
 function drawLabel(layer: WorldLayer, around: Vec2[]): void {
@@ -141,23 +154,34 @@ function drawLabel(layer: WorldLayer, around: Vec2[]): void {
   layer.label.Show();
 }
 
-// Nothing is drawn unless every spawn point lies on the shown map.
-function drawWorld(layer: WorldLayer, hbd: HbdCore, points: WorldPos[], mapId: number, size: Vec2): void {
-  const spots: Vec2[] = [];
-  for (const p of points) {
-    const spot = project(hbd, p, mapId, size);
-    if (spot == null) return;
-    spots.push(spot);
+// Spawns outside the shown map are skipped; the label goes on the first group in view.
+function drawWorld(layer: WorldLayer, hbd: HbdCore, groups: WorldPos[][], mapId: number, size: Vec2): void {
+  const outlines: Vec2[][] = [];
+  let labelled = false;
+  let glows = 0;
+  for (const group of groups) {
+    const spots: Vec2[] = [];
+    for (const p of group) {
+      const spot = project(hbd, p, mapId, size);
+      if (spot != null) spots.push(spot);
+    }
+    if (spots.length === 0) continue;
+    for (const spot of spots) {
+      if (glows >= layer.glows.length) break;
+      const glow = layer.glows[glows++];
+      glow.ClearAllPoints();
+      glow.SetPoint("CENTER", layer.overlay, "TOPLEFT", spot.x, -spot.y);
+      glow.Show();
+    }
+    const corners = inflate(convexHull(spots), INFLATE_PX);
+    if (corners.length >= 3) outlines.push(corners);
+    if (!labelled) drawLabel(layer, corners.length >= 3 ? corners : spots);
+    labelled = true;
   }
-  const corners = inflate(convexHull(spots), INFLATE_PX);
-  for (let i = 0; i < spots.length && i < layer.glows.length; i++) {
-    const glow = layer.glows[i];
-    glow.ClearAllPoints();
-    glow.SetPoint("CENTER", layer.overlay, "TOPLEFT", spots[i].x, -spots[i].y);
-    glow.Show();
+  let line = 0;
+  for (let i = 0; i < outlines.length; i++) {
+    line = drawOutline(layer, outlines[i], line, Math.floor((layer.lines.length - line) / (outlines.length - i)));
   }
-  if (corners.length >= 3) drawOutline(layer, corners);
-  drawLabel(layer, corners.length >= 3 ? corners : spots);
 }
 
 export function installFarmArea(pins: HbdPins, ref: string, labelOf: (target: Target) => string): FarmArea {
@@ -169,6 +193,7 @@ export function installFarmArea(pins: HbdPins, ref: string, labelOf: (target: Ta
   const world = createWorldLayer(map, canvas);
   const dots = createMinimapGlows();
   let points: WorldPos[] | null = null;
+  let groups: WorldPos[][] = [];
   let key = "";
   let drawnKey = "";
   let dotsKey = "";
@@ -182,7 +207,7 @@ export function installFarmArea(pins: HbdPins, ref: string, labelOf: (target: Ta
     if (next === drawnKey) return;
     drawnKey = next;
     hideWorld(world);
-    if (points != null && mapId != null && ready) drawWorld(world, hbd, points, mapId, size);
+    if (mapId != null && ready) drawWorld(world, hbd, groups, mapId, size);
   };
 
   const syncDots = (): void => {
@@ -208,7 +233,9 @@ export function installFarmArea(pins: HbdPins, ref: string, labelOf: (target: Ta
   return {
     refresh(target) {
       points = farmSpawns(target);
-      key = target == null || points == null ? "" : areaKey(target, points);
+      const next = target == null || points == null ? "" : areaKey(target, points);
+      if (next !== key) groups = points == null ? [] : chainGroups(points, WAYPOINT_RADIUS_YARDS);
+      key = next;
       world.label.SetText(target == null || points == null ? "" : labelOf(target));
       redraw();
       syncDots();

@@ -8,8 +8,9 @@ export interface AreaPoint {
 }
 
 // "missing" holds the slot of a creature, object or item objective whose id cannot be read.
+// altIds: the other creatures that credit the same objective.
 export type QuestObjectiveRef =
-  | { kind: "npc" | "object" | "item"; id: number; required: number; index: number }
+  | { kind: "npc" | "object" | "item"; id: number; altIds?: number[]; required: number; index: number }
   | { kind: "reputation" | "spell" | "event" | "missing"; index: number };
 
 type ObjectiveHint = keyof QuestieDBObjectiveFirst;
@@ -194,8 +195,12 @@ function readObjectives(
     if (hint != null && first(hint)) refs.unshift(ref);
     else refs.push(ref);
   };
-  const tracked = (kind: "npc" | "object" | "item", id: number | null, required: number | null, hint: ObjectiveHint | null): void =>
-    add(id == null ? { kind: "missing", index: 0 } : { kind, id, required: required ?? 1, index: 0 }, hint);
+  const tracked = (kind: "npc" | "object" | "item", id: number | null, required: number | null, hint: ObjectiveHint | null, altIds: number[] = []): void => {
+    if (id == null) return add({ kind: "missing", index: 0 }, hint);
+    const ref: QuestObjectiveRef = { kind, id, required: required ?? 1, index: 0 };
+    if (altIds.length > 0) ref.altIds = altIds;
+    add(ref, hint);
+  };
 
   for (const entry of entries(slot(raw, 0))) {
     const id = num(slot(entry, 0));
@@ -209,7 +214,7 @@ function readObjectives(
     const credits = numList(slot(entry, 0));
     if (credits.some((credit) => isEliteNpc(credit))) elite = true;
     const id = credits.length > 0 ? credits[0] : num(slot(entry, 1));
-    tracked("npc", id, num(slot(entry, 3)), "killCreditObjectiveFirst");
+    tracked("npc", id, num(slot(entry, 3)), "killCreditObjectiveFirst", credits.slice(1));
   }
   for (const _entry of entries(slot(raw, 5))) add({ kind: "spell", index: 0 }, "spellObjectiveFirst");
   if (triggerEnd != null) add({ kind: "event", index: 0 }, "eventObjectiveFirst");
