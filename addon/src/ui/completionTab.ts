@@ -6,14 +6,17 @@ import { questLabel, type Engine } from "../game/engine";
 import { openQuestLog } from "../questlog/openQuestLog";
 import { zoneTotals, type ZoneProgress } from "../targets/completion";
 import { playerZone, zoneEntries, type ZoneIndex } from "./maps";
+import { createListRow, createScrollList, HEADER_DROP, headerLines, type ListRow, type ScrollList } from "./scrollList";
 import { confirmSkip } from "./skipDialog";
+import { surface } from "./skin";
 import {
-  bar, button, COLOR, createKindIcon, createSectionHeader, GLYPH, hline, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
-  WINDOW_WIDTH, type KindIcon, type SectionHeader,
+  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, fill, fit, FONT_TITLE, GLYPH, onClick, onRowClick, onTextScale, paint, PAD, SIZE, text, UI_FEATURE,
+  WINDOW_HEIGHT, WINDOW_WIDTH, type Bar, type Button, type Checkbox, type KindIcon,
+  type SectionHeader,
 } from "./theme";
-import { CONTENT_TOP, createTabButton, placeTabs, TAB_HEIGHT, type TabButton, type TabView } from "./window";
+import { CONTENT_TOP, type TabView } from "./window";
 import {
-  completionLines, focusZone, footerTexts, formatCount, headerZone, logCountText, logStep, modeText, MODES, percentText, progressText, zoneLabel,
+  completionLines, countText, focusZone, footerTexts, headerZone, logCountText, modeText, MODES, percentText, progressText, stepView, zoneLabel, formatCount,
   type CompletionLine, type Mode,
 } from "./viewModel";
 import { createZonePicker } from "./zonePicker";
@@ -24,42 +27,41 @@ export interface CompletionDeps {
   repo: QuestRepository;
   quests(): QuestInfo[];
   zones(): ZoneIndex;
+  // The filters are also in Settings.
+  filtersChanged(): void;
 }
 
-const LINE_HEIGHT = 18;
 const INNER = WINDOW_WIDTH - 2 * PAD;
-const ZONE_HEADER_WIDTH = INNER - 180;
-const BODY_HEIGHT = WINDOW_HEIGHT - CONTENT_TOP - TAB_HEIGHT;
-const ACTIONS_Y = -58;
-const HEADER_LINE_Y = -52;
-const LOG_COUNT_Y = -6;
-const STEP_Y = -24;
-const DETAIL_Y = -42;
-const STEP_TEXT_X = PAD + 22;
-const SKIP_ROOM = 50;
-const LIST_TOP = -84;
-const FOOTER_Y = -BODY_HEIGHT + 24;
-const FOOTER_LINE_Y = FOOTER_Y + 8;
-const SLOTS = Math.floor((LIST_TOP - FOOTER_LINE_Y - 4) / LINE_HEIGHT);
-const ICON_X = PAD;
-const LEVEL_X = PAD + 22;
-const NAME_X = PAD + 44;
-const TIME_WIDTH = 48;
+const GAP = 8;
+const CARD_HEIGHT = 74;
+const CARD_ICON = 26;
+const CARD_TEXT_X = 46;
+const CARD_TIME_WIDTH = 56;
+const CARD_ACTIONS_Y = -50;
+const CARD_BAR_WIDTH = 100;
+const MODES_Y = -(GAP + CARD_HEIGHT + GAP);
+const MODES_HEIGHT = 22;
+const LIST_Y = MODES_Y - MODES_HEIGHT - 5;
+const FOOTER_INSET = 6;
+const FOOTER_HEIGHT = 34;
+const FOOTER_WIDTH = WINDOW_WIDTH - 2 * FOOTER_INSET;
+const COUNT_GAP = 6;
+// Stops short of the size grip.
+const FOOTER_BAR_WIDTH = FOOTER_WIDTH - PAD - 20;
+const LIST_HEIGHT = WINDOW_HEIGHT - CONTENT_TOP + LIST_Y - FOOTER_HEIGHT - FOOTER_INSET - 4;
+const NAME_X = PAD + 22;
+const TIME_WIDTH = 44;
+const LEVEL_WIDTH = 20;
 const EMPTY: ZoneProgress = { done: 0, total: 0 };
 
 interface Line {
-  hit: WowFrame;
+  row: ListRow;
   questId: number | null;
   header: SectionHeader;
   icon: KindIcon;
   level: WowFontString;
   name: WowFontString;
   time: WowFontString;
-}
-
-function at(fontString: WowFontString, parent: WowFrame, y: number, right = false): WowFontString {
-  fontString.SetPoint(right ? "TOPRIGHT" : "TOPLEFT", parent, right ? "TOPRIGHT" : "TOPLEFT", right ? -PAD : PAD, y);
-  return fontString;
 }
 
 function showIf(frame: WowRegion, on: boolean): void {
@@ -88,12 +90,14 @@ export function openInLog(engine: Engine, repo: QuestRepository, questId: number
 }
 
 function paintLine(line: Line, data: CompletionLine | null): void {
-  const section = data != null && data.kind === "section";
   const row = data != null && data.kind === "row";
   line.questId = data != null && data.kind === "row" ? data.questId : null;
-  showIf(line.hit, line.questId != null);
-  showIf(line.header.frame, section);
-  showIf(line.icon.frame, row && data.tone !== "more");
+  showIf(line.row.frame, data != null);
+  // A section header lets the mouse through, to drag the window.
+  line.row.frame.EnableMouse(row);
+  line.row.setActive(data != null && data.kind === "row" && data.tone === "target");
+  showIf(line.header.frame, data != null && data.kind === "section");
+  showIf(line.icon.frame, row);
   showIf(line.level, row);
   showIf(line.name, row);
   showIf(line.time, row);
@@ -107,9 +111,9 @@ function paintLine(line: Line, data: CompletionLine | null): void {
   line.name.SetText(data.name);
   line.time.SetText(data.time);
   const grey = data.tone === "grey";
-  paint(line.name, grey ? COLOR.grey : data.tone === "more" ? COLOR.sub : data.tone === "target" ? COLOR.title : COLOR.rowText);
+  paint(line.name, grey ? COLOR.grey : data.tone === "target" ? COLOR.title : COLOR.rowText);
   paint(line.level, grey ? COLOR.grey : COLOR.sub);
-  paint(line.time, grey ? COLOR.grey : COLOR.sub);
+  paint(line.time, grey ? COLOR.grey : COLOR.text);
 }
 
 export function skipCurrent(engine: Engine, repo: QuestRepository, redraw: () => void): void {
@@ -134,15 +138,121 @@ export function skipStepOrQuest(engine: Engine, repo: QuestRepository, redraw: (
   redraw();
 }
 
+interface Card {
+  icon: KindIcon;
+  title: WowFontString;
+  detail: WowFontString;
+  time: WowFontString;
+  bar: Bar;
+  skip: Button;
+  pinned: Button;
+}
+
+function createCard(parent: WowFrame, onSkip: () => void, onUnpin: () => void): Card {
+  const frame = CreateFrame("Frame", "MinMaxQuestCurrentCard", parent);
+  frame.SetSize(INNER, CARD_HEIGHT);
+  frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -GAP);
+  surface(frame, "card");
+  const accent = frame.CreateTexture(null, "ARTWORK");
+  fill(accent, COLOR.accent);
+  accent.SetSize(2, CARD_HEIGHT - 2 * GAP);
+  accent.SetPoint("LEFT", frame, "LEFT", 0, 0);
+  const icon = createKindIcon(frame, CARD_ICON);
+  icon.frame.SetPoint("TOPLEFT", frame, "TOPLEFT", 11, -10);
+  const title = text(frame, SIZE.section, COLOR.title, "LEFT", FONT_TITLE);
+  title.SetPoint("TOPLEFT", frame, "TOPLEFT", CARD_TEXT_X, -10);
+  title.SetWidth(INNER - CARD_TEXT_X - CARD_TIME_WIDTH - PAD);
+  const time = text(frame, SIZE.section, COLOR.accent, "RIGHT");
+  time.SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -10);
+  time.SetWidth(CARD_TIME_WIDTH);
+  const detail = text(frame, SIZE.body, COLOR.sub);
+  detail.SetPoint("TOPLEFT", frame, "TOPLEFT", CARD_TEXT_X, -29);
+  detail.SetWidth(INNER - CARD_TEXT_X - PAD);
+  const skip = button(frame, "MinMaxQuestCompletionSkip", t("skip"), onSkip);
+  skip.setPrimary(true);
+  skip.frame.SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, CARD_ACTIONS_Y);
+  const pinned = button(frame, "MinMaxQuestCompletionUnpin", `${t("pinnedTag")} · ${GLYPH.close}`, onUnpin);
+  pinned.frame.SetPoint("RIGHT", skip.frame, "LEFT", -6, 0);
+  return { icon, title, detail, time, skip, pinned, bar: bar(frame, CARD_BAR_WIDTH, CARD_TEXT_X, CARD_ACTIONS_Y - 6) };
+}
+
+interface ModePicker {
+  set(mode: Mode): void;
+}
+
+function createModePicker(parent: WowFrame, select: (mode: Mode) => void): ModePicker {
+  const frame = CreateFrame("Frame", null, parent);
+  frame.SetSize(INNER, MODES_HEIGHT);
+  frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, MODES_Y);
+  surface(frame, "footer");
+  const width = INNER / MODES.length;
+  const segments = MODES.map((mode, i) => {
+    const segment = CreateFrame("Button", `MinMaxQuestCompletionTab${mode}`, frame);
+    segment.SetSize(width, MODES_HEIGHT);
+    segment.SetPoint("TOPLEFT", frame, "TOPLEFT", i * width, 0);
+    const active = surface(segment, "active", { dx: 2, dy: 2 });
+    surface(segment, "hover", { layer: "HIGHLIGHT", dx: 2, dy: 2 });
+    const caption = text(segment, SIZE.small, COLOR.sub);
+    caption.SetPoint("CENTER", segment, "CENTER", 0, 0);
+    caption.SetText(modeText(mode));
+    onClick(segment, () => select(mode));
+    return { mode, active, caption };
+  });
+  return {
+    set(mode) {
+      for (const segment of segments) {
+        showIf(segment.active, segment.mode === mode);
+        paint(segment.caption, segment.mode === mode ? COLOR.title : COLOR.sub);
+      }
+    },
+  };
+}
+
+interface Footer {
+  name: WowFontString;
+  count: WowFontString;
+  bar: Bar;
+  zone: Button;
+  grey: Checkbox;
+  elite: Checkbox;
+}
+
+type Filter = "grey" | "elite";
+
+function createFooter(
+  parent: WowFrame, drag: (handle: WowFrame) => void, openPicker: () => void, toggle: (key: Filter) => void, showTotals: (owner: WowFrame) => void,
+): Footer {
+  const frame = CreateFrame("Frame", "MinMaxQuestCompletionFooter", parent);
+  frame.SetSize(FOOTER_WIDTH, FOOTER_HEIGHT);
+  frame.SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", FOOTER_INSET, FOOTER_INSET);
+  drag(frame);
+  surface(frame, "footer");
+  const zone = button(frame, "MinMaxQuestCompletionZone", "", openPicker);
+  zone.setPrimary(true);
+  zone.frame.SetPoint("TOPLEFT", frame, "TOPLEFT", GAP, -5);
+  for (const owner of [frame, zone.frame]) {
+    owner.SetScript("OnEnter", () => guard(UI_FEATURE, () => showTotals(frame)));
+    owner.SetScript("OnLeave", () => guard(UI_FEATURE, () => GameTooltip.Hide()));
+  }
+  const name = text(frame, SIZE.small, COLOR.text);
+  name.SetPoint("TOPLEFT", frame, "TOPLEFT", GAP, -8);
+  const elite = checkbox(frame, "MinMaxQuestFilterElite", t("filterElite"), () => toggle("elite"));
+  elite.frame.SetPoint("TOPRIGHT", frame, "TOPRIGHT", -GAP, -6);
+  const grey = checkbox(frame, "MinMaxQuestFilterGrey", t("filterGrey"), () => toggle("grey"));
+  grey.frame.SetPoint("RIGHT", elite.frame, "LEFT", -GAP, 0);
+  return { name, count: text(frame, SIZE.small, COLOR.sub), bar: bar(frame, FOOTER_BAR_WIDTH, GAP, -24), zone, grey, elite };
+}
+
 export function createCompletionTab(deps: CompletionDeps): TabView {
   const { db, engine, repo } = deps;
   let root: WowFrame | null = null;
   let ui: ReturnType<typeof build> | null = null;
+  let data: CompletionLine[] = [];
   let index: ZoneIndex | null = null;
   let totals = new Map<number, ZoneProgress>();
   let totalsKey = "";
   let notified = false;
-  let laidOutMode = "";
+  let shownView = "";
 
   const loadTotals = (): void => {
     const snap = engine.snapshot();
@@ -174,151 +284,134 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
 
   const onSkip = (): void => skipCurrent(engine, repo, draw);
 
-  const build = (content: WowFrame) => {
-    const picker = createZonePicker(content);
-    const parent = CreateFrame("Frame", null, content);
-    parent.SetPoint("TOPLEFT", content, "TOPLEFT", 0, -TAB_HEIGHT);
-    parent.SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", 0, 0);
-    hline(content, -TAB_HEIGHT);
-    let anchor: WowFrame = parent;
+  const showTotals = (owner: WowFrame): void => {
+    const zoneId = headerZone(db.completion.mode, db.completion.zoneAreaId, currentZone());
+    const zone = (zoneId == null ? null : totals.get(zoneId)) ?? EMPTY;
+    const sums = footerTexts(totals, zoneId, index);
+    // Below the footer: the zone picker opens above it.
+    GameTooltip.SetOwner(owner, "ANCHOR_BOTTOM");
+    GameTooltip.SetText(zoneLabel(index, zoneId));
+    for (const line of [`${progressText(zone)} · ${percentText(zone)}`, sums.continent, sums.total]) if (line !== "") GameTooltip.AddLine(line, 1, 1, 1);
+    GameTooltip.Show();
+  };
+
+  const createLine = (list: ScrollList, slot: number): Line => {
+    const row = createListRow(list, `MinMaxQuestCompletionLine${slot + 1}`, slot);
+    const { frame } = row;
+    const header = createSectionHeader(frame, INNER);
+    header.frame.SetPoint("LEFT", frame, "LEFT", PAD, HEADER_DROP);
+    const icon = createKindIcon(frame);
+    icon.frame.SetPoint("LEFT", frame, "LEFT", PAD, 0);
+    const time = text(frame, SIZE.body, COLOR.text, "RIGHT");
+    time.SetPoint("RIGHT", frame, "RIGHT", -PAD, 0);
+    time.SetWidth(TIME_WIDTH);
+    const level = text(frame, SIZE.small, COLOR.sub, "RIGHT");
+    level.SetPoint("RIGHT", time, "LEFT", -4, 0);
+    level.SetWidth(LEVEL_WIDTH);
+    const name = text(frame, SIZE.body, COLOR.rowText);
+    name.SetPoint("LEFT", frame, "LEFT", NAME_X, 0);
+    name.SetPoint("RIGHT", level, "LEFT", -4, 0);
+    const line: Line = { row, questId: null, header, icon, level, name, time };
+    onRowClick(
+      frame,
+      () => {
+        if (line.questId == null) return;
+        togglePin(engine, db, line.questId);
+        draw();
+      },
+      () => (line.questId == null ? null : openInLog(engine, repo, line.questId)),
+    );
+    return line;
+  };
+
+  const build = (parent: WowFrame, drag: (handle: WowFrame) => void) => {
+    const picker = createZonePicker(parent);
+    const card = createCard(parent, onSkip, () => {
+      engine.pin(null);
+      draw();
+    });
     const openPicker = (): void => {
       if (index == null) return;
-      picker.toggle(anchor, zoneEntries(totals, index, currentZone()), (areaId) => {
+      picker.toggle(footer.zone.frame, zoneEntries(totals, index, currentZone()), (areaId) => {
         db.completion.zoneAreaId = areaId;
         db.completion.mode = "zone";
         applyOptions();
       });
     };
-    const zoneButton = button(parent, "MinMaxQuestCompletionZone", "", openPicker);
-    zoneButton.frame.SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -7);
-    anchor = zoneButton.frame;
-    const modeTabs: TabButton[] = MODES.map((mode) =>
-      createTabButton(content, `MinMaxQuestCompletionTab${mode}`, modeText(mode), () => {
-        picker.hide();
-        selectMode(mode, openPicker);
-      }),
-    );
-    placeTabs(content, modeTabs, WINDOW_WIDTH, 0);
-    const pinned = button(parent, "MinMaxQuestCompletionUnpin", `${t("pinnedTag")} · ${GLYPH.close}`, () => {
-      engine.pin(null);
-      draw();
+    const modes = createModePicker(parent, (mode) => {
+      picker.hide();
+      selectMode(mode, openPicker);
     });
-    pinned.setPrimary(true);
-    pinned.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, ACTIONS_Y);
-    const skip = button(parent, "MinMaxQuestCompletionSkip", t("skip"), onSkip);
-    skip.setPrimary(true);
-    const headerLine = hline(parent, HEADER_LINE_Y);
-    hline(parent, ACTIONS_Y - 20);
-    const empty = at(text(parent, SIZE.body, COLOR.sub), parent, LIST_TOP);
     const lines: Line[] = [];
-    for (let i = 0; i < SLOTS; i++) {
-      const y = LIST_TOP - i * LINE_HEIGHT;
-      const header = createSectionHeader(parent, INNER);
-      header.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y);
-      const icon = createKindIcon(parent);
-      icon.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", ICON_X, y - 1);
-      const hit = CreateFrame("Button", `MinMaxQuestCompletionLine${i + 1}`, parent);
-      hit.SetSize(INNER, LINE_HEIGHT);
-      hit.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y);
-      const line: Line = {
-        hit,
-        questId: null,
-        header,
-        icon,
-        level: text(parent, SIZE.small, COLOR.sub),
-        name: text(parent, SIZE.body, COLOR.rowText),
-        time: at(text(parent, SIZE.small, COLOR.sub, "RIGHT"), parent, y - 2, true),
-      };
-      line.level.SetPoint("TOPLEFT", parent, "TOPLEFT", LEVEL_X, y - 2);
-      line.name.SetPoint("TOPLEFT", parent, "TOPLEFT", NAME_X, y - 2);
-      line.name.SetWidth(INNER - (NAME_X - PAD) - TIME_WIDTH);
-      onRowClick(
-        hit,
-        () => {
-          if (line.questId == null) return;
-          togglePin(engine, db, line.questId);
-          draw();
-        },
-        () => (line.questId == null ? null : openInLog(engine, repo, line.questId)),
-      );
-      paintLine(line, null);
-      lines.push(line);
-    }
-    hline(parent, FOOTER_LINE_Y);
-    const w = {
+    const list = createScrollList(parent, "MinMaxQuestCompletionList", LIST_Y, LIST_HEIGHT, (slot, line) => paintLine(lines[slot], data[line] ?? null));
+    for (let i = 0; i < list.slots; i++) lines.push(createLine(list, i));
+    const footer = createFooter(
       parent,
-      zoneName: at(text(parent, SIZE.body, COLOR.text), parent, -9),
-      zoneCount: at(text(parent, SIZE.small, COLOR.sub), parent, -27),
-      zonePercent: at(text(parent, SIZE.small, COLOR.sub, "RIGHT"), parent, -27, true),
-      zoneBar: bar(parent, INNER, PAD, -42),
-      headerLine,
-      logCount: text(parent, SIZE.small, COLOR.accent),
-      stepIcon: createKindIcon(parent),
-      stepTitle: text(parent, SIZE.body, COLOR.text),
-      stepDetail: text(parent, SIZE.small, COLOR.sub),
-      modeTabs,
-      zoneButton,
-      pinned,
-      skip,
-      empty,
-      lines,
-      continent: at(text(parent, SIZE.small, COLOR.sub), parent, FOOTER_Y),
-      total: at(text(parent, SIZE.small, COLOR.accent, "RIGHT"), parent, FOOTER_Y, true),
-    };
-    w.logCount.SetPoint("TOP", parent, "TOP", 0, LOG_COUNT_Y);
-    w.stepIcon.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, STEP_Y);
-    w.stepTitle.SetPoint("TOPLEFT", parent, "TOPLEFT", STEP_TEXT_X, STEP_Y - 2);
-    w.stepTitle.SetWidth(INNER - (STEP_TEXT_X - PAD) - SKIP_ROOM);
-    w.stepDetail.SetPoint("TOPLEFT", parent, "TOPLEFT", STEP_TEXT_X, DETAIL_Y);
-    w.stepDetail.SetWidth(INNER - (STEP_TEXT_X - PAD));
-    return w;
+      drag,
+      openPicker,
+      (key) => {
+        if (key === "grey") db.completion.showTrivial = !db.completion.showTrivial;
+        else db.routeElites = !db.routeElites;
+        applyOptions();
+        deps.filtersChanged();
+      },
+      showTotals,
+    );
+    return { card, modes, list, footer };
+  };
+
+  const drawCard = (card: Card): void => {
+    const current = engine.current();
+    const step = stepView(current, engine.hopKind(), (id) => repo.get(id), repo, engine.snapshot()?.log ?? null);
+    card.icon.set(step.icon);
+    card.title.SetText(step.title);
+    card.detail.SetText(step.detail);
+    card.time.SetText(step.time);
+    card.bar.setShown(step.progress != null);
+    if (step.progress != null) card.bar.setFraction(step.progress.have / step.progress.need);
+    showIf(card.skip.frame, current != null);
+    showIf(card.pinned.frame, db.pinnedQuestId != null);
+  };
+
+  const drawFooter = (footer: Footer): void => {
+    const { mode, zoneAreaId, showTrivial } = db.completion;
+    const inLog = mode === "log";
+    const inZone = mode === "zone";
+    const zoneId = headerZone(mode, zoneAreaId, currentZone());
+    const label = inLog ? modeText("log") : zoneLabel(index, zoneId);
+    const zone = (zoneId == null ? null : totals.get(zoneId)) ?? EMPTY;
+    const logSize = engine.snapshot()?.state.inLog.size ?? 0;
+    const logMax = inLog ? questLogMax() : null;
+    const total = inLog ? logMax : zone.total;
+    footer.count.SetText(inLog ? logCountText(logSize, logMax) : countText(zone));
+    const filters = inLog ? 0 : footer.grey.frame.GetWidth() + footer.elite.frame.GetWidth() + 2 * GAP;
+    const room = FOOTER_WIDTH - 2 * GAP - COUNT_GAP - footer.count.GetStringWidth() - filters;
+    if (inZone) footer.zone.setText(`${GLYPH.dropdown} ${label}`, room);
+    else fit(footer.name, label, room);
+    showIf(footer.zone.frame, inZone);
+    showIf(footer.name, !inZone);
+    footer.count.ClearAllPoints();
+    footer.count.SetPoint("LEFT", inZone ? footer.zone.frame : footer.name, "RIGHT", COUNT_GAP, 0);
+    footer.bar.setShown(total != null);
+    if (total != null) footer.bar.setFraction(total > 0 ? (inLog ? logSize : zone.done) / total : 0);
+    showIf(footer.grey.frame, !inLog);
+    showIf(footer.elite.frame, !inLog);
+    footer.grey.set(showTrivial);
+    footer.elite.set(db.routeElites);
   };
 
   const draw = (): void => {
     const w = ui;
     if (w == null) return;
     loadTotals();
-    const options = db.completion;
-    const zoneId = headerZone(options.mode, options.zoneAreaId, currentZone());
-    const zone = (zoneId == null ? null : totals.get(zoneId)) ?? EMPTY;
-    const inLog = options.mode === "log";
-    const inZone = options.mode === "zone";
-    if (inLog) {
-      const snap = engine.snapshot();
-      w.logCount.SetText(logCountText(snap?.state.inLog.size ?? 0, questLogMax()));
-      const step = logStep(engine.current(), engine.hopKind(), (id) => repo.get(id), repo, snap?.log ?? null);
-      w.stepIcon.set(step.icon);
-      w.stepTitle.SetText(step.title);
-      w.stepDetail.SetText(step.detail);
-    } else {
-      w.zoneName.SetText(zoneLabel(index, zoneId));
-      w.zoneCount.SetText(progressText(zone));
-      w.zonePercent.SetText(percentText(zone));
-      w.zoneBar.setFraction(zone.total > 0 ? zone.done / zone.total : 0);
-      w.zoneButton.setText(`${zoneLabel(index, options.zoneAreaId ?? zoneId)} ${GLYPH.dropdown}`);
-    }
-    if (inZone) w.zoneButton.frame.Show();
-    else w.zoneButton.frame.Hide();
-    if (options.mode !== laidOutMode) {
-      laidOutMode = options.mode;
-      w.zoneName.SetWidth(inZone ? ZONE_HEADER_WIDTH : INNER);
-      for (const region of [w.zoneName, w.zoneCount, w.zonePercent, w.headerLine]) showIf(region, !inLog);
-      w.zoneBar.setShown(!inLog);
-      for (const region of [w.logCount, w.stepIcon.frame, w.stepTitle, w.stepDetail]) showIf(region, inLog);
-      w.skip.frame.ClearAllPoints();
-      w.skip.frame.SetPoint("TOPRIGHT", w.parent, "TOPRIGHT", -PAD, inLog ? STEP_Y : ACTIONS_Y);
-    }
-    MODES.forEach((mode, i) => w.modeTabs[i].setActive(mode === options.mode));
-    if (db.pinnedQuestId != null) w.pinned.frame.Show();
-    else w.pinned.frame.Hide();
-
-    const lines = completionLines(engine.targets(), engine.current(), (id) => repo.get(id), SLOTS);
-    showIf(w.skip.frame, engine.current() != null);
-    w.empty.SetText(lines.length === 0 ? t("noTarget") : "");
-    w.lines.forEach((line, i) => paintLine(line, lines[i] ?? null));
-    const footer = footerTexts(totals, zoneId, index);
-    w.continent.SetText(footer.continent);
-    w.total.SetText(footer.total);
+    drawCard(w.card);
+    w.modes.set(db.completion.mode);
+    const view = `${db.completion.mode}:${db.completion.zoneAreaId ?? ""}`;
+    if (view !== shownView) w.list.toTop();
+    shownView = view;
+    data = completionLines(engine.targets(), engine.current(), (id) => repo.get(id));
+    w.list.show(data.length, headerLines(data, (line) => line.kind === "section"));
+    drawFooter(w.footer);
   };
 
   const refresh = (): void => {
@@ -328,11 +421,12 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     notified = true;
     guard(UI_FEATURE, refresh);
   });
+  onTextScale(refresh);
 
   return {
-    render(parent) {
+    render(parent, drag) {
       root = parent;
-      ui = build(parent);
+      ui = build(parent, drag);
     },
     refresh: () => refresh(),
   };

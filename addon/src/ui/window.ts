@@ -1,12 +1,14 @@
 import { t, type L10nKey } from "../core/l10n";
 import { guard } from "../core/report";
 import { MAX_SCALE, MIN_SCALE, type AccountDb, type CharDb } from "../core/storage";
-import { COLOR, fader, FONT_TITLE, fill, hline, onClick, paint, panel, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT, WINDOW_WIDTH } from "./theme";
+import { panel } from "./skin";
+import { COLOR, fader, FONT_TITLE, fill, onClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT, WINDOW_WIDTH } from "./theme";
 
 export type TabId = CharDb["tab"];
 
 export interface TabView {
-  render(parent: WowFrame): void;
+  // drag: lets a mouse-enabled frame of the tab move the window.
+  render(parent: WowFrame, drag: (handle: WowFrame) => void): void;
   refresh(): void;
 }
 
@@ -34,6 +36,7 @@ const GEAR_TEXTURE = "Interface\\Buttons\\UI-OptionsButton";
 export const EYE_TEXTURE = "Interface\\AddOns\\MinMaxQuest\\media\\eye.tga";
 const GRIP_TEXTURE = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up";
 const GRIP_SIZE = 14;
+const UNDERLINE_OVERHANG = 12;
 
 export interface TabButton {
   frame: WowFrame;
@@ -48,8 +51,8 @@ export function createTabButton(parent: WowFrame, name: string, value: string, h
   const underline = frame.CreateTexture(null, "OVERLAY");
   fill(underline, COLOR.accent);
   underline.SetHeight(2);
-  underline.SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0);
-  underline.SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0);
+  underline.SetPoint("BOTTOM", frame, "BOTTOM", 0, 0);
+  underline.SetWidth(caption.GetStringWidth() + UNDERLINE_OVERHANG);
   onClick(frame, handler);
   return {
     frame,
@@ -123,24 +126,27 @@ export function createWindow(
   frame.SetScale(account.scale / 100);
   frame.SetFrameStrata("MEDIUM");
   frame.SetClampedToScreen(true);
-  panel(frame, WINDOW_HEIGHT);
+  panel(frame);
   const fade = fader(frame);
   if (db.window != null) frame.SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.window.x, db.window.y);
   else frame.SetPoint("TOPRIGHT", UIParent, "RIGHT", -40, 200);
   frame.SetMovable(true);
-  frame.EnableMouse(true);
-  frame.RegisterForDrag("LeftButton");
-  frame.SetScript("OnDragStart", (f) => {
-    guard(UI_FEATURE, () => f.StartMoving());
-  });
-  frame.SetScript("OnDragStop", (f) => {
-    guard(UI_FEATURE, () => {
-      f.StopMovingOrSizing();
-      const left = f.GetLeft();
-      const top = f.GetTop();
-      if (left != null && top != null) db.window = { x: left, y: top };
+  const drag = (handle: WowFrame): void => {
+    handle.EnableMouse(true);
+    handle.RegisterForDrag("LeftButton");
+    handle.SetScript("OnDragStart", () => {
+      guard(UI_FEATURE, () => frame.StartMoving());
     });
-  });
+    handle.SetScript("OnDragStop", () => {
+      guard(UI_FEATURE, () => {
+        frame.StopMovingOrSizing();
+        const left = frame.GetLeft();
+        const top = frame.GetTop();
+        if (left != null && top != null) db.window = { x: left, y: top };
+      });
+    });
+  };
+  drag(frame);
 
   const title = text(frame, SIZE.title, COLOR.title, "LEFT", FONT_TITLE);
   title.SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -5);
@@ -165,8 +171,6 @@ export function createWindow(
   eyeIcon.SetPoint("CENTER", eye, "CENTER", 0, 0);
   onClick(eye, hideAll);
   tooltip(eye, "hideAll");
-  hline(frame, -HEADER_HEIGHT);
-  hline(frame, -CONTENT_TOP);
 
   const contents: Partial<Record<TabId, WowFrame>> = {};
   let api: WindowApi | null = null;
@@ -179,7 +183,7 @@ export function createWindow(
     created.SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -CONTENT_TOP);
     created.SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0);
     contents[id] = created;
-    tabs[id].render(created);
+    tabs[id].render(created, (handle) => drag(handle));
     return created;
   };
 

@@ -1,7 +1,8 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
 import { currentLocale, resolveLanguage, t, type L10nKey } from "../core/l10n";
 import { FONT_SIZES, OPACITIES, SCALES, type AccountDb, type CharDb } from "../core/storage";
-import { setPanelOpacity, setTextScale } from "./theme";
+import { setPanelOpacity, setPanelStyle } from "./skin";
+import { setTextScale } from "./theme";
 
 export interface SettingsContext {
   db: CharDb;
@@ -135,6 +136,16 @@ export const SETTINGS: Setting[] = [
       if (typeof value !== "number") return;
       ctx.account.fontSize = value;
       setTextScale(value / 100);
+    },
+  },
+  {
+    id: "Style", section: "display", label: "panelStyle", kind: "choice",
+    choices: [{ value: "night", caption: () => t("styleNight") }, { value: "layers", caption: () => t("styleLayers") }],
+    get: (ctx) => ctx.account.style,
+    set(ctx, value) {
+      if (value !== "night" && value !== "layers") return;
+      ctx.account.style = value;
+      setPanelStyle(value);
     },
   },
   {

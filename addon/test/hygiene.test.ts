@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { ARROW_TEXTURE } from "../src/arrow/arrowFrame";
 import { MAP_MEDIA } from "../src/map/media";
+import { UI_MEDIA } from "../src/ui/skin";
 import { EYE_TEXTURE } from "../src/ui/window";
 
 const ROOTS = ["addon/src", "tools"];
@@ -47,9 +48,9 @@ it("ships the route files and not the route report", () => {
   expect(ignored).not.toContain("data");
 });
 
-it("ships the map, arrow and eye textures outside the ignored folders", () => {
+it("ships the map, panel, arrow and eye textures outside the ignored folders", () => {
   const ignored = readFileSync(".pkgmeta", "utf8").split(/\r?\n/).map((line) => line.replace(/^\s*-\s*/, "").trim());
-  for (const path of [...Object.values(MAP_MEDIA), ARROW_TEXTURE, EYE_TEXTURE]) {
+  for (const path of [...Object.values(MAP_MEDIA), ...Object.values(UI_MEDIA), ARROW_TEXTURE, EYE_TEXTURE]) {
     const file = path.split("\\").slice(3).join("/");
     expect(existsSync(file)).toBe(true);
     expect(ignored).not.toContain(file.split("/")[0]);

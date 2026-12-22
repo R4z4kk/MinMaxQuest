@@ -161,6 +161,10 @@ export function loopSpacing(loop: Place[]): number {
 
 // credit: kills already made on the task's mob, deducted from the kills still needed.
 export function doTask(s: SimState, task: Task, scenario: Scenario, credit = 0): number {
+  if (task.kind === "event") {
+    s.seconds += BUILDER.eventSec.value;
+    return 0;
+  }
   const spacing = loopSpacing(task.cluster.loop);
   if (task.kind === "use") {
     for (let i = 0; i < task.count; i++) s.seconds += BUILDER.objectUseSec.value + walkSeconds(spacing, s.level);
@@ -283,6 +287,8 @@ export function applyStep(
     const spacing = field(step, "grindSpacingYards");
     if (!Number.isInteger(toLevel) || toLevel > MAX_LEVEL) throw new Error(`grindToLevel must be an integer up to ${MAX_LEVEL}, got ${toLevel}`);
     if (!(Number.isFinite(spacing) && spacing >= 0)) throw new Error(`grindSpacingYards must be a finite number >= 0, got ${spacing}`);
+    // Already at the level: the step is done where the player stands, as in game.
+    if (s.level >= toLevel) return zero();
     travelTo(s, step.place, world, travel);
     xp = grind(s, toLevel, mobLevel, spacing, scenario);
   } else if (step.type === "dungeon") {

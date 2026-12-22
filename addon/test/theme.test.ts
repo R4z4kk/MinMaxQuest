@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { button, checkbox, COLOR, FONT,createKindIcon, createSectionHeader, fader, FADE_IN_SEC, FADE_OUT_SEC, FONT_TITLE, panel, setPanelOpacity, setTextScale, SIZE, text, WASH_HEIGHT, WINDOW_HEIGHT, WINDOW_WIDTH, type IconKind } from "../src/ui/theme";
+import { button, checkbox, COLOR, createKindIcon, createSectionHeader, fader, FADE_IN_SEC, FADE_OUT_SEC, FONT, FONT_TITLE, setTextScale, SIZE, text, WINDOW_HEIGHT, WINDOW_WIDTH, type IconKind } from "../src/ui/theme";
 
 interface Fake {
   name: string;
@@ -56,17 +56,18 @@ const ICONS: [IconKind, string][] = [
   ["done", "Interface\\RAIDFRAME\\ReadyCheck-Ready"],
 ];
 
-it("exposes the BetterBags constants", () => {
+it("exposes the window constants", () => {
   expect(FONT_TITLE).toBe("Fonts\\FRIZQT__.TTF");
   expect([SIZE.title, SIZE.section, WINDOW_WIDTH, WINDOW_HEIGHT]).toEqual([16, 13, 320, 480]);
-  expect(COLOR.sub[0]).toBeCloseTo(0x9d / 255);
 });
 
-it("builds a 16 px kind icon with a 12 px glyph", () => {
+it("builds a 16 px kind icon, or a bigger one on request, without a box", () => {
   const icon = createKindIcon(new Proxy({}, {}) as WowFrame);
   expect(icon.frame).toBeDefined();
   expect(log).toContain("frame|SetSize|16|16");
-  expect(log).toContain("texture|SetSize|12|12");
+  expect(created.filter((f) => f.name === "texture").length).toBe(1);
+  createKindIcon(new Proxy({}, {}) as WowFrame, 26);
+  expect(log).toContain("frame|SetSize|26|26");
 });
 
 for (const [kind, path] of ICONS) {
@@ -79,6 +80,18 @@ for (const [kind, path] of ICONS) {
     expect(log).toContain("font|Hide|");
   });
 }
+
+it("tints kill and collect and leaves the yellow quest marks as they are", () => {
+  const icon = createKindIcon(new Proxy({}, {}) as WowFrame);
+  const tint = (kind: IconKind) => {
+    log.length = 0;
+    icon.set(kind);
+    return log.filter((c) => c.startsWith("texture|SetDesaturated") || c.startsWith("texture|SetVertexColor"));
+  };
+  expect(tint("kill")).toEqual(["texture|SetDesaturated|true", `texture|SetVertexColor|${COLOR.kill.join("|")}`]);
+  expect(tint("collect")).toEqual(["texture|SetDesaturated|true", `texture|SetVertexColor|${COLOR.collect.join("|")}`]);
+  expect(tint("accept")).toEqual(["texture|SetDesaturated|false", "texture|SetVertexColor|1|1|1|1"]);
+});
 
 it("starts empty so » is hidden before the first set", () => {
   createKindIcon(new Proxy({}, {}) as WowFrame);
@@ -104,7 +117,7 @@ it("shows neither glyph nor text for empty", () => {
   expect(log).toContain("font|Hide|");
 });
 
-it("draws a section header with its count and a line to the edge", () => {
+it("draws a section header with its count and no rule", () => {
   const header = createSectionHeader(new Proxy({}, {}) as WowFrame, 300);
   expect(header.frame).toBeDefined();
   header.set("KEYS", "3/5");
@@ -118,49 +131,11 @@ it("draws a section header with its count and a line to the edge", () => {
   expect(log).toContain(`font|SetFont|${FONT_TITLE}|13|`);
   expect(log).toContain("font|SetFont|Fonts\\ARIALN.TTF|11|");
   expect(log).not.toContain("font|SetFont|Fonts\\ARIALN.TTF|10|");
-  expect(log.some((c) => c.startsWith("texture|SetPoint|LEFT|obj|RIGHT"))).toBe(true);
-  expect(log.some((c) => c.startsWith("texture|SetPoint|RIGHT|obj|RIGHT|0"))).toBe(true);
+  expect(created.some((f) => f.name === "texture")).toBe(false);
 });
 
-it("uses the BetterBags Next panel body, wash, edge and open / close times", () => {
-  expect(COLOR.bg).toEqual([0.045, 0.04, 0.085, 0.94]);
-  expect(COLOR.wash).toEqual([0.55, 0.45, 1.0, 0.16]);
-  expect(COLOR.line).toEqual([0.78, 0.72, 1.0, 0.35]);
-  expect([WASH_HEIGHT, FADE_IN_SEC, FADE_OUT_SEC]).toEqual([220, 0.45, 0.24]);
-});
-
-const colorGlobals = globalThis as unknown as { CreateColor?: (r: number, g: number, b: number, a: number) => string };
-
-it("adds the top wash as an additive gradient no taller than the panel", () => {
-  colorGlobals.CreateColor = (r, g, b, a) => `${r}/${g}/${b}/${a}`;
-  try {
-    panel(fake("frame", log).api, 160);
-    expect(log).toContain("texture|SetBlendMode|ADD");
-    expect(log).toContain("texture|SetGradient|VERTICAL|0.55/0.45/1/0|0.55/0.45/1/0.16");
-    expect(log).toContain("texture|SetHeight|160");
-  } finally {
-    delete colorGlobals.CreateColor;
-  }
-});
-
-it("draws a plain body without CreateColor or without a height", () => {
-  panel(fake("frame", log).api, 480);
-  colorGlobals.CreateColor = () => "c";
-  try {
-    panel(fake("frame", log).api);
-  } finally {
-    delete colorGlobals.CreateColor;
-  }
-  expect(log.some((c) => c.includes("SetGradient") || c.includes("SetBlendMode"))).toBe(false);
-});
-
-it("repaints every panel body with the chosen opacity", () => {
-  panel(fake("frame", log).api);
-  setPanelOpacity(0.6);
-  expect(log.filter((c) => c === "texture|SetColorTexture|0.045|0.04|0.085|0.6").length).toBeGreaterThan(0);
-  panel(fake("frame", log).api);
-  expect(log).toContain("texture|SetColorTexture|0.045|0.04|0.085|0.6");
-  setPanelOpacity(COLOR.bg[3]);
+it("uses the BetterBags Next open and close times", () => {
+  expect([FADE_IN_SEC, FADE_OUT_SEC]).toEqual([0.45, 0.24]);
 });
 
 it("resizes every text and re-fits buttons and checkboxes to the chosen text size", () => {
@@ -173,7 +148,7 @@ it("resizes every text and re-fits buttons and checkboxes to the chosen text siz
     setTextScale(1.2);
     expect(log).toContain(`font|SetFont|${FONT_TITLE}|19|`);
     expect(log).toContain(`font|SetFont|${FONT}|13|`);
-    expect(log).toContain("frame|SetWidth|52");
+    expect(log).toContain("frame|SetWidth|53");
     expect(log).toContain("frame|SetSize|54|14");
     text(parent, SIZE.body, COLOR.text);
     expect(log).toContain(`font|SetFont|${FONT}|14|`);

@@ -45,6 +45,8 @@ export type L10nKey =
   | "modeLog"
   | "questsCount"
   | "percent"
+  | "filterGrey"
+  | "filterElite"
   | "showGrey"
   | "eliteTag"
   | "totalProgress"
@@ -76,6 +78,9 @@ export type L10nKey =
   | "sectionNavigation"
   | "sectionDisplay"
   | "uiScale"
+  | "panelStyle"
+  | "styleNight"
+  | "styleLayers"
   | "panelOpacity"
   | "textSize"
   | "includeElites"
@@ -205,6 +210,8 @@ const EN: Record<L10nKey, string> = {
   modeLog: "Log",
   questsCount: "{done} / {total} quests",
   percent: "{p}%",
+  filterGrey: "Grey",
+  filterElite: "Elite",
   showGrey: "Show grey quests",
   eliteTag: "Elite",
   totalProgress: "Total · {count}",
@@ -236,6 +243,9 @@ const EN: Record<L10nKey, string> = {
   sectionNavigation: "Navigation",
   sectionDisplay: "Display",
   uiScale: "Size",
+  panelStyle: "Background style",
+  styleNight: "Night",
+  styleLayers: "Layers",
   panelOpacity: "Background opacity",
   textSize: "Text size",
   includeElites: "Include elites",
@@ -366,6 +376,8 @@ const FR: Record<L10nKey, string> = {
   modeLog: "Journal",
   questsCount: "{done} / {total} quêtes",
   percent: "{p} %",
+  filterGrey: "Grises",
+  filterElite: "Élites",
   showGrey: "Afficher les quêtes grises",
   eliteTag: "Élite",
   totalProgress: "Total · {count}",
@@ -397,6 +409,9 @@ const FR: Record<L10nKey, string> = {
   sectionNavigation: "Navigation",
   sectionDisplay: "Affichage",
   uiScale: "Taille",
+  panelStyle: "Style du fond",
+  styleNight: "Nuit",
+  styleLayers: "Couches",
   panelOpacity: "Opacité du fond",
   textSize: "Taille du texte",
   includeElites: "Inclure les élites",

@@ -1,6 +1,7 @@
 import { t } from "../core/l10n";
 import type { QuestInfo } from "../data/questRepository";
-import { button, COLOR, FONT_TITLE, hline, panel, PAD, SIZE, text, type Color } from "./theme";
+import { panel } from "./skin";
+import { button, COLOR, FONT_TITLE, PAD, SIZE, text, type Color } from "./theme";
 import { lostText } from "./viewModel";
 
 const NAME = "MinMaxQuestSkipDialog";
@@ -38,7 +39,6 @@ function build(): Dialog {
   const title = text(frame, SIZE.section, COLOR.title, "LEFT", FONT_TITLE);
   title.SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + 4, -8);
   title.SetText(t("skipTitle"));
-  hline(frame, -HEADER_HEIGHT);
   const created: Dialog = {
     frame,
     warning: line(frame, COLOR.accent),
@@ -54,7 +54,6 @@ function build(): Dialog {
     entry.SetPoint("TOPLEFT", created.intro, "BOTTOMLEFT", 8, -4 - i * LINE_HEIGHT);
     created.lines.push(entry);
   }
-  hline(frame, ACTIONS_HEIGHT, "BOTTOM");
   const confirm = button(frame, `${NAME}Confirm`, t("skipAnyway"), () => {
     frame.Hide();
     const run = created.confirm;

@@ -7,11 +7,11 @@ import { objectiveLabel, type ObjectiveNames } from "../map/farmArea";
 import type { CompletionInput, Target, TargetKind, ZoneProgress } from "../targets/completion";
 import type { ZoneIndex } from "./maps";
 import { reportOnce } from "../core/report";
-import { COLOR, colorCode, GLYPH, type IconKind } from "./theme";
+import { COLOR, colorCode, type IconKind } from "./theme";
 
 export type CompletionLine =
   | { kind: "section"; label: string; count: number }
-  | { kind: "row"; icon: IconKind; level: string; name: string; time: string; tone: "normal" | "grey" | "target" | "more"; questId: number | null };
+  | { kind: "row"; icon: IconKind; level: string; name: string; time: string; tone: "normal" | "grey" | "target"; questId: number | null };
 
 type QuestGetter = (id: number) => QuestInfo | null;
 export type Mode = CharDb["completion"]["mode"];
@@ -114,6 +114,9 @@ export interface StepView {
   icon: IconKind;
   title: string;
   detail: string;
+  time: string;
+  // Objective count, null without one.
+  progress: { have: number; need: number } | null;
 }
 
 export function modeText(mode: Mode): string {
@@ -135,37 +138,56 @@ function rowIcon(target: Target, getQuest: QuestGetter): IconKind {
   return objective?.kind === "npc" ? "kill" : "collect";
 }
 
+function timeText(target: Target): string {
+  return formatDuration(target.pos == null ? Infinity : target.seconds - target.penaltySec);
+}
+
 function rowLine(target: Target, isCurrent: boolean, getQuest: QuestGetter): CompletionLine {
   const tag = target.elite ? `  ${colorCode(COLOR.sub)}${t("eliteTag")}|r` : "";
   return {
     kind: "row",
     icon: rowIcon(target, getQuest),
     level: String(target.questLevel),
-    name: (isCurrent ? GLYPH.current : "") + targetName(target, getQuest) + tag,
-    time: target.pos == null ? formatDuration(Infinity) : formatDuration(target.seconds - target.penaltySec),
+    name: targetName(target, getQuest) + tag,
+    time: timeText(target),
     tone: isCurrent ? "target" : target.trivial ? "grey" : "normal",
     questId: target.questId,
   };
 }
 
-function stepDetail(target: Target, getQuest: QuestGetter, names: ObjectiveNames, log: CompletionInput["log"] | null): string {
-  if (target.kind !== "objective" || target.obtain != null || target.questId == null) return targetAction(target);
+type QuestLog = CompletionInput["log"] | null;
+
+function isObjective(target: Target): boolean {
+  return target.kind === "objective" && target.obtain == null && target.questId != null;
+}
+
+function stepDetail(target: Target, getQuest: QuestGetter, names: ObjectiveNames, log: QuestLog): string {
+  if (!isObjective(target) || target.questId == null) return targetAction(target);
   return objectiveLabel(target, getQuest(target.questId), names, log);
 }
 
-export function logStep(
-  current: Target | null, hop: HopKind | null, getQuest: QuestGetter, names: ObjectiveNames, log: CompletionInput["log"] | null,
-): StepView {
-  if (current == null) return { icon: "empty", title: t("noTarget"), detail: "" };
-  const detail = current.kind === "route" ? "" : stepDetail(current, getQuest, names, log);
-  const title = targetName(current, getQuest);
-  if (hop != null) {
-    return { icon: hop === "hearth" ? "hearth" : "fly", title: t(HOP_LABEL[hop]), detail: detail === "" ? title : `${title} · ${detail}` };
-  }
-  return { icon: current.kind === "route" ? "empty" : rowIcon(current, getQuest), title, detail };
+function stepProgress(target: Target, log: QuestLog): { have: number; need: number } | null {
+  if (!isObjective(target) || target.questId == null || target.objectiveIndex == null) return null;
+  const count = log?.get(target.questId)?.counts?.[target.objectiveIndex - 1] ?? null;
+  return count == null || count.need <= 0 ? null : { have: count.have, need: count.need };
 }
 
-export function completionLines(targets: Target[], current: Target | null, getQuest: QuestGetter, slots: number): CompletionLine[] {
+export function stepView(
+  current: Target | null, hop: HopKind | null, getQuest: QuestGetter, names: ObjectiveNames, log: QuestLog,
+): StepView {
+  if (current == null) return { icon: "empty", title: t("noTarget"), detail: "", time: "", progress: null };
+  const route = current.kind === "route";
+  const detail = route ? "" : stepDetail(current, getQuest, names, log);
+  const title = targetName(current, getQuest);
+  const time = timeText(current);
+  const progress = stepProgress(current, log);
+  if (hop != null) {
+    return { icon: hop === "hearth" ? "hearth" : "fly", title: t(HOP_LABEL[hop]), detail: detail === "" ? title : `${title} · ${detail}`, time, progress };
+  }
+  return { icon: route ? "empty" : rowIcon(current, getQuest), title, detail, time, progress };
+}
+
+export function completionLines(targets: Target[], current: Target | null, getQuest: QuestGetter): CompletionLine[] {
   const lines: CompletionLine[] = [];
   for (const section of SECTIONS) {
     const picked: Target[] = [];
@@ -182,35 +204,5 @@ export function completionLines(targets: Target[], current: Target | null, getQu
     lines.push({ kind: "section", label: t(section.label), count: picked.length });
     for (const target of picked) lines.push(rowLine(target, sameKey(target, current), getQuest));
   }
-  if (lines.length <= slots) return lines;
-  const kept = cutLines(lines, current, slots - 1);
-  const total = lines.filter((l) => l.kind === "row").length;
-  const shown = kept.filter((l) => l.kind === "row").length;
-  if (slots > 0) kept.push({ kind: "row", icon: "empty", level: "", name: t("moreRows").replace("{n}", String(total - shown)), time: "", tone: "more", questId: null });
-  return kept;
-}
-
-function trimOrphan(lines: CompletionLine[]): void {
-  if (lines.length > 0 && lines[lines.length - 1].kind === "section") lines.pop();
-}
-
-function cutLines(lines: CompletionLine[], current: Target | null, room: number): CompletionLine[] {
-  const kept = lines.slice(0, Math.max(room, 0));
-  trimOrphan(kept);
-  if (current == null) return kept;
-  const at = lines.findIndex((l) => l.kind === "row" && l.tone === "target");
-  if (at < kept.length) return kept;
-  let header = at - 1;
-  while (lines[header].kind !== "section") header--;
-  const prefix = lines.slice(0, Math.max(room - 1, 0));
-  trimOrphan(prefix);
-  if (header >= prefix.length) {
-    const shorter = lines.slice(0, Math.max(room - 2, 0));
-    trimOrphan(shorter);
-    shorter.push(lines[header]);
-    shorter.push(lines[at]);
-    return shorter;
-  }
-  prefix.push(lines[at]);
-  return prefix;
+  return lines;
 }

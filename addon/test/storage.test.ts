@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ACCOUNT_DEFAULTS, CHAR_DEFAULTS, type CharDb, loadAccountDb, loadCharDb, withDefaults } from "../src/core/storage";
+import { afterEach, describe, expect, it } from "vitest";
+import { ACCOUNT_DEFAULTS, CHAR_DEFAULTS, type CharDb, FEATURES, loadAccountDb, loadCharDb, withDefaults } from "../src/core/storage";
 
 const D = { a: 1, b: "x", c: { d: true, e: [] as number[] }, f: null as number | null };
 
@@ -82,6 +82,18 @@ describe("nil-valued defaults (Lua drops null keys)", () => {
   });
 });
 
+describe("quest mode off", () => {
+  afterEach(() => {
+    FEATURES.questMode = true;
+  });
+  it("opens on Completion and follows it, keeping the other tabs", () => {
+    FEATURES.questMode = false;
+    expect(loadCharDb(null)).toMatchObject({ tab: "completion", activeMode: "completion", completion: { mode: "proximity" } });
+    expect(loadCharDb({ tab: "quest", activeMode: "quest" })).toMatchObject({ tab: "completion", activeMode: "completion" });
+    expect(loadCharDb({ tab: "access", completion: { mode: "zone" } })).toMatchObject({ tab: "access", completion: { mode: "zone" } });
+  });
+});
+
 describe("route state", () => {
   it("defaults the active mode, the route state and the dungeon returns", () => {
     const db = loadCharDb(null);
@@ -136,9 +148,13 @@ describe("loadAccountDb", () => {
     expect(loadAccountDb(null).scale).toBe(100);
     for (const scale of [80, 115, 150]) expect(loadAccountDb({ scale }).scale).toBe(scale);
     for (const scale of [79, 151, 99.5, "x"]) expect(loadAccountDb({ scale }).scale).toBe(100);
-    expect(loadAccountDb(null).opacity).toBe(94);
-    for (const opacity of [60, 75, 85, 100]) expect(loadAccountDb({ opacity }).opacity).toBe(opacity);
-    for (const opacity of [0, 50, 94.5, 101, "x"]) expect(loadAccountDb({ opacity }).opacity).toBe(94);
+    expect(loadAccountDb(null).opacity).toBe(75);
+    for (const opacity of [45, 60, 75, 85, 100]) expect(loadAccountDb({ opacity }).opacity).toBe(opacity);
+    // 94 is the former default: installs still on it get the new one.
+    for (const opacity of [0, 50, 94, 101, "x"]) expect(loadAccountDb({ opacity }).opacity).toBe(75);
+    expect(loadAccountDb(null).style).toBe("night");
+    expect(loadAccountDb({ style: "layers" }).style).toBe("layers");
+    for (const style of ["halo", 3]) expect(loadAccountDb({ style }).style).toBe("night");
   });
   it("keeps a listed text size and repairs any other", () => {
     expect(loadAccountDb(null).fontSize).toBe(100);

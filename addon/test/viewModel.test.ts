@@ -16,7 +16,7 @@ import {
   lostText,
   modeText,
   logCountText,
-  logStep,
+  stepView,
   percentText,
   progressText,
   sumProgress,
@@ -121,29 +121,29 @@ describe("completionLines", () => {
       target(2, { kind: "objective", objectiveIndex: 1 }),
       target(4, { kind: "turnin" }),
     ];
-    const lines = completionLines(list, null, getQuest, 20);
+    const lines = completionLines(list, null, getQuest);
     expect(lines.filter((l) => l.kind === "section")).toEqual([
       { kind: "section", label: "To turn in", count: 1 },
       { kind: "section", label: "Objectives", count: 1 },
       { kind: "section", label: "To pick up", count: 1 },
     ]);
-    expect(completionLines([target(1)], null, getQuest, 20).map((l) => l.kind)).toEqual(["section", "row"]);
+    expect(completionLines([target(1)], null, getQuest).map((l) => l.kind)).toEqual(["section", "row"]);
     setLocale("frFR");
-    expect(completionLines([target(1)], null, getQuest, 20)[0]).toEqual({ kind: "section", label: "À prendre", count: 1 });
+    expect(completionLines([target(1)], null, getQuest)[0]).toEqual({ kind: "section", label: "À prendre", count: 1 });
   });
 
-  it("counts every target of a section even when truncated", () => {
+  it("counts every target of a section", () => {
     const list = [target(1), target(2), target(3), target(4)];
-    const lines = completionLines(list, null, getQuest, 3);
+    const lines = completionLines(list, null, getQuest);
     expect(lines[0]).toEqual({ kind: "section", label: "To pick up", count: 4 });
   });
 
   it("marks only the arrow target row, even when it is not first", () => {
     setLocale("enUS");
     const list = [target(1), target(2, { seconds: 60 }), target(3, { trivial: true })];
-    const rows = completionLines(list, list[1], getQuest, 20).filter((l) => l.kind === "row");
+    const rows = completionLines(list, list[1], getQuest).filter((l) => l.kind === "row");
     expect(rows.map((r) => r.tone)).toEqual(["normal", "target", "grey"]);
-    expect(rows.map((r) => r.name)).toEqual(["Wolves", `${GLYPH.current}Kodos`, "Grey one"]);
+    expect(rows.map((r) => r.name)).toEqual(["Wolves", `Kodos`, "Grey one"]);
   });
 
   it("uses kill for npc objectives and collect for item or object ones", () => {
@@ -154,10 +154,10 @@ describe("completionLines", () => {
       target(1),
       target(3, { kind: "turnin" }),
     ];
-    const rows = completionLines(list, null, get, 20).filter((l) => l.kind === "row");
+    const rows = completionLines(list, null, get).filter((l) => l.kind === "row");
     expect(rows.map((r) => r.icon)).toEqual(["turnin", "kill", "collect", "collect", "accept"]);
     expect(reported).toEqual(["MinMaxQuest: quest 9 objective 1 not found"]);
-    completionLines(list, null, get, 20);
+    completionLines(list, null, get);
     expect(reported.length).toBe(1);
   });
 
@@ -167,7 +167,7 @@ describe("completionLines", () => {
       target(1, { seconds: 400, penaltySec: 300, questLevel: 12, elite: true }),
       target(1, { seconds: 500 }),
     ];
-    expect(completionLines(list, null, getQuest, 20)).toEqual([
+    expect(completionLines(list, null, getQuest)).toEqual([
       { kind: "section", label: "To pick up", count: 1 },
       { kind: "row", icon: "accept", level: "12", name: `Wolves  ${colorCode(COLOR.sub)}Elite|r`, time: formatDuration(100), tone: "normal", questId: 1 },
     ]);
@@ -175,51 +175,24 @@ describe("completionLines", () => {
 
   it("shows a dash for a row without a position", () => {
     setLocale("enUS");
-    const rows = completionLines([target(1, { pos: null, seconds: 0 })], null, getQuest, 20).filter((l) => l.kind === "row");
+    const rows = completionLines([target(1, { pos: null, seconds: 0 })], null, getQuest).filter((l) => l.kind === "row");
     expect(rows.map((r) => r.kind === "row" && r.time)).toEqual(["—"]);
   });
 
   it("carries the quest id of each row", () => {
     setLocale("enUS");
-    const rows = completionLines([target(1), target(2, { kind: "turnin" })], null, getQuest, 20).filter((l) => l.kind === "row");
+    const rows = completionLines([target(1), target(2, { kind: "turnin" })], null, getQuest).filter((l) => l.kind === "row");
     expect(rows.map((r) => r.questId)).toEqual([2, 1]);
   });
 
-  it("ends with a more row when rows are cut", () => {
-    setLocale("enUS");
-    const list = [target(1), target(2), target(3), target(4)];
-    const lines = completionLines(list, null, getQuest, 4);
-    expect(lines.length).toBe(4);
-    expect(lines[3]).toEqual({ kind: "row", icon: "empty", level: "", name: "+2 more...", time: "", tone: "more", questId: null });
-    const dropped = completionLines([target(1, { kind: "turnin" }), target(2)], null, getQuest, 3);
-    expect(dropped.map((l) => l.kind)).toEqual(["section", "row", "row"]);
-    expect(dropped[2]).toMatchObject({ tone: "more", name: "+1 more..." });
-  });
-
-  it("keeps the arrow target visible when it sits in a lower section", () => {
-    setLocale("enUS");
-    const list = [
-      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((id) => target(id, { kind: "turnin" })),
-      ...[11, 12, 13, 14, 15, 16, 17, 18, 19].map((id) => target(id)),
-      target(20),
-    ];
-    const lines = completionLines(list, list[19], getQuest, 8);
-    expect(lines.length).toBe(8);
-    expect(lines[7]).toMatchObject({ tone: "more", name: "+15 more..." });
-    expect(lines[6]).toMatchObject({ tone: "target", name: `${GLYPH.current}#20` });
-    expect(lines[5]).toEqual({ kind: "section", label: "To pick up", count: 10 });
-    expect(lines[0]).toEqual({ kind: "section", label: "To turn in", count: 10 });
-    const inSection = completionLines(list, list[14], getQuest, 14);
-    expect(inSection.filter((l) => l.kind === "row" && l.tone === "target").length).toBe(1);
-    expect(inSection[inSection.length - 1]).toMatchObject({ tone: "more" });
-    for (let i = 0; i < inSection.length - 1; i++) {
-      if (inSection[i].kind === "section") expect(inSection[i + 1].kind).toBe("row");
-    }
+  it("lists every target, however many", () => {
+    const list = Array.from({ length: 40 }, (_, i) => target(i + 1));
+    expect(completionLines(list, list[39], getQuest).length).toBe(41);
   });
 
   it("returns no lines for no targets and never lists route steps", () => {
-    expect(completionLines([], null, getQuest, 10)).toEqual([]);
-    expect(completionLines([target(1, { kind: "route", questId: null })], null, getQuest, 10)).toEqual([]);
+    expect(completionLines([], null, getQuest)).toEqual([]);
+    expect(completionLines([target(1, { kind: "route", questId: null })], null, getQuest)).toEqual([]);
   });
 });
 
@@ -287,12 +260,12 @@ describe("completion header and footer", () => {
 
 describe("colorCode", () => {
   it("encodes a theme colour as a WoW colour escape", () => {
-    expect(colorCode(COLOR.sub)).toBe("|cff9d95c4");
+    expect(colorCode(COLOR.sub)).toBe("|cffb3acd2");
     expect(colorCode(COLOR.accent)).toBe("|cffc9a75a");
   });
 });
 
-describe("log step", () => {
+describe("current step", () => {
   const objectiveNames = { npcName: (id: number) => (id === 7 ? "Kobold Vermin" : null), objectName: () => null, itemName: () => null };
   const kobolds = (id: number): QuestInfo | null =>
     id === 5 ? ({ id, name: "Kobold Camp", objectives: [{ kind: "npc", id: 7, required: 10, index: 1 }] } as unknown as QuestInfo) : getQuest(id);
@@ -301,25 +274,33 @@ describe("log step", () => {
 
   it("shows the quest and its objective progress", () => {
     setLocale("enUS");
-    expect(logStep(objective, null, kobolds, objectiveNames, log)).toEqual({ icon: "kill", title: "Kobold Camp", detail: "Kobold Vermin 3/10" });
+    expect(stepView(objective, null, kobolds, objectiveNames, log)).toEqual({
+      icon: "kill", title: "Kobold Camp", detail: "Kobold Vermin 3/10", time: formatDuration(objective.seconds), progress: { have: 3, need: 10 },
+    });
   });
 
   it("shows the action for a pick-up or a turn-in", () => {
     setLocale("enUS");
-    expect(logStep(target(1), null, getQuest, objectiveNames, null)).toEqual({ icon: "accept", title: "Wolves", detail: "pick up" });
-    expect(logStep(target(1, { kind: "turnin" }), null, getQuest, objectiveNames, null).detail).toBe("turn in");
+    expect(stepView(target(1), null, getQuest, objectiveNames, null)).toMatchObject({ icon: "accept", title: "Wolves", detail: "pick up", progress: null });
+    expect(stepView(target(1, { kind: "turnin" }), null, getQuest, objectiveNames, null).detail).toBe("turn in");
   });
 
   it("puts a travel leg first and the target behind it", () => {
     setLocale("enUS");
-    expect(logStep(objective, "taxi", kobolds, objectiveNames, log)).toEqual({
+    expect(stepView(objective, "taxi", kobolds, objectiveNames, log)).toMatchObject({
       icon: "fly", title: "Go to the flight master", detail: "Kobold Camp · Kobold Vermin 3/10",
     });
-    expect(logStep(target(1), "hearth", getQuest, objectiveNames, null)).toEqual({ icon: "hearth", title: "Use Hearthstone", detail: "Wolves · pick up" });
+    expect(stepView(target(1), "hearth", getQuest, objectiveNames, null)).toMatchObject({ icon: "hearth", title: "Use Hearthstone", detail: "Wolves · pick up" });
+  });
+
+  it("shows no progress without a required count, and a dash for a step without a place", () => {
+    const none = new Map([[5, { complete: false, objectivesDone: new Set<number>(), counts: [{ have: 0, need: 0 }] }]]);
+    expect(stepView(objective, null, kobolds, objectiveNames, none).progress).toBeNull();
+    expect(stepView({ ...objective, pos: null }, null, kobolds, objectiveNames, null)).toMatchObject({ time: "—", progress: null });
   });
 
   it("says so when there is no target", () => {
     setLocale("frFR");
-    expect(logStep(null, null, getQuest, objectiveNames, null)).toEqual({ icon: "empty", title: "aucune cible", detail: "" });
+    expect(stepView(null, null, getQuest, objectiveNames, null)).toEqual({ icon: "empty", title: "aucune cible", detail: "", time: "", progress: null });
   });
 });

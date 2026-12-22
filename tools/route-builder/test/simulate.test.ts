@@ -81,6 +81,14 @@ describe("simulate", () => {
     expect(slow.seconds).toBeGreaterThan(s.seconds);
   });
 
+  it("charges an event task its fixed time and gives no XP", () => {
+    const loop = [place(0, 50)];
+    const task: Task = { kind: "event", objectiveIndex: 1, count: 1, cluster: { center: loop[0], loop }, mobLevel: 0, elite: false, dropChance: 1, assumedDropChance: false };
+    const s = start();
+    expect(doTask(s, task, scenario)).toBe(0);
+    expect(s.seconds).toBe(BUILDER.eventSec.value);
+  });
+
   it("applies elite factor, collect quantile, object use and dungeon time", () => {
     const loop = [place(0, 50), place(0, 80)];
     const cluster = { center: loop[0], loop };

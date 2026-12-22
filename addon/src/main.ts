@@ -5,7 +5,7 @@ import { questItemFor, type ItemDeps } from "./arrow/questItem";
 import { applyLanguage, t } from "./core/l10n";
 import { guard, isDisabled, reportOnce } from "./core/report";
 import { pruneAccessState } from "./access/chains";
-import { loadAccountDb, loadCharDb, type AccountDb, type CharDb } from "./core/storage";
+import { FEATURES, loadAccountDb, loadCharDb, type AccountDb, type CharDb } from "./core/storage";
 import { PROFESSIONS } from "./data/generated/professions";
 import { TRAVEL } from "./data/generated/travel";
 import { createQuestRepository, type QuestInfo, type QuestRepository, type RepoResult } from "./data/questRepository";
@@ -31,7 +31,7 @@ import { playerZone, questZoneIndex, wowMapDeps, type ZoneIndex } from "./ui/map
 import { createUi } from "./ui/ui";
 import { focusZone } from "./ui/viewModel";
 
-_G.MinMaxQuest = { version: "@project-version@" };
+_G.MinMaxQuest = { version: "@project-version@", features: FEATURES };
 
 const TICK_SEC = 0.5;
 const ZONE_FOCUS_FEATURE = "zoneFocus";
@@ -285,8 +285,11 @@ function tick(current: Game): void {
   }
   current.engine.refreshTargets(force);
   syncArrow();
-  // Objective counts on the farm area label change without a new target.
-  if (force) current.refreshPins();
+  // Objective counts on the farm area label and the current step card change without a new target.
+  if (force) {
+    current.refreshPins();
+    ui.refreshCompletion();
+  }
   if (itemInfoPending) {
     itemInfoPending = false;
     ui.refreshAccess();

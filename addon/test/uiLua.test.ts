@@ -20,8 +20,8 @@ GetBuildInfo = function() return "1.60.1", "71427", "Nov 1 2026", 16001 end
 date = function() return "2026-11-27" end
 `;
 
-async function ui(setup = "") {
-  const s = await loggedIn(UI_FAKES + setup);
+async function ui(setup = "", questMode = true) {
+  const s = await loggedIn(UI_FAKES + setup, questMode);
   const click = (name: string) => s.run(`scripts["${name}.OnClick"](nil, "LeftButton")`);
   const texts = async () => (await s.calls()).filter((c) => c.startsWith("font|SetText|")).map((c) => c.slice(13));
   const last = async (prefix: string) => (await s.calls()).filter((c) => c.startsWith(prefix)).pop();
@@ -88,10 +88,12 @@ it("switches the three tabs and saves the tab", async () => {
     expect(await s.run("return MinMaxQuestCharDB.tab")).toBe("completion");
     const texts = await s.texts();
     expect(texts).toContain("Elwynn Forest");
-    expect(texts).toContain("0 / 3 quests");
-    expect(texts).toContain("» Test Quest");
+    expect(texts).toContain("0 / 3");
+    expect(texts).toContain("Test Quest");
     expect(texts).toContain("To pick up");
-    expect(texts).toContain("Eastern Kingdoms · 0 / 3");
+    await s.run(`scripts["MinMaxQuestCompletionFooter.OnEnter"]()`);
+    const tip = (await s.calls()).filter((c) => /^GameTooltip\|(SetText|AddLine)/.test(c)).map((c) => c.split("|")[2]);
+    expect(tip).toEqual(["Elwynn Forest", "0 / 3 quests · 0%", "Eastern Kingdoms · 0 / 3", "Total · 0 / 3"]);
     await s.click("MinMaxQuestTabaccess");
     expect(await s.last("MinMaxQuestWindow|SetSize")).toBe("MinMaxQuestWindow|SetSize|320|480");
     expect((await s.texts()).some((line) => line.startsWith("0 / "))).toBe(true);
@@ -172,7 +174,7 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
     const out: string[] = [];
     for (const mode of ["proximity", "zone", "log"]) {
       const on = await s.run(
-        `for _, r in ipairs(layout) do if r.name == "texture" and r.parent == "MinMaxQuestCompletionTab${mode}" and r.colored then return r.shown end end`,
+        `for _, r in ipairs(layout) do if r.name == "texture" and r.parent == "MinMaxQuestCompletionTab${mode}" then return r.shown end end`,
       );
       if (on === true) out.push(mode);
     }
@@ -213,21 +215,23 @@ it("switches Completion modes with sub-tabs, picks a zone, filters and unpins fr
 
 const KILL_IN_LOG = "quests[100].objectives = { { { 500 } } }; logQuests = { 100 }; objectives[100] = { { finished = false, numFulfilled = 3, numRequired = 10 } }";
 
-it("packs the log count, the current step and Skip into one header in Log mode", async () => {
+it("shows the current step card in every mode and the log count in the Log footer", async () => {
   const s = await ui(KILL_IN_LOG);
-  const skipY = async () => (await s.last("MinMaxQuestCompletionSkip|SetPoint|"))?.split("|").pop();
+  const shown = async (name: string) => (await s.visibilityOf(name)) === `${name}|Show`;
   try {
     await s.cmd("");
     await s.click("MinMaxQuestTabcompletion");
-    expect(await skipY()).toBe("-58");
-    await s.click("MinMaxQuestCompletionTablog");
-    const texts = await s.texts();
-    const at = texts.lastIndexOf("1 / 20");
-    expect(texts.slice(at, at + 3)).toEqual(["1 / 20", "Test Quest", "Test Quest 3/10"]);
-    expect(await skipY()).toBe("-24");
-    expect(await s.visibilityOf("MinMaxQuestCompletionSkip")).toBe("MinMaxQuestCompletionSkip|Show");
-    await s.click("MinMaxQuestCompletionTabproximity");
-    expect(await skipY()).toBe("-58");
+    for (const mode of ["proximity", "zone", "log"]) {
+      await s.clearCalls();
+      await s.click(`MinMaxQuestCompletionTab${mode}`);
+      const texts = await s.texts();
+      const at = texts.indexOf("Test Quest 3/10");
+      expect([mode, texts[at - 1], texts[at + 1]]).toEqual([mode, "Test Quest", "<1 min"]);
+      expect(await shown("MinMaxQuestCompletionSkip")).toBe(true);
+      expect([mode, texts.includes("1 / 20")]).toEqual([mode, mode === "log"]);
+      expect(await shown("MinMaxQuestFilterGrey")).toBe(mode !== "log");
+      expect(await shown("MinMaxQuestFilterElite")).toBe(mode !== "log");
+    }
     expect(await s.printed()).toBe("");
   } finally {
     s.close();
@@ -276,7 +280,7 @@ it("labels the Completion sub-tabs in both locales", async () => {
       const texts = await s.texts();
       for (const label of labels) expect(texts).toContain(label);
       const calls = await s.calls();
-      for (const mode of ["proximity", "zone", "log"]) expect(calls.some((c) => c.startsWith(`MinMaxQuestCompletionTab${mode}|SetSize|106.6`) && c.endsWith("|24"))).toBe(true);
+      for (const mode of ["proximity", "zone", "log"]) expect(calls.some((c) => c.startsWith(`MinMaxQuestCompletionTab${mode}|SetSize|100`) && c.endsWith("|22"))).toBe(true);
     } finally {
       s.close();
     }
@@ -285,7 +289,7 @@ it("labels the Completion sub-tabs in both locales", async () => {
 
 const ALLIANCE_RAIDS = entriesFor("A").filter((entry) => entry.group === "raid");
 const BLOCKED_AT = ALLIANCE_RAIDS.findIndex((entry) => entryBlock(entry.id) != null);
-const ROW_POOL = 22;
+const ROW_POOL = 20;
 // A selectable raid whose expanded block fits the row pool.
 const RAID_AT = ALLIANCE_RAIDS.findIndex((entry) => entryBlock(entry.id) == null && visibleSteps(entry, 1).length < ROW_POOL - 4);
 const RAID = ALLIANCE_RAIDS[RAID_AT];
@@ -293,8 +297,8 @@ const RAID_ROW = `MinMaxQuestAccessRow${2 + RAID_AT}`;
 const RAID_ITEM = visibleSteps(RAID, 1).find((step) => step.kind === "item")?.ref ?? 0;
 const RAID_QUEST = visibleSteps(RAID, 1).find((step) => step.kind === "quest" || step.kind === "pickUp")?.ref ?? 0;
 
-async function accessTab(setup = "") {
-  const s = await ui(setup);
+async function accessTab(setup = "", questMode = true) {
+  const s = await ui(setup, questMode);
   await s.cmd("");
   await s.click("MinMaxQuestTabaccess");
   return s;
@@ -376,6 +380,20 @@ it("scrolls the access list without creating frames", async () => {
     expect(await created()).toBe(before);
     expect(await s.run(`return scripts["MinMaxQuestAccessRow${ROW_POOL + 1}.OnClick"] == nil`)).toBe(true);
     expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("hides Track in route and the footer with quest mode off", async () => {
+  const s = await accessTab(QUEST_MODE, false);
+  const track = `MinMaxQuestAccessRow${2 + RAID_AT + visibleSteps(RAID, 1).length + 1}Track`;
+  try {
+    await s.click("MinMaxQuestAccessRow1");
+    await s.click(RAID_ROW);
+    expect(await s.visibilityOf(track)).toBe(`${track}|Hide`);
+    const texts = await s.texts();
+    expect(texts.some((line) => line.startsWith("Active mode"))).toBe(false);
   } finally {
     s.close();
   }
@@ -533,7 +551,7 @@ it("locks the arrow from the settings checkbox and from the slash commands", asy
 });
 
 const SETTINGS_PANEL = "MinMaxQuestSettings";
-const PANEL_HEIGHT = 230;
+const PANEL_HEIGHT = 270;
 const PANEL_FOOTER = 22;
 const SIDEBAR = 96;
 
@@ -558,6 +576,51 @@ it("opens the settings panel left of the window with the gear and closes it with
     expect(await s.run("return created")).toBe(built);
     await s.click(`${SETTINGS_PANEL}Close`);
     expect(await shown()).toBe(false);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("opens on Completion without the Quest tab but with its filters in the settings with quest mode off", async () => {
+  const s = await ui(QUEST_MODE, false);
+  try {
+    await s.cmd("");
+    expect(await s.visibilityOf("MinMaxQuestTabquest")).toBe("MinMaxQuestTabquest|Hide");
+    expect(await s.run("local d = MinMaxQuestCharDB; return d.tab .. '|' .. d.activeMode")).toBe("completion|completion");
+    await s.click("MinMaxQuestTabquest");
+    expect(await s.run("return MinMaxQuestCharDB.tab")).toBe("completion");
+    await s.click("MinMaxQuestGear");
+    expect(await s.visibilityOf("MinMaxQuestGap0")).toBe("MinMaxQuestGap0|Show");
+    for (const name of ["MinMaxQuestRouteElites", "MinMaxQuestRouteDungeons", "MinMaxQuestShowGrey"]) expect(await s.visibilityOf(name)).toBe(`${name}|Show`);
+  } finally {
+    s.close();
+  }
+});
+
+it("keeps the footer filters and the settings in step", async () => {
+  const s = await ui();
+  const ticked = (name: string) =>
+    s.run(`local at
+for i, r in ipairs(layout) do if r.name == "${name}" then at = i end end
+for i = at, #layout do if layout[i].name == "texture" and layout[i].text == "" and layout[i].parent == "anon" and not layout[i].colored then return layout[i].shown end end`);
+  const filters = () => s.run("local d = MinMaxQuestCharDB; return { d.completion.showTrivial, d.routeElites }");
+  const same = async (grey: boolean, elite: boolean) => {
+    expect(await filters()).toEqual([grey, elite]);
+    expect([await ticked("MinMaxQuestFilterGrey"), await ticked("MinMaxQuestShowGrey")]).toEqual([grey, grey]);
+    expect([await ticked("MinMaxQuestFilterElite"), await ticked("MinMaxQuestRouteElites")]).toEqual([elite, elite]);
+  };
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    await s.click("MinMaxQuestGear");
+    await same(true, false);
+    await s.click("MinMaxQuestFilterGrey");
+    await s.click("MinMaxQuestFilterElite");
+    await same(false, true);
+    await s.click("MinMaxQuestShowGrey");
+    await s.click("MinMaxQuestRouteElites");
+    await same(true, false);
     expect(await s.printed()).toBe("");
   } finally {
     s.close();
@@ -657,7 +720,7 @@ it("applies the stored size and changes it from the settings panel, keeping the 
 
 it("paints the panels at the stored opacity and changes it from the settings panel", async () => {
   const s = await ui(`MinMaxQuestDB = { opacity = 75 }`);
-  const bodies = async (alpha: string) => (await s.calls()).filter((c) => c === `texture|SetColorTexture|0.045|0.04|0.085|${alpha}`).length;
+  const bodies = async (alpha: string) => (await s.calls()).filter((c) => c === `texture|SetVertexColor|0.071|0.067|0.094|${alpha}`).length;
   try {
     await s.cmd("");
     const windowPanels = await bodies("0.75");
@@ -669,6 +732,45 @@ it("paints the panels at the stored opacity and changes it from the settings pan
     expect(await s.run("return MinMaxQuestDB.opacity")).toBe(100);
     expect(await bodies("1.0")).toBe(windowPanels + 1);
     expect(await s.visibilityOf("MinMaxQuestOpacity100")).toBe("MinMaxQuestOpacity100|Show");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("switches the background style at once, keeps it, and leaves the opacity alone", async () => {
+  const s = await ui();
+  const bodies = async (rgba: string) => (await s.calls()).filter((c) => c === `texture|SetVertexColor|${rgba}`).length;
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestGear");
+    expect(await bodies("0.071|0.067|0.094|0.75")).toBeGreaterThan(0);
+    expect(await bodies("0.047|0.039|0.086|0.75")).toBe(0);
+    await s.click("MinMaxQuestStylelayers");
+    expect(await s.run("return MinMaxQuestDB.style")).toBe("layers");
+    // The window, the build banner and the settings panel.
+    expect(await bodies("0.047|0.039|0.086|0.75")).toBe(3);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("opens with square panels on a client without nine-slice textures", async () => {
+  const s = await ui(`local create = CreateFrame
+CreateFrame = function(...)
+  local frame = create(...)
+  local texture = frame.CreateTexture
+  rawset(frame, "CreateTexture", function(...) local t = texture(...); rawset(t, "SetTextureSliceMargins", false); return t end)
+  return frame
+end`);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    await s.click("MinMaxQuestGear");
+    const calls = await s.calls();
+    expect(calls).toContain("texture|SetColorTexture|0.071|0.067|0.094|0.75");
+    expect(calls.some((c) => c.includes("media\\ui"))).toBe(false);
     expect(await s.printed()).toBe("");
   } finally {
     s.close();
@@ -771,7 +873,7 @@ it("creates no frame, texture or font string when the engine redraws an open tab
       await s.run(`player = { ${x}, 2000 }; now = now + 3`);
       await s.tick();
     }
-    expect(await s.texts()).toContain("» Second");
+    expect(await s.texts()).toContain("Second");
     expect(await times()).not.toBe(first);
     expect(await created()).toBe(before);
     await s.click("MinMaxQuestTabaccess");
@@ -899,7 +1001,7 @@ it("shows the followed route in the Quest tab", async () => {
     expect(texts).toContain("Next");
     expect(texts).toContain("Wolves Across the Border · pick up");
     expect(texts.filter((line) => line.includes(" · pick up") || line.includes("Fly to") || line.includes("flight")).length).toBeGreaterThan(1);
-    expect(footerOf(texts)).toMatch(/^Lvl 1 · step 1\/[\d,]+ · (~\d+ h|~\d+ min|<1 min) left$/);
+    expect(footerOf(texts)).toMatch(/^Lvl 1 · step 1\/[\d,]+ · (\d+ h|\d+ min|<1 min) left$/);
     expect(texts).not.toContain("Routes not installed - use Completion meanwhile");
   } finally {
     s.close();
@@ -1002,37 +1104,114 @@ it("switches the open Quest tab to Completion on the ding to the maximum level",
 const shownKindIcons = (s: Awaited<ReturnType<typeof routeTab>>) =>
   s.run(`local n = 0 for _, r in ipairs(layout) do if r.name == "anon" and r.width == 16 and r.height == 16 and r.shown then n = n + 1 end end return n`);
 
-it("paints the target row with the title color", async () => {
+it("lights the target row and paints it with the title color", async () => {
   const s = await ui();
   try {
     await s.cmd("");
     await s.click("MinMaxQuestTabcompletion");
-    expect(await s.run(`for _, r in ipairs(layout) do if r.name == "font" and r.shown and r.text == "» Test Quest" then return r.color end end`)).toBe("0.95|0.91|0.78");
+    expect(await s.run(`for _, r in ipairs(layout) do if r.name == "font" and string.find(r.parent, "CompletionLine") and r.text == "Test Quest" then return r.color end end`)).toBe("0.95|0.91|0.78");
+    const lit = await s.run(`local out = {}
+      for i, r in ipairs(layout) do
+        local n = string.match(r.name, "^MinMaxQuestCompletionLine(%d+)$")
+        if n and layout[i + 1].shown then out[#out + 1] = n end
+      end
+      return table.concat(out, ",")`);
+    expect(lit).toBe("2");
   } finally {
     s.close();
   }
 });
 
-it("hides the kind icon on the more row", async () => {
-  const s = await ui(`
+const LONG_LIST = `
     for id = 200, 240 do quests[id] = { name = "Q" .. id, questLevel = 10, requiredLevel = 1, zoneOrSort = 12, startedBy = { { 501 } } } end
-    LibQuestieDB.Quest.GetAllIds = function() local ids = { 100, 101, 102 } for id = 200, 240 do ids[#ids + 1] = id end return ids end
-  `);
+    LibQuestieDB.Quest.GetAllIds = function() local ids = { 100, 101, 102 } for id = 200, 240 do ids[#ids + 1] = id end return ids end`;
+
+it("goes back to the top of the list when the player walks into another zone", async () => {
+  const s = await ui(`${LONG_LIST}
+    for id = 220, 240 do quests[id].zoneOrSort = 14 end
+    local mapInfo = C_Map.GetMapInfo
+    C_Map.GetMapInfo = function(id) if id == 1411 then return { name = "Durotar", mapType = 3, parentMapID = 0 } end return mapInfo(id) end`);
+  const row = () =>
+    s.run(`for _, r in ipairs(layout) do if r.name == "font" and r.parent == "MinMaxQuestCompletionLine2" and string.match(r.text, "^[QTS][%w ]+$") then return r.text end end`);
   try {
     await s.cmd("");
     await s.click("MinMaxQuestTabcompletion");
-    expect(
-      await s.run(`
-        for i, r in ipairs(layout) do
-          if r.name == "font" and r.shown and string.find(r.text, "more...", 1, true) then
-            for j = i, 1, -1 do
-              local f = layout[j]
-              if f.name == "anon" and f.width == 16 and f.height == 16 then return f.shown end
-            end
-          end
-        end
-        return "no more row"`),
-    ).toBe(false);
+    await s.click("MinMaxQuestCompletionTabzone");
+    const top = await row();
+    expect(top).not.toBeNull();
+    await s.run(`scripts["MinMaxQuestCompletionLine1.OnMouseWheel"](nil, -1)`);
+    expect(await row()).not.toBe(top);
+    await s.run("C_Map.GetBestMapForUnit = function() return 1411 end");
+    await s.event(`"ZONE_CHANGED_NEW_AREA"`);
+    expect(await s.run("return MinMaxQuestCharDB.completion.zoneAreaId")).toBe(14);
+    await s.tick();
+    expect(await row()).toBe("Q220");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("updates the objective count on the card when the target stays the same", async () => {
+  const s = await ui(KILL_IN_LOG);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    expect(await s.texts()).toContain("Test Quest 3/10");
+    await s.clearCalls();
+    await s.run("objectives[100][1].numFulfilled = 4");
+    await s.event(`"QUEST_LOG_UPDATE"`);
+    await s.tick();
+    expect(await s.texts()).toContain("Test Quest 4/10");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("drags the window by the Completion footer", async () => {
+  const s = await ui();
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    await s.clearCalls();
+    await s.run(`scripts["MinMaxQuestCompletionFooter.OnDragStart"](nil); scripts["MinMaxQuestCompletionFooter.OnDragStop"](nil)`);
+    const calls = await s.calls();
+    expect(calls).toContain("MinMaxQuestWindow|StartMoving");
+    expect(calls).toContain("MinMaxQuestWindow|StopMovingOrSizing");
+    // Line 1 is a section header, line 2 a quest.
+    await s.click("MinMaxQuestCompletionTabproximity");
+    const mouse = (await s.calls()).filter((c) => /^MinMaxQuestCompletionLine[12]\|EnableMouse\|/.test(c));
+    expect(mouse).toContain("MinMaxQuestCompletionLine1|EnableMouse|false");
+    expect(mouse).toContain("MinMaxQuestCompletionLine2|EnableMouse|true");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("scrolls the Completion list to its last quest without creating frames, and back to the top on a mode change", async () => {
+  const s = await ui(LONG_LIST);
+  const row = (n: number) =>
+    s.run(`for _, r in ipairs(layout) do if r.name == "font" and r.parent == "MinMaxQuestCompletionLine${n}" and string.match(r.text, "^[QTS][%w ]+$") then return r.text end end`);
+  const wheel = (delta: number) => s.run(`scripts["MinMaxQuestCompletionLine1.OnMouseWheel"](nil, ${delta})`);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    const rows = await s.run(`local n = 0 for _, r in ipairs(layout) do if string.match(r.name, "^MinMaxQuestCompletionLine%d+$") then n = n + 1 end end return n`);
+    const created = await s.run("return created");
+    const first = await row(2);
+    for (let i = 0; i < 30; i++) await wheel(-1);
+    const seen = await row(rows as number);
+    expect(seen).toMatch(/^Q\d+$/);
+    await wheel(-1);
+    expect(await row(rows as number)).toBe(seen);
+    expect(await row(2)).not.toBe(first);
+    expect(await s.run("return created")).toBe(created);
+    await s.click("MinMaxQuestCompletionTabzone");
+    expect(await row(2)).toBe(first);
+    expect(await s.texts()).not.toContain("+31 more...");
+    expect(await s.printed()).toBe("");
   } finally {
     s.close();
   }
@@ -1206,61 +1385,61 @@ for (const locale of ["enUS", "frFR"] as const) {
   });
 }
 
+// Reads every named box of the card and the footer back as [left, right] inside its 300 / 308 px parent.
 const LAYOUT_LUA = `
-local function edge(rec, side)
+local byRec = {}
+for _, r in ipairs(layout) do byRec[r.name] = r end
+local function extent(rec, parentWidth)
   local p = rec.points[1]
   local rel = p[2].__rec
-  local anchor
-  if rel.width == nil then
-    anchor = (p[3] == "LEFT" or p[3] == "TOPLEFT") and 0 or 320
-  else
-    local l, r = (function() local a, b = extentOf(rel) return a, b end)()
-    anchor = (p[3] == "LEFT" or p[3] == "TOPLEFT") and l or r
-  end
-  local x = anchor + p[4]
-  if p[1] == "TOPLEFT" or p[1] == "LEFT" then return x, x + rec.width end
-  return x - rec.width, x
+  local left, right = 0, parentWidth
+  if rel.name ~= "MinMaxQuestCurrentCard" and rel.name ~= "MinMaxQuestCompletionFooter" then left, right = extent(rel, parentWidth) end
+  local x = (string.find(p[3], "RIGHT") and right or left) + p[4]
+  if string.find(p[1], "RIGHT") then return x - rec.width, x end
+  return x, x + (rec.width or 0)
 end
-extentOf = edge
-local function named(name)
-  for i = #layout, 1, -1 do if layout[i].name == name then return layout[i] end end
+local out = {}
+local function add(rec, width, parentWidth)
+  if not rec.shown then return end
+  local l, r = extent(rec, parentWidth)
+  if width then r = l + width end
+  out[#out + 1] = l
+  out[#out + 1] = r
 end
-local zone = named("MinMaxQuestCompletionZone")
-local header
-for i = #layout, 1, -1 do
-  local r = layout[i]
-  if r.name == "font" and r.width ~= nil and r.text == HEADER then header = r break end
+if PART == "card" then
+  add(byRec.MinMaxQuestCompletionSkip, nil, 300)
+  add(byRec.MinMaxQuestCompletionUnpin, nil, 300)
+  out[#out + 1] = 46
+  out[#out + 1] = 146
+else
+  local fonts = {}
+  for _, r in ipairs(layout) do if r.name == "font" and r.parent == "MinMaxQuestCompletionFooter" then fonts[#fonts + 1] = r end end
+  add(byRec.MinMaxQuestCompletionZone, nil, 308)
+  add(byRec.MinMaxQuestFilterGrey, nil, 308)
+  add(byRec.MinMaxQuestFilterElite, nil, 308)
+  add(fonts[1], nil, 308)
+  add(fonts[2], textWidth(fonts[2].text), 308)
 end
-local zl, zr = edge(zone)
-local hl, hr = edge(header)
-return { zone.shown and 1 or 0, zl, zr, hl, hr, textWidth(header.text), header.width }
+return out
 `;
-
-const HEADERS = {
-  enUS: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "no target" },
-  frFR: { proximity: "Elwynn Forest", zone: "Elwynn Forest", log: "aucune cible" },
-} as const;
 
 for (const locale of ["enUS", "frFR"] as const) {
   for (const mode of ["proximity", "zone", "log"] as const) {
-    it(`keeps the Completion header controls apart and inside the window (${locale}, ${mode})`, async () => {
-      const setup = `CHAR_WIDTH = 6; logQuests = { 100, 101 }
+    it(`keeps the card buttons and the footer apart with a long zone name (${locale}, ${mode})`, async () => {
+      const s = await ui(`CHAR_WIDTH = 6; ${KILL_IN_LOG}
+        C_Map.GetAreaInfo = function() return "Contreforts de Hautebrande" end
         MinMaxQuestDB = { locale = "${locale}" }
-        MinMaxQuestCharDB = { completion = { mode = "${mode}", zoneAreaId = 12 } }`;
-      const s = await ui(setup);
+        MinMaxQuestCharDB = { pinnedQuestId = 100, completion = { mode = "${mode}", zoneAreaId = 12 } }`);
       try {
         await s.cmd("");
         await s.click("MinMaxQuestTabcompletion");
-        const [zoneShown, zl, zr, hl, hr, textW, headerW] = (await s.run(
-          `HEADER = ${JSON.stringify(HEADERS[locale][mode])}
-${LAYOUT_LUA}`,
-        )) as number[];
-        const boxes = [[hl, hr], ...(zoneShown === 1 ? [[zl, zr]] : [])];
-        for (const [l, r] of boxes) expect(l >= 0 && r <= 320).toBe(true);
-        boxes.sort((a, b) => a[0] - b[0]);
-        for (let i = 1; i < boxes.length; i++) expect(boxes[i - 1][1] <= boxes[i][0]).toBe(true);
-        expect(textW <= headerW).toBe(true);
-        expect(zoneShown).toBe(mode === "zone" ? 1 : 0);
+        for (const [part, width, count] of [["card", 300, 3], ["footer", 308, mode === "log" ? 2 : 4]] as const) {
+          const flat = (await s.run(`PART = "${part}"\n${LAYOUT_LUA}`)) as number[];
+          const boxes = Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]]).sort((a, b) => a[0] - b[0]);
+          expect([part, boxes.length]).toEqual([part, count]);
+          expect([part, boxes[0][0] >= 0, boxes[boxes.length - 1][1] <= width]).toEqual([part, true, true]);
+          for (let i = 1; i < boxes.length; i++) expect([part, boxes[i - 1][1] <= boxes[i][0]]).toEqual([part, true]);
+        }
       } finally {
         s.close();
       }

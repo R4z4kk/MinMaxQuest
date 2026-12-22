@@ -65,6 +65,8 @@ interface Context {
   blocks: Block[];
   kills: Task[];
   taxiByMap: Map<number, number[]>;
+  // uiMaps with a quest block: a step elsewhere is done right away, since no zone visit would carry it there.
+  zoneMaps: Set<number>;
 }
 
 export function grindRate(s: SimState, spacingYards: number, scenario: Scenario): number {
@@ -197,7 +199,8 @@ function context(req: BuildRequest, travel: TravelData): Context {
     if (uiMapId != null) group(taxiByMap, uiMapId, id);
   }
   const opts: SimOptions = { maxLevelGap: variant.maxLevelGap, tolerant: false, raceMask: world.raceMask };
-  return { req, travel, opts, blocks, kills, taxiByMap };
+  const zoneMaps = new Set(blocks.filter((b) => b.dungeon == null).map((b) => b.uiMapId));
+  return { req, travel, opts, blocks, kills, taxiByMap, zoneMaps };
 }
 
 function taxiPlace(c: Context, nodeId: number): Place {
@@ -279,7 +282,8 @@ function grindEstimate(c: Context, s: SimState): number {
 }
 
 // Worth it when the quest, or the quest with the first of its follow-ups in the block, beats the grind:
-// a 85 XP opener counts with the 1050 XP report it unlocks. The detour is paid once: a block's quests share their trips.
+// a 85 XP opener counts with the 1050 XP report it unlocks. The detour is paid once, over this zone's places only:
+// a turn-in or objective in another zone is carried there.
 function worthIt(c: Context, s: SimState, q: RouteQuest, from: TravelView, rate: number, b: Block): boolean {
   const away = (pos: WorldPos): number => travelTime(from.plan, from.graph, pos, from.ctx);
   const chain = [q];
@@ -293,13 +297,13 @@ function worthIt(c: Context, s: SimState, q: RouteQuest, from: TravelView, rate:
   for (const r of chain) {
     if (r.info.baseXp == null) throw new Error(`buildRoute: quest ${r.id} has no baseXp`);
     xp += questXp(r.info.baseXp, r.info.level, s.level, MAX_LEVEL);
-    detour = Math.max(detour, away(r.accept.pos), away(r.turnin.pos));
+    detour = Math.max(detour, away(r.accept.pos), local(c, b, r.turnin) ? away(r.turnin.pos) : 0);
     const tasks = r.starter == null ? r.tasks : [r.starter, ...r.tasks];
     for (const t of tasks) {
       const probe: SimState = { ...s, kills: new Map(s.kills) };
       xp += doTask(probe, t, c.req.scenario, t === r.starter ? starterCredit(s, t) : 0);
       seconds += probe.seconds - s.seconds;
-      detour = Math.max(detour, away(t.cluster.center.pos));
+      if (local(c, b, t.cluster.center)) detour = Math.max(detour, away(t.cluster.center.pos));
     }
     if (xp >= rate * (seconds + detour)) return true;
   }
@@ -317,29 +321,13 @@ function waitsForKills(c: Context, s: SimState, q: RouteQuest): boolean {
   return false;
 }
 
-function acceptQuests(c: Context, d: Draft, b: Block, filtered: boolean): void {
-  const from = filtered ? travelView(d.state, c.req.world, c.travel, b.centroid) : null;
+function acceptQuests(c: Context, d: Draft, b: Block): void {
   while (d.state.inLog.size < QUEST_LOG_SIZE) {
-    const rate = from == null ? 0 : grindEstimate(c, d.state);
-    const open = b.quests.filter(
-      (q) => acceptable(c, d.state, q) && !waitsForKills(c, d.state, q) && (from == null || worthIt(c, d.state, q, from, rate, b)),
-    );
+    const open = b.quests.filter((q) => acceptable(c, d.state, q) && !waitsForKills(c, d.state, q));
     const q = nearest(c, d.state, open, (x) => x.accept.pos);
     if (q == null) return;
+    checkpoint(c, d, q);
     emit(c, d, { type: "accept", place: q.accept, questId: q.id });
-  }
-}
-
-function doTasks(c: Context, d: Draft, b: Block): void {
-  for (;;) {
-    const open: { q: RouteQuest; t: Task }[] = [];
-    for (const q of b.quests) {
-      if (!d.state.inLog.has(q.id)) continue;
-      for (const t of q.tasks) if (!d.state.done.has(objectiveKey(q.id, t.objectiveIndex))) open.push({ q, t });
-    }
-    const next = nearest(c, d.state, open, (x) => x.t.cluster.center.pos);
-    if (next == null) return;
-    emit(c, d, { type: "complete", place: next.t.cluster.center, questId: next.q.id, objectiveIndex: next.t.objectiveIndex });
   }
 }
 
@@ -352,12 +340,81 @@ function turnIn(c: Context, d: Draft, b: Block): void {
   }
 }
 
+function local(c: Context, b: Block, place: Place): boolean {
+  return place.uiMapId === b.uiMapId || !c.zoneMaps.has(place.uiMapId);
+}
+
+// Steps of the log's quests, from any zone, that lie in the block's zone; the others wait for a visit to theirs.
+function logSteps(c: Context, s: SimState, b: Block): RouteStep[] {
+  const steps: RouteStep[] = [];
+  for (const id of s.inLog) {
+    const q = c.req.world.quests.get(id);
+    if (q == null) throw new Error(`buildRoute: quest ${id} in log is not in the world`);
+    if (q.dungeonAreaId != null) continue;
+    if (objectivesDone(s, q)) {
+      if (local(c, b, q.turnin)) steps.push({ type: "turnin", place: q.turnin, questId: id });
+      continue;
+    }
+    for (const t of q.tasks) {
+      if (s.done.has(objectiveKey(id, t.objectiveIndex)) || !local(c, b, t.cluster.center)) continue;
+      steps.push({ type: "complete", place: t.cluster.center, questId: id, objectiveIndex: t.objectiveIndex });
+    }
+  }
+  return steps;
+}
+
+// One nearest-first tour of the zone: turn in, do objectives and pick up worthwhile quests in path order, as human guides do.
+// Quests carried from other zones are turned in, and their objectives done, when they lie in this zone.
+// An unknown flight path of the zone is learned once per visit, in path order rather than first.
+function nextZoneStep(c: Context, d: Draft, b: Block, from: () => TravelView, taxis: number[]): RouteStep | null {
+  const s = d.state;
+  const steps: RouteStep[] = taxis.map((id) => ({ type: "getFlightPath", place: taxiPlace(c, id), taxiNodeId: id }));
+  steps.push(...logSteps(c, s, b));
+  if (s.inLog.size < QUEST_LOG_SIZE) {
+    const rate = grindEstimate(c, s);
+    for (const q of b.quests) {
+      if (acceptable(c, s, q) && !waitsForKills(c, s, q) && worthIt(c, s, q, from(), rate, b)) {
+        steps.push({ type: "accept", place: q.accept, questId: q.id });
+      }
+    }
+  }
+  return nearest(c, s, steps, (x) => x.place.pos);
+}
+
+// A quest taken right as its level opens gets a level checkpoint first: a no-op in the build scenario, it grinds up
+// a slower scenario or a race that missed a quest instead of losing every later quest that needs the level.
+const CHECKPOINT_MARGIN = 1;
+function checkpoint(c: Context, d: Draft, q: RouteQuest): void {
+  const gap = c.opts.maxLevelGap;
+  const needed = Math.max(q.info.requiredLevel, gap == null ? 0 : q.info.level + gap);
+  if (needed < d.state.level - CHECKPOINT_MARGIN || needed < 2) return;
+  const pick = grindTask(c, d.state);
+  if (pick == null) return;
+  apply(c, d, { type: "grind", place: pick.task.cluster.center, grindToLevel: needed, grindMobLevel: pick.mobLevel, grindSpacingYards: loopSpacing(pick.task.cluster.loop) });
+}
+
 function draft(node: Node): Draft {
   return { state: cloneState(node.state), steps: [...node.steps], blocksDone: new Set(node.blocksDone), hearth: node.hearth };
 }
 
+// The log's quest rewards count as earned: a delivery carried to another zone is not worth less than a grind.
+function banked(c: Context, s: SimState): SimState {
+  let level = s.level;
+  let xp = s.xp;
+  for (const id of s.inLog) {
+    const q = c.req.world.quests.get(id);
+    if (q?.info.baseXp == null) throw new Error(`buildRoute: quest ${id} in log has no baseXp`);
+    xp += questXp(q.info.baseXp, q.info.level, s.level, MAX_LEVEL);
+  }
+  while (level < MAX_LEVEL && xp >= XP_PER_LEVEL.values[level - 1]) {
+    xp -= XP_PER_LEVEL.values[level - 1];
+    level += 1;
+  }
+  return { ...s, level, xp: level >= MAX_LEVEL ? 0 : xp };
+}
+
 function finish(c: Context, d: Draft): Node {
-  return { ...d, score: d.state.seconds + grindSecondsToTarget(d.state, c.req.targetLevel, c.req.scenario) };
+  return { ...d, score: d.state.seconds + grindSecondsToTarget(banked(c, d.state), c.req.targetLevel, c.req.scenario) };
 }
 
 function fillZone(c: Context, node: Node, b: Block, inn: Place | null): Node | null {
@@ -366,22 +423,26 @@ function fillZone(c: Context, node: Node, b: Block, inn: Place | null): Node | n
     emit(c, d, { type: "setHearth", place: inn });
     d.hearth = inn;
   }
-  const unknown = (c.taxiByMap.get(b.uiMapId) ?? []).filter((id) => !d.state.knownTaxi.has(id));
-  const taxi = nearest(c, d.state, unknown, (id) => taxiPlace(c, id).pos);
-  if (taxi != null) emit(c, d, { type: "getFlightPath", place: taxiPlace(c, taxi), taxiNodeId: taxi });
-  for (;;) {
-    const before = d.steps.length;
-    acceptQuests(c, d, b, true);
-    doTasks(c, d, b);
-    turnIn(c, d, b);
-    if (d.steps.length === before) break;
+  let taxis = (c.taxiByMap.get(b.uiMapId) ?? []).filter((id) => !d.state.knownTaxi.has(id));
+  let view: { level: number; view: TravelView } | null = null;
+  const from = (): TravelView => {
+    if (view == null || view.level !== d.state.level) view = { level: d.state.level, view: travelView(d.state, c.req.world, c.travel, b.centroid) };
+    return view.view;
+  };
+  for (let step = nextZoneStep(c, d, b, from, taxis); step != null; step = nextZoneStep(c, d, b, from, taxis)) {
+    const accepted = step.type === "accept" ? c.req.world.quests.get(step.questId ?? 0) : null;
+    if (accepted != null) checkpoint(c, d, accepted);
+    emit(c, d, step);
+    if (step.type === "getFlightPath") taxis = [];
   }
-  return d.state.completed.size > node.state.completed.size ? finish(c, d) : null;
+  // A visit may only take deliveries or do objectives, the turn-in waiting in another zone.
+  const progress = d.state.level > node.state.level || d.state.xp > node.state.xp || d.state.inLog.size > node.state.inLog.size;
+  return progress ? finish(c, d) : null;
 }
 
 function fillDungeon(c: Context, node: Node, b: Block, dungeon: Dungeon): Node | null {
   const d = draft(node);
-  acceptQuests(c, d, b, false);
+  acceptQuests(c, d, b);
   const inLog = b.quests.filter((q) => d.state.inLog.has(q.id));
   if (inLog.length === 0) return null;
   if (inLog.some((q) => !objectivesDone(d.state, q))) {
@@ -425,7 +486,7 @@ function closingGrind(c: Context, node: Node): Draft {
 }
 
 function zoneOpen(c: Context, s: SimState, b: Block): boolean {
-  return b.quests.some((q) => s.inLog.has(q.id) || acceptable(c, s, q));
+  return b.quests.some((q) => acceptable(c, s, q)) || logSteps(c, s, b).length > 0;
 }
 
 function tryChild(b: Block | null, node: Node, make: () => Node | null): Node | null {

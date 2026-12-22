@@ -31,5 +31,5 @@ export function formatDistance(yards: number, locale: "frFR" | "enUS"): string {
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds)) return DASH;
   if (seconds < 60) return "<1 min";
-  return `~${Math.round(seconds / 60)} min`;
+  return `${Math.round(seconds / 60)} min`;
 }

@@ -23,7 +23,7 @@ import { BUILDER, COLLECT_QUANTILE } from "./constants";
 import { killsForItems } from "./drops";
 
 export interface Place { pos: WorldPos; uiMapId: number; x: number; y: number; npcId: number | null; objectId: number | null }
-export type TaskKind = "kill" | "collect" | "use";
+export type TaskKind = "kill" | "collect" | "use" | "event";
 export interface Task {
   kind: TaskKind;
   objectiveIndex: number;
@@ -335,7 +335,27 @@ export function buildWorld(
     return exclude("noCount");
   };
 
+  // QuestieDB triggerEnd: [text, {areaId: [[x, y], ...]}], where an escort ends or the spot to explore.
+  const eventTask = (questId: number, objectiveIndex: number): Task => {
+    const raw: unknown = s.quests[questId]?.triggerEnd;
+    const spots: unknown = Array.isArray(raw) ? (raw as unknown[])[1] : null;
+    const places: Place[] = [];
+    if (spots != null && typeof spots === "object") {
+      for (const [areaId, points] of Object.entries(spots as Record<string, unknown>)) {
+        if (!Array.isArray(points)) continue;
+        for (const point of points as unknown[]) {
+          if (!Array.isArray(point) || typeof point[0] !== "number" || typeof point[1] !== "number") continue;
+          const place = toPlace({ areaId: Number(areaId), x: point[0], y: point[1] }, null, null);
+          if (place != null) places.push(place);
+        }
+      }
+    }
+    if (places.length === 0) exclude("noPosition");
+    return { kind: "event", objectiveIndex, count: 1, cluster: clusterOf(places), mobLevel: 0, elite: false, dropChance: 1, assumedDropChance: false };
+  };
+
   const taskOf = (questId: number, o: QuestObjectiveRef): Task => {
+    if (o.kind === "event") return eventTask(questId, o.index);
     if (o.kind !== "npc" && o.kind !== "object" && o.kind !== "item") exclude("unsupportedObjective");
     const count = countOf(questId, o);
     const base = { objectiveIndex: o.index, dropChance: 1, assumedDropChance: false };

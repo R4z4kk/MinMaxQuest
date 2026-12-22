@@ -1,7 +1,7 @@
 import type { ArrowApi } from "../arrow/arrowFrame";
 import { t } from "../core/l10n";
 import { guard } from "../core/report";
-import type { AccountDb, CharDb } from "../core/storage";
+import { FEATURES, type AccountDb, type CharDb } from "../core/storage";
 import type { QuestInfo, QuestRepository } from "../data/questRepository";
 import type { Engine } from "../game/engine";
 import type { RouteFollower } from "../route/follower";
@@ -12,7 +12,8 @@ import { createGroupTab } from "./groupTab";
 import { wowMapDeps, type ZoneIndex } from "./maps";
 import { createQuestTab } from "./questTab";
 import { createSettingsPanel, type SettingsPanel } from "./settingsPanel";
-import { COLOR, PAD, SIZE, setPanelOpacity, setTextScale, text, UI_FEATURE } from "./theme";
+import { setPanelOpacity, setPanelStyle } from "./skin";
+import { COLOR, PAD, SIZE, setTextScale, text, UI_FEATURE } from "./theme";
 import { createWindow, type TabId, type TabView, type WindowApi } from "./window";
 
 export interface UiGame {
@@ -56,7 +57,9 @@ function noticeTab(message: string): TabView {
   };
 }
 
-function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void, dungeonAreas: () => Set<number> | null): Record<TabId, TabView> {
+function gameTabs(
+  db: CharDb, game: UiGame, setTab: (tab: TabId) => void, dungeonAreas: () => Set<number> | null, filtersChanged: () => void,
+): Record<TabId, TabView> {
   const { engine, repo } = game;
   const maps = wowMapDeps(repo);
   return {
@@ -70,7 +73,7 @@ function gameTabs(db: CharDb, game: UiGame, setTab: (tab: TabId) => void, dungeo
       openCompletion: () => setTab("completion"),
     }),
     access: createAccessTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId) }),
-    completion: createCompletionTab({ db, engine, repo, quests: () => game.quests(), zones: () => game.zones() }),
+    completion: createCompletionTab({ db, engine, repo, quests: () => game.quests(), zones: () => game.zones(), filtersChanged: () => filtersChanged() }),
     group: createGroupTab({ db, engine, repo, areaName: (areaId) => maps.areaName(areaId), here: () => dungeonAreas() }),
   };
 }
@@ -82,6 +85,7 @@ export function createUi(ctx: UiContext): Ui {
     const db = ctx.db();
     const account = ctx.account();
     const game = ctx.game();
+    setPanelStyle(account.style);
     setPanelOpacity(account.opacity / 100);
     setTextScale(account.fontSize / 100);
     let window: WindowApi | null = null;
@@ -90,13 +94,14 @@ export function createUi(ctx: UiContext): Ui {
     const tabs =
       game == null
         ? { quest: notice, access: notice, completion: notice, group: notice }
-        : gameTabs(db, game, (tab) => window?.setTab(tab), () => ctx.dungeonAreas());
+        : gameTabs(db, game, (tab) => window?.setTab(tab), () => ctx.dungeonAreas(), () => settings?.refresh());
     window = createWindow(
       db,
       account,
       tabs,
       () => ctx.hideAll(),
       () => {
+        if (!FEATURES.questMode) return false;
         if (game == null) return true;
         const snap = game.engine.snapshot();
         return snap == null ? null : snap.state.level < snap.maxLevel;
@@ -108,12 +113,15 @@ export function createUi(ctx: UiContext): Ui {
       db,
       account,
       arrow: () => ctx.arrow(),
-      refreshTargets: () => game?.engine.refreshTargets(true),
+      refreshTargets() {
+        game?.engine.refreshTargets(true);
+        tabs.completion.refresh();
+      },
       refreshPins: () => game?.refreshPins(),
       setScale: (percent) => shown.setScale(percent),
     });
     game?.engine.onChange(() => guard(UI_FEATURE, () => shown.syncQuestTab()));
-    const banner = createBanner(window.frame, () => (game == null ? null : game.follower.routesBuild()));
+    const banner = createBanner(window.frame, () => (game == null || !FEATURES.questMode ? null : game.follower.routesBuild()));
     return { window, banner, access: tabs.access, completion: tabs.completion, group: tabs.group };
   };
 

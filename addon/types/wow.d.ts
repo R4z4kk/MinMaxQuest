@@ -37,10 +37,6 @@ declare function UnitClass(unit: string): LuaMultiReturn<[string, string, number
 declare function UnitFactionGroup(unit: string): LuaMultiReturn<[string | null, string | null]>;
 declare function GetMaxPlayerLevel(): number;
 declare function CreateVector2D(x: number, y: number): WowVector2D;
-declare function CreateColor(r: number, g: number, b: number, a: number): WowColor;
-interface WowColor {
-  GetRGBA(): LuaMultiReturn<[number, number, number, number]>;
-}
 declare const GetQuestGreenRange: ((this: void) => number) | null;
 declare const GetQuestsCompleted: ((this: void) => Record<number, boolean>) | null;
 declare const IsPlayerSpell: ((this: void, spellId: number) => boolean | null) | null;
@@ -229,8 +225,9 @@ interface WowTexture extends WowRegion, WowLayered {
   SetTexture(path: string | number | null): void;
   SetColorTexture(r: number, g: number, b: number, a: number): void;
   SetRotation(radians: number): void;
-  SetBlendMode(mode: "BLEND" | "ADD"): void;
-  SetGradient(orientation: "VERTICAL" | "HORIZONTAL", from: WowColor, to: WowColor): void;
+  SetVertexColor(r: number, g: number, b: number, a: number): void;
+  SetDesaturated(desaturated: boolean): void;
+  SetTextureSliceMargins(left: number, top: number, right: number, bottom: number): void;
 }
 
 interface WowFontString extends WowRegion, WowLayered {
@@ -240,6 +237,8 @@ interface WowFontString extends WowRegion, WowLayered {
   SetJustifyH(justify: "LEFT" | "CENTER" | "RIGHT"): void;
   SetWordWrap(wrap: boolean): void;
   GetStringWidth(): number;
+  SetShadowColor(r: number, g: number, b: number, a: number): void;
+  SetShadowOffset(x: number, y: number): void;
 }
 
 type WowStrata = "BACKGROUND" | "LOW" | "MEDIUM" | "HIGH" | "DIALOG" | "FULLSCREEN" | "FULLSCREEN_DIALOG" | "TOOLTIP";

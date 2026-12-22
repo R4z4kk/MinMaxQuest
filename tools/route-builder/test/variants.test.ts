@@ -141,7 +141,9 @@ describe("scenario selection", () => {
   };
 
   it("keeps the candidate with the lowest average over the three scenarios", () => {
-    const w = trunkOnly([mk(1, 0, 900000, 1), mk(2, 40, 900000, 1), mk(3, 80, 900000, 1), mk(4, 120, 900000, 1), mk(5, 2400, 300, 40), mk(6, 2440, 300, 40)]);
+    // A marginal quest alone in its zone, its giver far from its mobs: whether its detour beats the grind depends on the scenario.
+    const marginal = quest(5, place(2400, 0, 3), { ...big, baseXp: 300 }, [{ ...kill(place(5200, 30, 3), 60), count: 40 }]);
+    const w = trunkOnly([mk(1, 0, 900000, 1), mk(2, 40, 900000, 1), mk(3, 80, 900000, 1), mk(4, 120, 900000, 1), marginal]);
     const routes = buildFaction(w, { beamWidth: 4, branching: 3 }, data);
     let differing = 0;
     for (const variant of allVariants()) {
@@ -158,12 +160,19 @@ describe("scenario selection", () => {
   const gated = quest(2, place(10, 0, 2), { baseXp: 100, level: 10, requiredLevel: 10 });
   const filler = quest(3, place(20, 0, 2), { baseXp: 50, level: 5, requiredLevel: 10 }, [kill(place(20, 30, 2), 9)]);
 
-  it("discards a candidate that violates a strict rule under another scenario and records it", () => {
-    const routes = buildFaction(trunkOnly([collect, gated, filler]), { beamWidth: 4, branching: 3 }, data);
-    const e = routes.trunk.e0d0x1;
-    expect(e.discardedCandidates).toEqual([{ scenario: "slow", violation: expect.stringMatching(/^scenario fast: step \d+: accept 2: maxLevelGap$/) }]);
-    expect(routes.trunk.e0d0x0.discardedCandidates).toEqual([]);
-    expect(Number.isFinite(e.average)).toBe(true);
+  it("rejects a route that breaks a strict rule under another scenario, which level checkpoints prevent", () => {
+    const w = trunkOnly([collect, gated, filler]);
+    const start = () => initialState(place(5, 5, 2), 10, [2], null);
+    const slow = SCENARIOS[2];
+    const variant = { elites: false, dungeons: false, maxLevelGap: 1 };
+    const built = buildRoute({ world: w, scenario: slow, variant, start: start(), targetLevel: 60, areaIds: null, beamWidth: 4, branching: 3 }, data);
+    const unchecked = built.steps.filter((s) => s.type !== "grind" || s.grindToLevel === 60);
+    expect(unchecked.length).toBeLessThan(built.steps.length);
+    const strict = { maxLevelGap: 1, tolerant: false, raceMask: w.raceMask };
+    expect(scoreCandidate(unchecked, start, w, 60, strict, data).violation).toMatch(/^scenario fast: step \d+: accept 2: maxLevelGap$/);
+    expect(scoreCandidate(built.steps, start, w, 60, strict, data).violation).toBeNull();
+    const routes = buildFaction(w, { beamWidth: 4, branching: 3 }, data);
+    expect(routes.trunk.e0d0x1.discardedCandidates).toEqual([]);
   });
 
   const candidate = (average: number): Evaluated => ({

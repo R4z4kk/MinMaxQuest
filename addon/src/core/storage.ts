@@ -1,4 +1,8 @@
 export type LanguageSetting = "auto" | "enUS" | "frFR";
+export type PanelStyle = "night" | "layers";
+
+// Quest mode off: the Quest tab and the route are hidden, Completion drives the arrow. Tests turn it on.
+export const FEATURES = { questMode: false };
 
 export interface AccountDb {
   version: 1;
@@ -7,6 +11,7 @@ export interface AccountDb {
   scale: number;
   // Panel background opacity in percent.
   opacity: number;
+  style: PanelStyle;
   // Text size in percent, on top of the window size.
   fontSize: number;
 }
@@ -41,10 +46,10 @@ export interface CharDb {
   usedSpots: { [key: string]: { continent: number; x: number; y: number }[] };
 }
 
-// 94 % is the BetterBags Next panel body (BetterBags sonata/themes/next/default.lua:19).
-export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 94, fontSize: 100 };
+export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 75, style: "night", fontSize: 100 };
 export const SCALES = [90, 100, 115, 130, 150];
-export const OPACITIES = [60, 75, 85, 94, 100];
+// 94, the former default, is left out on purpose: a stored 94 falls back to the new default.
+export const OPACITIES = [45, 60, 75, 85, 100];
 // Above 120 % the text no longer fits the fixed row heights.
 export const FONT_SIZES = [90, 100, 110, 120];
 export const MIN_SCALE = 80;
@@ -140,6 +145,10 @@ export function loadCharDb(saved: unknown): CharDb {
   const db = withDefaults(saved, CHAR_DEFAULTS, CHAR_SHAPES);
   if (db.tab !== "quest" && db.tab !== "access" && db.tab !== "completion" && db.tab !== "group") db.tab = CHAR_DEFAULTS.tab;
   if (db.activeMode !== "quest" && db.activeMode !== "completion") db.activeMode = CHAR_DEFAULTS.activeMode;
+  if (!FEATURES.questMode) {
+    if (db.tab === "quest") db.tab = "completion";
+    db.activeMode = "completion";
+  }
   if (!isIndex(db.route.startIndex)) db.route.startIndex = 0;
   if (!isIndexList(db.route.skippedSteps)) db.route.skippedSteps = [];
   if (!isIndexList(db.dungeonReturns)) db.dungeonReturns = [];
@@ -155,6 +164,7 @@ export function loadAccountDb(saved: unknown): AccountDb {
   if (db.locale !== "auto" && db.locale !== "enUS" && db.locale !== "frFR") db.locale = ACCOUNT_DEFAULTS.locale;
   if (Math.floor(db.scale) !== db.scale || db.scale < MIN_SCALE || db.scale > MAX_SCALE) db.scale = ACCOUNT_DEFAULTS.scale;
   if (!OPACITIES.includes(db.opacity)) db.opacity = ACCOUNT_DEFAULTS.opacity;
+  if (db.style !== "night" && db.style !== "layers") db.style = ACCOUNT_DEFAULTS.style;
   if (!FONT_SIZES.includes(db.fontSize)) db.fontSize = ACCOUNT_DEFAULTS.fontSize;
   return db;
 }
