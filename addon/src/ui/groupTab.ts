@@ -8,12 +8,12 @@ import { clientQuestTitle, questObjectives } from "../game/playerState";
 import { openInLog, togglePin } from "./completionTab";
 import { createGroupFinderButton, questTagged, writeMessage, type GroupFinderButton } from "./groupFinderButton";
 import { groupLines, type GroupLine, type GroupSection } from "./groupModel";
-import { createListRow, createScrollList, HEADER_DROP, headerLines, ROW, ROW_WIDTH, type ListRow, type ScrollList } from "./scrollList";
+import { createListRow, createScrollList, HEADER_DROP, headerLines, ROW, THUMB_ROOM, type ListRow, type ScrollList } from "./scrollList";
 import {
-  button, COLOR, createSectionHeader, GLYPH, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT,
+  button, COLOR, createSectionHeader, GLYPH, onRowClick, paint, PAD, SIZE, spanWindow, text, UI_FEATURE, windowWidth,
   type Button, type SectionHeader,
 } from "./theme";
-import { CONTENT_TOP, type TabView } from "./window";
+import type { TabView } from "./window";
 
 export interface GroupDeps {
   db: CharDb;
@@ -24,8 +24,8 @@ export interface GroupDeps {
   here(): Set<number> | null;
 }
 
-const LIST_HEIGHT = WINDOW_HEIGHT - CONTENT_TOP - 6;
-const INNER = ROW_WIDTH - 2 * PAD;
+const BOTTOM_PAD = 6;
+const MARGIN = THUMB_ROOM + 2 * PAD;
 const QUEST_INDENT = 14;
 const OBJECTIVE_INDENT = 2 * QUEST_INDENT;
 const FIND_ROOM = 44;
@@ -54,7 +54,6 @@ export function createGroupTab(deps: GroupDeps): TabView {
   let list: ScrollList | null = null;
   let empty: WowFontString | null = null;
   let finder: GroupFinderButton | null = null;
-  const rows: Row[] = [];
   let lines: GroupLine[] = [];
   const open = new Set<GroupSection>(["dungeons", "elites"]);
 
@@ -88,21 +87,21 @@ export function createGroupTab(deps: GroupDeps): TabView {
     row.left.ClearAllPoints();
     if (line.kind === "dungeon") {
       row.left.SetPoint("LEFT", frame, "LEFT", PAD, 0);
-      row.left.SetWidth(INNER - FIND_ROOM);
+      row.left.SetWidth(windowWidth() - MARGIN - FIND_ROOM);
       row.left.SetText(line.name);
       paint(row.left, COLOR.title);
       return;
     }
     if (line.kind === "objective") {
       row.left.SetPoint("LEFT", frame, "LEFT", PAD + OBJECTIVE_INDENT, 0);
-      row.left.SetWidth(INNER - OBJECTIVE_INDENT);
+      row.left.SetWidth(windowWidth() - MARGIN - OBJECTIVE_INDENT);
       row.left.SetText(line.objective.text);
       paint(row.left, line.objective.done ? COLOR.done : COLOR.sub);
       return;
     }
     const indent = line.search == null ? QUEST_INDENT : 0;
     row.left.SetPoint("LEFT", frame, "LEFT", PAD + indent, 0);
-    row.left.SetWidth(INNER - indent - FIND_ROOM);
+    row.left.SetWidth(windowWidth() - MARGIN - indent - FIND_ROOM);
     row.left.SetText((line.quest.complete ? GLYPH.check : "") + line.quest.name);
     const pinned = line.quest.questId === db.pinnedQuestId;
     paint(row.left, pinned ? COLOR.accent : line.quest.complete ? COLOR.done : COLOR.rowText);
@@ -161,7 +160,7 @@ export function createGroupTab(deps: GroupDeps): TabView {
     const listRow = createListRow(parent, name, slot);
     const { frame } = listRow;
     const left = text(frame, SIZE.body, COLOR.text);
-    const header = createSectionHeader(frame, INNER);
+    const header = createSectionHeader(frame, MARGIN);
     header.frame.SetPoint("LEFT", frame, "LEFT", PAD, HEADER_DROP);
     // Reached only when the secure button is not laid over it, i.e. in combat: the chat message still works.
     const find = button(frame, `${name}Find`, t("groupFind"), () => {
@@ -198,15 +197,13 @@ export function createGroupTab(deps: GroupDeps): TabView {
   return {
     render(parent) {
       content = parent;
-      const created = createScrollList(parent, "MinMaxQuestGroupList", 0, LIST_HEIGHT, (slot, line) => bind(rows[slot], lines[line] ?? null));
-      for (let i = 0; i < created.slots; i++) rows.push(createRow(created, i));
+      list = createScrollList(parent, "MinMaxQuestGroupList", 0, BOTTOM_PAD, createRow, (row, line) => bind(row, lines[line] ?? null));
       empty = text(parent, SIZE.body, COLOR.sub);
       empty.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -3 * ROW);
-      empty.SetWidth(INNER);
+      spanWindow(empty, MARGIN);
       empty.SetWordWrap(true);
       empty.SetText(t("groupEmpty"));
       empty.Hide();
-      list = created;
     },
     refresh: () => refresh(),
   };

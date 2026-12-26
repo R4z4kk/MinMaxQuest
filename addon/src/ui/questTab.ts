@@ -8,7 +8,7 @@ import type { RouteFollower, RouteView } from "../route/follower";
 import { openInLog, skipStepOrQuest, togglePin } from "./completionTab";
 import type { StepType } from "../route/format";
 import {
-  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, onClick, onRowClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_WIDTH,
+  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, GLYPH, onClick, onRowClick, onWindowSize, paint, PAD, SIZE, spanWindow, text, UI_FEATURE,
   type Bar, type Button, type Checkbox, type IconKind, type KindIcon, type SectionHeader,
 } from "./theme";
 import { formatCount } from "./viewModel";
@@ -24,10 +24,9 @@ export interface QuestDeps {
   openCompletion(): void;
 }
 
-const INNER = WINDOW_WIDTH - 2 * PAD;
+const MARGIN = 2 * PAD;
 const NEXT_SLOTS = 3;
 const DUNGEON_COLUMNS = 2;
-const DUNGEON_COLUMN = INNER / DUNGEON_COLUMNS;
 const ICON_ROOM = 22;
 const SKIP_ROOM = 46;
 const DISTANCE_ROOM = 50;
@@ -38,6 +37,7 @@ const BANNER_Y = -4;
 const CURRENT_Y = -24;
 const CURRENT_ROW_Y = -46;
 const PROGRESS_Y = -64;
+const PROGRESS_X = PAD + ICON_ROOM + 44;
 const NEXT_Y = -82;
 const NEXT_ROW_Y = -104;
 const NEXT_PITCH = 18;
@@ -171,9 +171,9 @@ export function createQuestTab(deps: QuestDeps): TabView {
 
   const renderDungeons = (parent: WowFrame): void => {
     const toggle = CreateFrame("Button", "MinMaxQuestSectionDungeons", parent);
-    toggle.SetSize(INNER, HEADER);
+    spanWindow(toggle, MARGIN, HEADER);
     toggle.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, DUNGEONS_Y);
-    dungeonsHeader = createSectionHeader(toggle, INNER);
+    dungeonsHeader = createSectionHeader(toggle, MARGIN);
     dungeonsHeader.frame.SetPoint("TOPLEFT", toggle, "TOPLEFT", 0, 0);
     onClick(toggle, () => {
       dungeonsOpen = !dungeonsOpen;
@@ -181,7 +181,11 @@ export function createQuestTab(deps: QuestDeps): TabView {
     });
     follower.returnDungeons().forEach((areaId, i) => {
       const box = checkbox(parent, `MinMaxQuestDungeon${areaId}`, deps.areaName(areaId) ?? `#${areaId}`, () => toggleDungeon(areaId));
-      box.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + (i % DUNGEON_COLUMNS) * DUNGEON_COLUMN, DUNGEONS_BODY_Y - Math.floor(i / DUNGEON_COLUMNS) * LINE);
+      onWindowSize((width) => {
+        const x = PAD + (i % DUNGEON_COLUMNS) * ((width - MARGIN) / DUNGEON_COLUMNS);
+        box.frame.ClearAllPoints();
+        box.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", x, DUNGEONS_BODY_Y - Math.floor(i / DUNGEON_COLUMNS) * LINE);
+      });
       dungeonBoxes.set(areaId, box);
     });
   };
@@ -190,7 +194,7 @@ export function createQuestTab(deps: QuestDeps): TabView {
   const renderRoute = (parent: WowFrame): void => {
     message = text(parent, SIZE.body, COLOR.sub);
     message.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -30);
-    message.SetWidth(INNER);
+    spanWindow(message, MARGIN);
     message.SetWordWrap(true);
     openCompletion = button(parent, "MinMaxQuestOpenCompletion", t("openCompletion"), () => deps.openCompletion());
     openCompletion.setPrimary(true);
@@ -198,7 +202,7 @@ export function createQuestTab(deps: QuestDeps): TabView {
 
     banner = text(parent, SIZE.small, COLOR.accent);
     banner.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, BANNER_Y - 3);
-    banner.SetWidth(INNER - 60);
+    spanWindow(banner, MARGIN + 60);
     resync = button(parent, "MinMaxQuestResync", t("resync"), () => {
       follower.resync();
       deps.refreshTargets();
@@ -207,16 +211,16 @@ export function createQuestTab(deps: QuestDeps): TabView {
     resync.setPrimary(true);
     resync.frame.SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, BANNER_Y);
 
-    const currentHeader = createSectionHeader(parent, INNER);
+    const currentHeader = createSectionHeader(parent, MARGIN);
     currentHeader.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, CURRENT_Y);
     currentHeader.set(t("currentStep"), "");
     currentIcon = createKindIcon(parent);
     currentIcon.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, CURRENT_ROW_Y);
     currentText = text(parent, SIZE.body, COLOR.text);
     currentText.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + ICON_ROOM, CURRENT_ROW_Y - 2);
-    currentText.SetWidth(INNER - ICON_ROOM - SKIP_ROOM);
+    spanWindow(currentText, MARGIN + ICON_ROOM + SKIP_ROOM);
     const currentHit = CreateFrame("Button", "MinMaxQuestCurrentRow", parent);
-    currentHit.SetSize(INNER - SKIP_ROOM, LINE);
+    spanWindow(currentHit, MARGIN + SKIP_ROOM, LINE);
     currentHit.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, CURRENT_ROW_Y);
     onRowClick(
       currentHit,
@@ -239,9 +243,11 @@ export function createQuestTab(deps: QuestDeps): TabView {
     progressText = text(parent, SIZE.small, COLOR.accent);
     progressText.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + ICON_ROOM, PROGRESS_Y);
     progressText.SetWidth(40);
-    progressBar = bar(parent, INNER - ICON_ROOM - 44, PAD + ICON_ROOM + 44, PROGRESS_Y - 4);
+    const progress = bar(parent, 0, PROGRESS_X, PROGRESS_Y - 4);
+    onWindowSize((width) => progress.place(width - PROGRESS_X - PAD, PROGRESS_X));
+    progressBar = progress;
 
-    nextHeader = createSectionHeader(parent, INNER);
+    nextHeader = createSectionHeader(parent, MARGIN);
     nextHeader.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, NEXT_Y);
     nextRows = [];
     for (let i = 0; i < NEXT_SLOTS; i++) {
@@ -250,9 +256,9 @@ export function createQuestTab(deps: QuestDeps): TabView {
       icon.frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y);
       const line = text(parent, SIZE.small, COLOR.nextText);
       line.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + ICON_ROOM, y - 2);
-      line.SetWidth(INNER - ICON_ROOM - DISTANCE_ROOM);
+      spanWindow(line, MARGIN + ICON_ROOM + DISTANCE_ROOM);
       const hit = CreateFrame("Button", `MinMaxQuestNextRow${i + 1}`, parent);
-      hit.SetSize(INNER, NEXT_PITCH);
+      spanWindow(hit, MARGIN, NEXT_PITCH);
       hit.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y);
       // TSTL shares the loop variable between closures: keep this slot's own copy.
       const slot = i;

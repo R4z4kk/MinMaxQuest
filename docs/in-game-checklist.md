@@ -8,7 +8,7 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 - [ ] QuestieDB désactivé : WoW refuse de charger MinMaxQuest (dépendance) — normal.
 
 ## Fenêtre
-- [ ] `/mmq` affiche/cache ensemble la fenêtre, la flèche et le bouton d'objet ; onglets Quête | Accès | Complétion, taille fixe 320 × 480 ; position et onglet gardés après `/reload`.
+- [ ] `/mmq` affiche/cache ensemble la fenêtre, la flèche et le bouton d'objet ; onglets Quête | Accès | Complétion ; position et onglet gardés après `/reload`.
 - [ ] Rendu : accent doré, Arial Narrow et Friz Quadrata ; les petits symboles (✓, », ×, flèche ▾) s'affichent (pas de carrés). Vérifier aussi le tiret « — » quand une cible est injoignable.
 - [ ] Bouton œil (à gauche de l'engrenage) : cache fenêtre, flèche, bouton d'objet, repères carte/minicarte et vol auto ; état gardé après `/reload` ; `/mmq` fait tout revenir ; un repère posé à la main n'est pas effacé ; l'icône s'affiche (pas de carré vide).
 - [ ] Textes en français sur client frFR (accents corrects : « À rendre », « Étape en cours »).
@@ -27,13 +27,16 @@ Prérequis : `npm test` (construit `build/MinMaxQuest.lua`), puis lancer WoW For
 - [ ] Titre « MinMaxQuest » et en-têtes de section en Friz Quadrata, avec compteur.
 - [ ] Toutes les icônes de type visibles (« ! », « ? », tuer, collecter, vol, pierre de foyer, coche, « » ») : aucun carré vert.
 - [ ] Onglets principaux avec soulignement doré.
-- [ ] Fenêtre en 320 × 480 sur chaque onglet, en frFR comme en enUS.
+- [ ] Fenêtre en 320 × 480 par défaut, même taille sur chaque onglet, en frFR comme en enUS.
 - [ ] Complétion : sections À rendre / Objectifs / À prendre (vides cachées), ligne de la cible surlignée ; toute la liste défile à la molette, sans « +N autres ».
 - [ ] Accès : sections repliables avec fait / total, icône d'entrée (fait, en cours, intact), niveau à droite ou barre dorée quand commencée.
 - [ ] Quête : sections « Étape en cours » et « Ensuite » avec icônes, Donjons repliable.
 - [ ] Œil argent à côté du rouage, même taille et même rendu ; le rouage ouvre / ferme Réglages à gauche de la fenêtre (× et Échap ferment aussi).
 - [ ] Réglages : sections Itinéraire / Navigation / Affichage à gauche, réglages à droite ; chaque réglage s'applique tout de suite.
-- [ ] Poignée en bas à droite (fenêtre et Réglages) : zoome de 80 à 150 %, le coin haut gauche ne bouge pas ; Taille 90-150 % pareil ; gardé après /reload.
+- [ ] Poignée en bas à droite de la fenêtre : vers le haut, seule la hauteur baisse et la liste montre moins de quêtes ; en diagonale, largeur et hauteur suivent la souris ; le texte garde sa taille, le coin haut gauche ne bouge pas ; gardé après `/reload`.
+- [ ] Au plus petit (260 × 280) et au plus grand (640 × 800), sur les trois onglets : rien ne se chevauche ni ne dépasse ; la molette va jusqu'à la dernière quête.
+- [ ] Redimensionner en combat, après avoir survolé une ligne de quête et un bouton de recherche de groupe : aucune erreur d'action bloquée.
+- [ ] Taille 80 à 150 % (Réglages › Affichage) : zoome fenêtre et Réglages, le coin haut gauche ne bouge pas ; gardé après `/reload`.
 - [ ] Fenêtres annexes (sélecteur de zone, confirmation de saut, bandeau de version) dans le même style.
 
 ## Complétion

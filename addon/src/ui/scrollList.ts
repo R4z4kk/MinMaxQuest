@@ -1,10 +1,11 @@
 import { guard } from "../core/report";
 import { surface } from "./skin";
-import { COLOR, fill, UI_FEATURE, WINDOW_WIDTH } from "./theme";
+import { COLOR, fill, onWindowSize, spanWindow, UI_FEATURE, windowWidth } from "./theme";
+import { CONTENT_TOP } from "./window";
 
 export const ROW = 20;
 // The scroll thumb's column, right of the rows.
-export const ROW_WIDTH = WINDOW_WIDTH - 6;
+export const THUMB_ROOM = 6;
 const SURFACE_INSET = 6;
 // Left above a section header, between two blocks.
 const BLOCK_GAP = 3;
@@ -15,7 +16,6 @@ const MAX_SECTIONS = 3;
 
 export interface ScrollList {
   frame: WowFrame;
-  slots: number;
   wheel(frame: WowFrame): void;
   // headers: line index of each section header, in order.
   show(count: number, headers: number[]): void;
@@ -36,13 +36,15 @@ export function headerLines<T>(lines: T[], isHeader: (line: T) => boolean): numb
   return out;
 }
 
-// A fixed pool of rows over a longer list; bind fills one row slot with a line index, possibly past the end.
-export function createScrollList(
-  parent: WowFrame, name: string, y: number, height: number, bind: (slot: number, line: number) => void,
+// A pool of rows over a longer list, as many as fit between y and bottom px above the window's edge.
+// bind fills a row with a line index, possibly past the end.
+export function createScrollList<R>(
+  parent: WowFrame, name: string, y: number, bottom: number,
+  createRow: (list: ScrollList, slot: number) => R, bind: (row: R, line: number) => void,
 ): ScrollList {
-  const slots = Math.floor(height / ROW);
+  const rows: R[] = [];
+  let slots = 0;
   const frame = CreateFrame("Frame", name, parent);
-  frame.SetSize(WINDOW_WIDTH, slots * ROW);
   frame.SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y);
   const blocks: WowTexture[] = [];
   for (let i = 0; i < MAX_SECTIONS; i++) blocks.push(surface(frame, "block"));
@@ -56,7 +58,8 @@ export function createScrollList(
 
   const draw = (): void => {
     offset = Math.max(0, Math.min(offset, count - slots));
-    for (let slot = 0; slot < slots; slot++) bind(slot, offset + slot);
+    // Rows below a shortened window are bound past the end, which hides them.
+    rows.forEach((row, slot) => bind(row, slot < slots ? offset + slot : count));
     blocks.forEach((block, i) => {
       const start = (headers[i] ?? count) - offset;
       const from = Math.max(start, 0);
@@ -68,7 +71,7 @@ export function createScrollList(
       const gap = start < 0 ? 0 : BLOCK_GAP;
       block.ClearAllPoints();
       block.SetPoint("TOPLEFT", frame, "TOPLEFT", SURFACE_INSET, -from * ROW - gap);
-      block.SetSize(WINDOW_WIDTH - 2 * SURFACE_INSET, (to - from) * ROW - gap);
+      block.SetSize(windowWidth() - 2 * SURFACE_INSET, (to - from) * ROW - gap);
       block.Show();
     });
     if (count <= slots) {
@@ -93,9 +96,8 @@ export function createScrollList(
   };
   wheel(frame);
 
-  return {
+  const list: ScrollList = {
     frame,
-    slots,
     wheel: (target) => wheel(target),
     show(lines, starts) {
       count = lines;
@@ -106,11 +108,18 @@ export function createScrollList(
       offset = 0;
     },
   };
+  onWindowSize((width, height) => {
+    slots = Math.floor((height - CONTENT_TOP + y - bottom) / ROW);
+    frame.SetSize(width, slots * ROW);
+    while (rows.length < slots) rows.push(createRow(list, rows.length));
+    draw();
+  });
+  return list;
 }
 
 export function createListRow(list: ScrollList, name: string, slot: number): ListRow {
   const frame = CreateFrame("Button", name, list.frame);
-  frame.SetSize(ROW_WIDTH, ROW);
+  spanWindow(frame, THUMB_ROOM, ROW);
   frame.SetPoint("TOPLEFT", list.frame, "TOPLEFT", 0, -slot * ROW);
   const active = surface(frame, "active", { dx: SURFACE_INSET, dy: 1 });
   const hover = surface(frame, "hover", { layer: "HIGHLIGHT", dx: SURFACE_INSET, dy: 1 });

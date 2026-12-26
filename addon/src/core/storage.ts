@@ -7,8 +7,11 @@ export const FEATURES = { questMode: false };
 export interface AccountDb {
   version: 1;
   locale: LanguageSetting;
-  // Window size in percent, shared by the main window and the settings panel.
+  // Zoom in percent, shared by the main window and the settings panel.
   scale: number;
+  // Main window size before the zoom.
+  width: number;
+  height: number;
   // Panel background opacity in percent.
   opacity: number;
   style: PanelStyle;
@@ -46,14 +49,18 @@ export interface CharDb {
   usedSpots: { [key: string]: { continent: number; x: number; y: number }[] };
 }
 
-export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, opacity: 75, style: "night", fontSize: 100 };
-export const SCALES = [90, 100, 115, 130, 150];
+export const ACCOUNT_DEFAULTS: AccountDb = { version: 1, locale: "auto", scale: 100, width: 320, height: 480, opacity: 75, style: "night", fontSize: 100 };
+export const SCALES = [80, 90, 100, 115, 130, 150];
 // 94, the former default, is left out on purpose: a stored 94 falls back to the new default.
 export const OPACITIES = [45, 60, 75, 85, 100];
 // Above 120 % the text no longer fits the fixed row heights.
 export const FONT_SIZES = [90, 100, 110, 120];
 export const MIN_SCALE = 80;
 export const MAX_SCALE = 150;
+export const MIN_WIDTH = 260;
+export const MAX_WIDTH = 640;
+export const MIN_HEIGHT = 280;
+export const MAX_HEIGHT = 800;
 
 export const CHAR_DEFAULTS: CharDb = {
   version: 1,
@@ -141,6 +148,10 @@ function isIndexList(value: unknown): boolean {
   return true;
 }
 
+function isBetween(value: number, min: number, max: number): boolean {
+  return Math.floor(value) === value && value >= min && value <= max;
+}
+
 export function loadCharDb(saved: unknown): CharDb {
   const db = withDefaults(saved, CHAR_DEFAULTS, CHAR_SHAPES);
   if (db.tab !== "quest" && db.tab !== "access" && db.tab !== "completion" && db.tab !== "group") db.tab = CHAR_DEFAULTS.tab;
@@ -162,7 +173,9 @@ export function loadCharDb(saved: unknown): CharDb {
 export function loadAccountDb(saved: unknown): AccountDb {
   const db = withDefaults(saved, ACCOUNT_DEFAULTS);
   if (db.locale !== "auto" && db.locale !== "enUS" && db.locale !== "frFR") db.locale = ACCOUNT_DEFAULTS.locale;
-  if (Math.floor(db.scale) !== db.scale || db.scale < MIN_SCALE || db.scale > MAX_SCALE) db.scale = ACCOUNT_DEFAULTS.scale;
+  if (!isBetween(db.scale, MIN_SCALE, MAX_SCALE)) db.scale = ACCOUNT_DEFAULTS.scale;
+  if (!isBetween(db.width, MIN_WIDTH, MAX_WIDTH)) db.width = ACCOUNT_DEFAULTS.width;
+  if (!isBetween(db.height, MIN_HEIGHT, MAX_HEIGHT)) db.height = ACCOUNT_DEFAULTS.height;
   if (!OPACITIES.includes(db.opacity)) db.opacity = ACCOUNT_DEFAULTS.opacity;
   if (db.style !== "night" && db.style !== "layers") db.style = ACCOUNT_DEFAULTS.style;
   if (!FONT_SIZES.includes(db.fontSize)) db.fontSize = ACCOUNT_DEFAULTS.fontSize;

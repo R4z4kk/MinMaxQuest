@@ -1,4 +1,5 @@
 import { guard } from "../core/report";
+import { ACCOUNT_DEFAULTS } from "../core/storage";
 import { coverRow } from "../questlog/questLogButton";
 import { border, outline, surface } from "./skin";
 
@@ -29,8 +30,6 @@ export const COLOR = {
 export const FONT = "Fonts\\ARIALN.TTF";
 export const FONT_TITLE = "Fonts\\FRIZQT__.TTF";
 export const SIZE = { body: 12, small: 11, label: 10, title: 16, section: 13 };
-export const WINDOW_WIDTH = 320;
-export const WINDOW_HEIGHT = 480;
 export const PAD = 10;
 export const UI_FEATURE = "window";
 // ARIALN lacks most symbol glyphs: textures or Latin-1 characters only.
@@ -129,6 +128,36 @@ export function fader(frame: WowFrame): Fader {
       fadeOut?.Play();
     },
   };
+}
+
+type Layout = (width: number, height: number) => void;
+
+const layouts: Layout[] = [];
+let width = ACCOUNT_DEFAULTS.width;
+let height = ACCOUNT_DEFAULTS.height;
+
+export function windowWidth(): number {
+  return width;
+}
+
+// Runs the layout now and each time the window size changes.
+export function onWindowSize(layout: Layout): void {
+  layouts.push(layout);
+  layout(width, height);
+}
+
+export function setWindowSize(nextWidth: number, nextHeight: number): void {
+  width = nextWidth;
+  height = nextHeight;
+  for (const layout of layouts) layout(width, height);
+}
+
+// Keeps a region margin px narrower than the window.
+export function spanWindow(region: WowRegion, margin: number, fixedHeight: number | null = null): void {
+  onWindowSize((full) => {
+    if (fixedHeight == null) region.SetWidth(full - margin);
+    else region.SetSize(full - margin, fixedHeight);
+  });
 }
 
 interface ScaledText {
@@ -233,17 +262,25 @@ export function button(parent: WowFrame, name: string | null, value: string, han
 export interface Bar {
   setFraction(fraction: number): void;
   setShown(on: boolean): void;
+  place(width: number, x: number): void;
 }
 
 export function bar(parent: WowFrame, width: number, x: number, y: number): Bar {
   const track = parent.CreateTexture(null, "ARTWORK");
   fill(track, COLOR.track);
-  track.SetSize(width, BAR_HEIGHT);
-  track.SetPoint("TOPLEFT", parent, "TOPLEFT", x, y);
   const filled = parent.CreateTexture(null, "OVERLAY");
   fill(filled, COLOR.accent);
   filled.SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0);
-  return {
+  let full = width;
+  let part = 0;
+  const api: Bar = {
+    place(nextWidth, nextX) {
+      full = nextWidth;
+      track.SetSize(full, BAR_HEIGHT);
+      track.ClearAllPoints();
+      track.SetPoint("TOPLEFT", parent, "TOPLEFT", nextX, y);
+      if (part > 0) filled.SetSize(full * part, BAR_HEIGHT);
+    },
     setShown(on) {
       if (on) track.Show();
       else {
@@ -252,15 +289,17 @@ export function bar(parent: WowFrame, width: number, x: number, y: number): Bar 
       }
     },
     setFraction(fraction) {
-      const clamped = Math.min(1, Math.max(0, fraction));
-      if (clamped <= 0) {
+      part = Math.min(1, Math.max(0, fraction));
+      if (part <= 0) {
         filled.Hide();
         return;
       }
-      filled.SetSize(width * clamped, BAR_HEIGHT);
+      filled.SetSize(full * part, BAR_HEIGHT);
       filled.Show();
     },
   };
+  api.place(width, x);
+  return api;
 }
 
 export interface Checkbox {
@@ -350,9 +389,10 @@ export interface SectionHeader {
   set(label: string, count: string): void;
 }
 
-export function createSectionHeader(parent: WowFrame, width: number): SectionHeader {
+// margin: how much narrower than the window the header is.
+export function createSectionHeader(parent: WowFrame, margin: number): SectionHeader {
   const frame = CreateFrame("Frame", null, parent);
-  frame.SetSize(width, HEADER_HEIGHT);
+  spanWindow(frame, margin, HEADER_HEIGHT);
   const caption = text(frame, SIZE.section, COLOR.title, "LEFT", FONT_TITLE);
   caption.SetPoint("LEFT", frame, "LEFT", 0, 0);
   const total = text(frame, SIZE.small, COLOR.sub);

@@ -25,8 +25,9 @@
 
 ### Window
 - A single window with three tabs: **Access**, **Completion** and **Group**. It opens on Completion, in Proximity mode.
-- 320 × 480 on every tab at 100 %. Drag the grip at the bottom-right corner (of the window or of the Settings panel), or pick a **Size** in Settings › Display (90, 100, 115, 130 or 150 %), to zoom the whole window, text included, from 80 to 150 %. The size is saved account-wide and the window's top-left corner stays in place.
-- **Text size** in Settings › Display (90, 100, 110 or 120 %, 100 % by default, saved account-wide) resizes the text of the window, the Settings panel and the dialogs live, on top of the size, without changing the window's dimensions.
+- **Free width and height:** drag the grip at the bottom-right corner, up or down to change the height only, sideways or diagonally to change the width too, from 260 × 280 to 640 × 800 (320 × 480 by default). The text keeps its size: a shorter window shows fewer quests and the rest scrolls with the mouse wheel; a narrower one cuts long names. The same size is used on every tab and saved account-wide, and the window's top-left corner stays in place.
+- **Size** in Settings › Display (80, 90, 100, 115, 130 or 150 %, 100 % by default, saved account-wide) zooms the whole window and the Settings panel, text included.
+- **Text size** in Settings › Display (90, 100, 110 or 120 %, 100 % by default, saved account-wide) resizes the text of the window, the Settings panel and the dialogs live, on top of the zoom, without changing the window's dimensions.
 - The window and the last opened tab are remembered across sessions.
 - **Gear button** (top right): opens the **Settings** panel beside the window, sections on the left and their settings on the right. Click the gear again, the ×, or press Escape to close it.
   - **Route:** include elites, include dungeons, show grey quests, max quest level (off, -1, -2, -3).

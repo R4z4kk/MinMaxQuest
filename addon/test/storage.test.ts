@@ -144,6 +144,12 @@ describe("loadAccountDb", () => {
     expect(loadAccountDb({ locale: "deDE" }).locale).toBe("auto");
     expect(loadAccountDb({ locale: 3 }).locale).toBe("auto");
   });
+  it("keeps a width from 260 to 640 and a height from 280 to 800, and repairs any other", () => {
+    const size = (saved: unknown) => [loadAccountDb(saved).width, loadAccountDb(saved).height];
+    expect(size(null)).toEqual([320, 480]);
+    for (const [width, height] of [[260, 280], [640, 800], [401, 333]]) expect(size({ width, height })).toEqual([width, height]);
+    for (const [width, height] of [[259, 279], [641, 801], [300.5, 400.5], ["x", "x"]]) expect(size({ width, height })).toEqual([320, 480]);
+  });
   it("keeps a window size from 80 to 150 % and repairs any other", () => {
     expect(loadAccountDb(null).scale).toBe(100);
     for (const scale of [80, 115, 150]) expect(loadAccountDb({ scale }).scale).toBe(scale);

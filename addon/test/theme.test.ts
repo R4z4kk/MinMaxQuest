@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { button, checkbox, COLOR, createKindIcon, createSectionHeader, fader, FADE_IN_SEC, FADE_OUT_SEC, FONT, FONT_TITLE, setTextScale, SIZE, text, WINDOW_HEIGHT, WINDOW_WIDTH, type IconKind } from "../src/ui/theme";
+import { button, checkbox, COLOR, createKindIcon, createSectionHeader, fader, FADE_IN_SEC, FADE_OUT_SEC, FONT, FONT_TITLE, setTextScale, SIZE, text, type IconKind } from "../src/ui/theme";
 
 interface Fake {
   name: string;
@@ -56,9 +56,9 @@ const ICONS: [IconKind, string][] = [
   ["done", "Interface\\RAIDFRAME\\ReadyCheck-Ready"],
 ];
 
-it("exposes the window constants", () => {
+it("exposes the title font and sizes", () => {
   expect(FONT_TITLE).toBe("Fonts\\FRIZQT__.TTF");
-  expect([SIZE.title, SIZE.section, WINDOW_WIDTH, WINDOW_HEIGHT]).toEqual([16, 13, 320, 480]);
+  expect([SIZE.title, SIZE.section]).toEqual([16, 13]);
 });
 
 it("builds a 16 px kind icon, or a bigger one on request, without a box", () => {
@@ -118,7 +118,7 @@ it("shows neither glyph nor text for empty", () => {
 });
 
 it("draws a section header with its count and no rule", () => {
-  const header = createSectionHeader(new Proxy({}, {}) as WowFrame, 300);
+  const header = createSectionHeader(new Proxy({}, {}) as WowFrame, 20);
   expect(header.frame).toBeDefined();
   header.set("KEYS", "3/5");
   expect(log).toContain("font|SetText|KEYS");

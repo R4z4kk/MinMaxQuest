@@ -551,6 +551,7 @@ it("locks the arrow from the settings checkbox and from the slash commands", asy
 });
 
 const SETTINGS_PANEL = "MinMaxQuestSettings";
+const PANEL_WIDTH = 340;
 const PANEL_HEIGHT = 270;
 const PANEL_FOOTER = 22;
 const SIDEBAR = 96;
@@ -680,7 +681,7 @@ for (const locale of ["enUS", "frFR"] as const) {
       const calls = await s.calls();
       const lastCall = (prefix: string) => calls.filter((c) => c.startsWith(prefix)).pop()?.split("|") ?? [];
       const inside = (what: string, x: number, y: number, width: number, height: number) => {
-        expect([what, x >= SIDEBAR && x + width <= 320]).toEqual([what, true]);
+        expect([what, x >= SIDEBAR && x + width <= PANEL_WIDTH]).toEqual([what, true]);
         expect([what, -y + height <= PANEL_HEIGHT - PANEL_FOOTER]).toEqual([what, true]);
       };
       for (const setting of SETTINGS) {
@@ -826,30 +827,149 @@ it("fades the window out before hiding it and reopens it while it fades", async 
   }
 });
 
-it("resizes the window with its grip and the settings panel grip, from 80 to 150 %", async () => {
-  const s = await ui(`cursor = { 500, 500 }
+const CURSOR = `cursor = { 500, 500 }
 GetCursorPosition = function() return cursor[1], cursor[2] end
-UIParent.GetEffectiveScale = function() return 1 end`);
-  const scale = () => s.run("return MinMaxQuestDB.scale");
-  const drag = async (grip: string, x: number, y: number) => {
-    await s.run(`cursor = { 500, 500 }; scripts["${grip}.OnMouseDown"](nil, "LeftButton")`);
-    await s.run(`cursor = { ${x}, ${y} }; scripts["${grip}.OnUpdate"](nil, 0.01)`);
-    await s.run(`scripts["${grip}.OnMouseUp"](nil, "LeftButton")`);
-    expect(await s.run(`return scripts["${grip}.OnUpdate"] == nil`)).toBe(true);
+UIParent.GetEffectiveScale = function() return 1 end`;
+
+async function sizable(setup = "") {
+  const s = await ui(`${CURSOR}\n${setup}`);
+  // Drags the grip from (500, 500): x grows to the right, y grows upwards.
+  const drag = async (x: number, y: number) => {
+    await s.run(`cursor = { 500, 500 }; scripts["MinMaxQuestWindowGrip.OnMouseDown"](nil, "LeftButton")`);
+    await s.run(`cursor = { ${x}, ${y} }; scripts["MinMaxQuestWindowGrip.OnUpdate"](nil, 0.01)`);
+    await s.run(`scripts["MinMaxQuestWindowGrip.OnMouseUp"](nil, "LeftButton")`);
+    expect(await s.run(`return scripts["MinMaxQuestWindowGrip.OnUpdate"] == nil`)).toBe(true);
   };
+  const size = async () => ((await s.last("MinMaxQuestWindow|SetSize|")) ?? "").split("|").slice(2).map(Number);
+  const stored = () => s.run("return { MinMaxQuestDB.width, MinMaxQuestDB.height }");
+  // Completion rows on screen, header rows included.
+  const rows = () =>
+    s.run(`local n = 0 for _, r in ipairs(layout) do if string.match(r.name, "^MinMaxQuestCompletionLine%d+$") and r.shown then n = n + 1 end end return n`);
+  return { ...s, drag, size, stored, rows };
+}
+
+it("changes only the height when the grip is dragged straight up, without touching the text", async () => {
+  const s = await sizable(LONG_LIST);
   try {
     await s.cmd("");
-    await drag("MinMaxQuestWindowGrip", 532, 468);
-    expect(await scale()).toBe(110);
-    expect(await s.last("MinMaxQuestWindow|SetScale|")).toBe("MinMaxQuestWindow|SetScale|1.1");
-    await drag("MinMaxQuestWindowGrip", 3000, -3000);
-    expect(await scale()).toBe(150);
-    await drag("MinMaxQuestWindowGrip", 0, 1000);
-    expect(await scale()).toBe(80);
-    await s.click("MinMaxQuestGear");
-    await drag("MinMaxQuestSettingsGrip", 532, 468);
-    expect(await scale()).toBe(90);
+    await s.click("MinMaxQuestTabcompletion");
+    expect(await s.rows()).toBe(13);
+    await s.clearCalls();
+    // A few pixels of sideways wobble are ignored.
+    await s.drag(505, 600);
+    expect(await s.size()).toEqual([320, 380]);
+    expect(await s.stored()).toEqual([320, 380]);
+    expect(await s.rows()).toBe(8);
+    const calls = await s.calls();
+    expect(calls.filter((c) => /\|SetScale\||\|SetFont\|/.test(c))).toEqual([]);
+    expect(await s.run("return MinMaxQuestDB.scale")).toBe(100);
     expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("changes the width and the height when the grip is dragged diagonally, both ways", async () => {
+  const s = await sizable();
+  try {
+    await s.cmd("");
+    await s.drag(600, 450);
+    expect(await s.size()).toEqual([420, 530]);
+    await s.drag(430, 620);
+    expect(await s.size()).toEqual([350, 410]);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("keeps the window between its smallest and largest size", async () => {
+  const s = await sizable();
+  try {
+    await s.cmd("");
+    await s.drag(3000, -3000);
+    expect(await s.size()).toEqual([640, 800]);
+    await s.drag(-3000, 3000);
+    expect(await s.size()).toEqual([260, 280]);
+  } finally {
+    s.close();
+  }
+});
+
+it("follows the cursor at any zoom", async () => {
+  const s = await sizable("MinMaxQuestDB = { scale = 150 }");
+  try {
+    await s.cmd("");
+    await s.drag(650, 350);
+    expect(await s.size()).toEqual([420, 580]);
+  } finally {
+    s.close();
+  }
+});
+
+it("keeps the top-left corner in place while the grip is dragged", async () => {
+  const s = await sizable();
+  try {
+    await s.cmd("");
+    await s.drag(600, 400);
+    const point = ((await s.last("MinMaxQuestWindow|SetPoint|")) ?? "").split("|");
+    expect([point[2], point[4], point[5], point[6]]).toEqual(["TOPLEFT", "BOTTOMLEFT", "100", "700"]);
+    expect(await s.run("local w = MinMaxQuestCharDB.window; return { w.x, w.y }")).toEqual([100, 700]);
+  } finally {
+    s.close();
+  }
+});
+
+it("adds list rows when the window grows, and scrolls to the last quest once it is small", async () => {
+  const s = await sizable(LONG_LIST);
+  const bottom = (n: number) =>
+    s.run(`for _, r in ipairs(layout) do if r.name == "font" and r.parent == "MinMaxQuestCompletionLine${n}" and string.match(r.text, "^Q%d+$") then return r.text end end`);
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestTabcompletion");
+    await s.drag(500, 200);
+    expect(await s.rows()).toBe(28);
+    const created = await s.run("return created");
+    await s.drag(500, 1000);
+    expect(await s.rows()).toBe(3);
+    expect(await s.run("return created")).toBe(created);
+    for (let i = 0; i < 30; i++) await s.run(`scripts["MinMaxQuestCompletionLine1.OnMouseWheel"](nil, -1)`);
+    const last = await bottom(3);
+    expect(last).toMatch(/^Q\d+$/);
+    await s.run(`scripts["MinMaxQuestCompletionLine1.OnMouseWheel"](nil, -1)`);
+    expect(await bottom(3)).toBe(last);
+    expect(await s.rows()).toBe(3);
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("opens at the stored size on every tab", async () => {
+  const s = await ui("MinMaxQuestDB = { width = 400, height = 300 }");
+  try {
+    await s.cmd("");
+    for (const tab of ["completion", "access", "group", "quest"]) {
+      await s.click(`MinMaxQuestTab${tab}`);
+      expect(await s.last("MinMaxQuestWindow|SetSize")).toBe("MinMaxQuestWindow|SetSize|400|300");
+    }
+    expect(await s.last("MinMaxQuestTabaccess|SetSize")).toMatch(/\|100(\.0)?\|24$/);
+    expect(await s.last("MinMaxQuestAccessRow1|SetSize")).toBe("MinMaxQuestAccessRow1|SetSize|394|20");
+    expect(await s.last("MinMaxQuestGroupRow1|SetSize")).toBe("MinMaxQuestGroupRow1|SetSize|394|20");
+    expect(await s.printed()).toBe("");
+  } finally {
+    s.close();
+  }
+});
+
+it("leaves the zoom to the Size setting: no grip on the settings panel", async () => {
+  const s = await ui();
+  try {
+    await s.cmd("");
+    await s.click("MinMaxQuestGear");
+    expect(await s.run(`return scripts["MinMaxQuestSettingsGrip.OnMouseDown"] == nil`)).toBe(true);
+    await s.click("MinMaxQuestScale80");
+    expect(await s.run("return MinMaxQuestDB.scale")).toBe(80);
   } finally {
     s.close();
   }
@@ -1399,7 +1519,7 @@ for (const locale of ["enUS", "frFR"] as const) {
   });
 }
 
-// Reads every named box of the card and the footer back as [left, right] inside its 300 / 308 px parent.
+// Reads every named box of the card and the footer back as [left, right] inside its parent, WIDTH px wide.
 const LAYOUT_LUA = `
 local byRec = {}
 for _, r in ipairs(layout) do byRec[r.name] = r end
@@ -1421,34 +1541,35 @@ local function add(rec, width, parentWidth)
   out[#out + 1] = r
 end
 if PART == "card" then
-  add(byRec.MinMaxQuestCompletionSkip, nil, 300)
-  add(byRec.MinMaxQuestCompletionUnpin, nil, 300)
-  out[#out + 1] = 46
-  out[#out + 1] = 146
+  add(byRec.MinMaxQuestCompletionSkip, nil, WIDTH)
+  add(byRec.MinMaxQuestCompletionUnpin, nil, WIDTH)
+  for _, r in ipairs(layout) do
+    if r.name == "texture" and r.parent == "MinMaxQuestCurrentCard" and r.height == 4 then add(r, nil, WIDTH) break end
+  end
 else
   local fonts = {}
   for _, r in ipairs(layout) do if r.name == "font" and r.parent == "MinMaxQuestCompletionFooter" then fonts[#fonts + 1] = r end end
-  add(byRec.MinMaxQuestCompletionZone, nil, 308)
-  add(byRec.MinMaxQuestFilterGrey, nil, 308)
-  add(byRec.MinMaxQuestFilterElite, nil, 308)
-  add(fonts[1], nil, 308)
-  add(fonts[2], textWidth(fonts[2].text), 308)
+  add(byRec.MinMaxQuestCompletionZone, nil, WIDTH)
+  add(byRec.MinMaxQuestFilterGrey, nil, WIDTH)
+  add(byRec.MinMaxQuestFilterElite, nil, WIDTH)
+  add(fonts[1], nil, WIDTH)
+  add(fonts[2], textWidth(fonts[2].text), WIDTH)
 end
 return out
 `;
 
 for (const locale of ["enUS", "frFR"] as const) {
-  for (const mode of ["proximity", "zone", "log"] as const) {
-    it(`keeps the card buttons and the footer apart with a long zone name (${locale}, ${mode})`, async () => {
+  for (const [mode, window] of (["proximity", "zone", "log"] as const).flatMap((mode) => [260, 320, 640].map((window) => [mode, window] as const))) {
+    it(`keeps the card buttons and the footer apart with a long zone name (${locale}, ${mode}, ${window} px)`, async () => {
       const s = await ui(`CHAR_WIDTH = 6; ${KILL_IN_LOG}
         C_Map.GetAreaInfo = function() return "Contreforts de Hautebrande" end
-        MinMaxQuestDB = { locale = "${locale}" }
+        MinMaxQuestDB = { locale = "${locale}", width = ${window} }
         MinMaxQuestCharDB = { pinnedQuestId = 100, completion = { mode = "${mode}", zoneAreaId = 12 } }`);
       try {
         await s.cmd("");
         await s.click("MinMaxQuestTabcompletion");
-        for (const [part, width, count] of [["card", 300, 3], ["footer", 308, mode === "log" ? 2 : 4]] as const) {
-          const flat = (await s.run(`PART = "${part}"\n${LAYOUT_LUA}`)) as number[];
+        for (const [part, width, count] of [["card", window - 20, 3], ["footer", window - 12, mode === "log" ? 2 : 4]] as const) {
+          const flat = (await s.run(`PART = "${part}"\nWIDTH = ${width}\n${LAYOUT_LUA}`)) as number[];
           const boxes = Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]]).sort((a, b) => a[0] - b[0]);
           expect([part, boxes.length]).toEqual([part, count]);
           expect([part, boxes[0][0] >= 0, boxes[boxes.length - 1][1] <= width]).toEqual([part, true, true]);

@@ -13,7 +13,7 @@ import { wowMapDeps, type ZoneIndex } from "./maps";
 import { createQuestTab } from "./questTab";
 import { createSettingsPanel, type SettingsPanel } from "./settingsPanel";
 import { setPanelOpacity, setPanelStyle } from "./skin";
-import { COLOR, PAD, SIZE, setTextScale, text, UI_FEATURE } from "./theme";
+import { COLOR, PAD, SIZE, setTextScale, setWindowSize, text, UI_FEATURE } from "./theme";
 import { createWindow, type TabId, type TabView, type WindowApi } from "./window";
 
 export interface UiGame {
@@ -88,6 +88,7 @@ export function createUi(ctx: UiContext): Ui {
     setPanelStyle(account.style);
     setPanelOpacity(account.opacity / 100);
     setTextScale(account.fontSize / 100);
+    setWindowSize(account.width, account.height);
     let window: WindowApi | null = null;
     let settings: SettingsPanel | null = null;
     const notice = noticeTab(t("questieMissing"));
@@ -109,7 +110,7 @@ export function createUi(ctx: UiContext): Ui {
       () => settings?.toggle(),
     );
     const shown = window;
-    settings = createSettingsPanel(shown, {
+    settings = createSettingsPanel(shown.frame, {
       db,
       account,
       arrow: () => ctx.arrow(),

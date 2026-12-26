@@ -1,8 +1,8 @@
 import { t, type L10nKey } from "../core/l10n";
 import { guard } from "../core/report";
-import { MAX_SCALE, MIN_SCALE, type AccountDb, type CharDb } from "../core/storage";
+import { MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, type AccountDb, type CharDb } from "../core/storage";
 import { panel } from "./skin";
-import { COLOR, fader, FONT_TITLE, fill, onClick, paint, PAD, SIZE, text, UI_FEATURE, WINDOW_HEIGHT, WINDOW_WIDTH } from "./theme";
+import { COLOR, fader, FONT_TITLE, fill, onClick, onWindowSize, paint, PAD, setWindowSize, SIZE, text, UI_FEATURE, windowWidth } from "./theme";
 
 export type TabId = CharDb["tab"];
 
@@ -12,14 +12,10 @@ export interface TabView {
   refresh(): void;
 }
 
-// A frame whose size follows AccountDb.scale (percent).
-export interface Scalable {
+export interface WindowApi {
   frame: WowFrame;
-  scale(): number;
+  // Zooms the window, text included.
   setScale(percent: number): void;
-}
-
-export interface WindowApi extends Scalable {
   setTab(tab: TabId): void;
   isShown(): boolean;
   setShown(shown: boolean): void;
@@ -36,6 +32,8 @@ const GEAR_TEXTURE = "Interface\\Buttons\\UI-OptionsButton";
 export const EYE_TEXTURE = "Interface\\AddOns\\MinMaxQuest\\media\\eye.tga";
 const GRIP_TEXTURE = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up";
 const GRIP_SIZE = 14;
+// A drag shorter than this along an axis leaves that axis alone, so a vertical drag keeps the width.
+const GRIP_SLACK = 8;
 const UNDERLINE_OVERHANG = 12;
 
 export interface TabButton {
@@ -64,9 +62,14 @@ export function createTabButton(parent: WowFrame, name: string, value: string, h
   };
 }
 
-// Dragging the grip down-right grows the window; the size is the zoom of the whole frame, so layouts stay intact.
-export function scaleGrip(parent: WowFrame, name: string, target: Scalable): void {
-  const grip = CreateFrame("Button", name, parent);
+function stretched(start: number, moved: number, min: number, max: number): number {
+  if (Math.abs(moved) < GRIP_SLACK) return start;
+  return Math.min(max, Math.max(min, Math.round(start + moved)));
+}
+
+// Dragging the grip resizes the window under the cursor; the text keeps its size and the tabs adapt.
+function sizeGrip(parent: WowFrame, account: AccountDb, pinCorner: () => void): void {
+  const grip = CreateFrame("Button", "MinMaxQuestWindowGrip", parent);
   grip.SetSize(GRIP_SIZE, GRIP_SIZE);
   grip.SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 2);
   // Above the tab contents, which are created later.
@@ -77,15 +80,20 @@ export function scaleGrip(parent: WowFrame, name: string, target: Scalable): voi
   grip.EnableMouse(true);
   grip.SetScript("OnMouseDown", () => {
     guard(UI_FEATURE, () => {
+      pinCorner();
       const [x0, y0] = GetCursorPosition();
-      const start = target.scale();
-      // Cursor pixels per percent: the window is WINDOW_WIDTH wide at 100 %.
-      const pixels = (WINDOW_WIDTH * UIParent.GetEffectiveScale()) / 100;
+      const { width, height } = account;
+      // Cursor pixels per window unit.
+      const pixels = (UIParent.GetEffectiveScale() * account.scale) / 100;
       grip.SetScript("OnUpdate", () => {
         guard(UI_FEATURE, () => {
           const [x, y] = GetCursorPosition();
-          const grown = (x - x0 + (y0 - y)) / 2 / pixels;
-          target.setScale(Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(start + grown))));
+          const nextWidth = stretched(width, (x - x0) / pixels, MIN_WIDTH, MAX_WIDTH);
+          const nextHeight = stretched(height, (y0 - y) / pixels, MIN_HEIGHT, MAX_HEIGHT);
+          if (nextWidth === account.width && nextHeight === account.height) return;
+          account.width = nextWidth;
+          account.height = nextHeight;
+          setWindowSize(nextWidth, nextHeight);
         });
       });
     });
@@ -188,14 +196,18 @@ export function createWindow(
   };
 
   let quest = true;
+  const layoutTabs = (): void => placeTabs(frame, buttons.filter((_, i) => quest || TAB_ORDER[i] !== "quest"), windowWidth(), -HEADER_HEIGHT);
+  onWindowSize((width, height) => {
+    frame.SetSize(width, height);
+    layoutTabs();
+  });
   const setTab = (wanted: TabId): void => {
     quest = questAvailable() ?? quest;
     const tab = wanted === "quest" && !quest ? "completion" : wanted;
     db.tab = tab;
     if (tab === "quest" || tab === "completion") db.activeMode = tab;
     const view = tabs[tab];
-    frame.SetSize(WINDOW_WIDTH, WINDOW_HEIGHT);
-    placeTabs(frame, buttons.filter((_, i) => quest || TAB_ORDER[i] !== "quest"), WINDOW_WIDTH, -HEADER_HEIGHT);
+    layoutTabs();
     TAB_ORDER.forEach((id, i) => {
       const active = id === tab;
       buttons[i].setActive(active);
@@ -210,26 +222,27 @@ export function createWindow(
     view.refresh();
   };
 
-  // Keeps the top-left corner in place on screen while the zoom changes.
-  const setScale = (percent: number): void => {
-    if (percent === account.scale) return;
-    const before = account.scale;
+  // Anchors the window by its top-left corner, where it stands times ratio: the new zoom changes the units.
+  const pinCorner = (ratio: number): void => {
     const left = frame.GetLeft();
     const top = frame.GetTop();
-    account.scale = percent;
-    frame.SetScale(percent / 100);
     if (left == null || top == null) return;
-    const ratio = before / percent;
     db.window = { x: left * ratio, y: top * ratio };
     frame.ClearAllPoints();
     frame.SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.window.x, db.window.y);
   };
-  scaleGrip(frame, "MinMaxQuestWindowGrip", { frame, scale: () => account.scale, setScale: (percent) => setScale(percent) });
+  const setScale = (percent: number): void => {
+    if (percent === account.scale) return;
+    const ratio = account.scale / percent;
+    account.scale = percent;
+    pinCorner(ratio);
+    frame.SetScale(percent / 100);
+  };
+  sizeGrip(frame, account, () => pinCorner(1));
 
   frame.Hide();
   api = {
     frame,
-    scale: () => account.scale,
     setScale: (percent) => setScale(percent),
     setTab: (tab) => setTab(tab),
     isShown: () => frame.IsShown() && !fade.closing(),

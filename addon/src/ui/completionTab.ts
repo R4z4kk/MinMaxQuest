@@ -10,8 +10,8 @@ import { createListRow, createScrollList, HEADER_DROP, headerLines, type ListRow
 import { confirmSkip } from "./skipDialog";
 import { surface } from "./skin";
 import {
-  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, fill, fit, FONT_TITLE, GLYPH, onClick, onRowClick, onTextScale, paint, PAD, SIZE, text, UI_FEATURE,
-  WINDOW_HEIGHT, WINDOW_WIDTH, type Bar, type Button, type Checkbox, type KindIcon,
+  bar, button, checkbox, COLOR, createKindIcon, createSectionHeader, fill, fit, FONT_TITLE, GLYPH, onClick, onRowClick, onTextScale, onWindowSize, paint, PAD, SIZE, spanWindow, text,
+  UI_FEATURE, windowWidth, type Bar, type Button, type Checkbox, type KindIcon,
   type SectionHeader,
 } from "./theme";
 import { CONTENT_TOP, type TabView } from "./window";
@@ -31,24 +31,25 @@ export interface CompletionDeps {
   filtersChanged(): void;
 }
 
-const INNER = WINDOW_WIDTH - 2 * PAD;
+const MARGIN = 2 * PAD;
 const GAP = 8;
 const CARD_HEIGHT = 74;
 const CARD_ICON = 26;
 const CARD_TEXT_X = 46;
 const CARD_TIME_WIDTH = 56;
 const CARD_ACTIONS_Y = -50;
-const CARD_BAR_WIDTH = 100;
+// Left for the Pinned and Skip buttons, right of the progress bar.
+const CARD_BUTTONS_ROOM = 154;
 const MODES_Y = -(GAP + CARD_HEIGHT + GAP);
 const MODES_HEIGHT = 22;
 const LIST_Y = MODES_Y - MODES_HEIGHT - 5;
 const FOOTER_INSET = 6;
 const FOOTER_HEIGHT = 34;
-const FOOTER_WIDTH = WINDOW_WIDTH - 2 * FOOTER_INSET;
+const FOOTER_MARGIN = 2 * FOOTER_INSET;
 const COUNT_GAP = 6;
 // Stops short of the size grip.
-const FOOTER_BAR_WIDTH = FOOTER_WIDTH - PAD - 20;
-const LIST_HEIGHT = WINDOW_HEIGHT - CONTENT_TOP + LIST_Y - FOOTER_HEIGHT - FOOTER_INSET - 4;
+const FOOTER_BAR_MARGIN = FOOTER_MARGIN + PAD + 20;
+const LIST_BOTTOM = FOOTER_HEIGHT + FOOTER_INSET + 4;
 const NAME_X = PAD + 22;
 const TIME_WIDTH = 44;
 const LEVEL_WIDTH = 20;
@@ -150,7 +151,7 @@ interface Card {
 
 function createCard(parent: WowFrame, onSkip: () => void, onUnpin: () => void): Card {
   const frame = CreateFrame("Frame", "MinMaxQuestCurrentCard", parent);
-  frame.SetSize(INNER, CARD_HEIGHT);
+  spanWindow(frame, MARGIN, CARD_HEIGHT);
   frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -GAP);
   surface(frame, "card");
   const accent = frame.CreateTexture(null, "ARTWORK");
@@ -161,19 +162,21 @@ function createCard(parent: WowFrame, onSkip: () => void, onUnpin: () => void): 
   icon.frame.SetPoint("TOPLEFT", frame, "TOPLEFT", 11, -10);
   const title = text(frame, SIZE.section, COLOR.title, "LEFT", FONT_TITLE);
   title.SetPoint("TOPLEFT", frame, "TOPLEFT", CARD_TEXT_X, -10);
-  title.SetWidth(INNER - CARD_TEXT_X - CARD_TIME_WIDTH - PAD);
+  spanWindow(title, MARGIN + CARD_TEXT_X + CARD_TIME_WIDTH + PAD);
   const time = text(frame, SIZE.section, COLOR.accent, "RIGHT");
   time.SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -10);
   time.SetWidth(CARD_TIME_WIDTH);
   const detail = text(frame, SIZE.body, COLOR.sub);
   detail.SetPoint("TOPLEFT", frame, "TOPLEFT", CARD_TEXT_X, -29);
-  detail.SetWidth(INNER - CARD_TEXT_X - PAD);
+  spanWindow(detail, MARGIN + CARD_TEXT_X + PAD);
   const skip = button(frame, "MinMaxQuestCompletionSkip", t("skip"), onSkip);
   skip.setPrimary(true);
   skip.frame.SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, CARD_ACTIONS_Y);
   const pinned = button(frame, "MinMaxQuestCompletionUnpin", `${t("pinnedTag")} · ${GLYPH.close}`, onUnpin);
   pinned.frame.SetPoint("RIGHT", skip.frame, "LEFT", -6, 0);
-  return { icon, title, detail, time, skip, pinned, bar: bar(frame, CARD_BAR_WIDTH, CARD_TEXT_X, CARD_ACTIONS_Y - 6) };
+  const progress = bar(frame, 0, CARD_TEXT_X, CARD_ACTIONS_Y - 6);
+  onWindowSize((width) => progress.place(width - MARGIN - CARD_TEXT_X - CARD_BUTTONS_ROOM, CARD_TEXT_X));
+  return { icon, title, detail, time, skip, pinned, bar: progress };
 }
 
 interface ModePicker {
@@ -182,14 +185,17 @@ interface ModePicker {
 
 function createModePicker(parent: WowFrame, select: (mode: Mode) => void): ModePicker {
   const frame = CreateFrame("Frame", null, parent);
-  frame.SetSize(INNER, MODES_HEIGHT);
+  spanWindow(frame, MARGIN, MODES_HEIGHT);
   frame.SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, MODES_Y);
   surface(frame, "footer");
-  const width = INNER / MODES.length;
   const segments = MODES.map((mode, i) => {
     const segment = CreateFrame("Button", `MinMaxQuestCompletionTab${mode}`, frame);
-    segment.SetSize(width, MODES_HEIGHT);
-    segment.SetPoint("TOPLEFT", frame, "TOPLEFT", i * width, 0);
+    onWindowSize((full) => {
+      const width = (full - MARGIN) / MODES.length;
+      segment.SetSize(width, MODES_HEIGHT);
+      segment.ClearAllPoints();
+      segment.SetPoint("TOPLEFT", frame, "TOPLEFT", i * width, 0);
+    });
     const active = surface(segment, "active", { dx: 2, dy: 2 });
     surface(segment, "hover", { layer: "HIGHLIGHT", dx: 2, dy: 2 });
     const caption = text(segment, SIZE.small, COLOR.sub);
@@ -223,7 +229,7 @@ function createFooter(
   parent: WowFrame, drag: (handle: WowFrame) => void, openPicker: () => void, toggle: (key: Filter) => void, showTotals: (owner: WowFrame) => void,
 ): Footer {
   const frame = CreateFrame("Frame", "MinMaxQuestCompletionFooter", parent);
-  frame.SetSize(FOOTER_WIDTH, FOOTER_HEIGHT);
+  spanWindow(frame, FOOTER_MARGIN, FOOTER_HEIGHT);
   frame.SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", FOOTER_INSET, FOOTER_INSET);
   drag(frame);
   surface(frame, "footer");
@@ -240,7 +246,10 @@ function createFooter(
   elite.frame.SetPoint("TOPRIGHT", frame, "TOPRIGHT", -GAP, -6);
   const grey = checkbox(frame, "MinMaxQuestFilterGrey", t("filterGrey"), () => toggle("grey"));
   grey.frame.SetPoint("RIGHT", elite.frame, "LEFT", -GAP, 0);
-  return { name, count: text(frame, SIZE.small, COLOR.sub), bar: bar(frame, FOOTER_BAR_WIDTH, GAP, -24), zone, grey, elite };
+  const count = text(frame, SIZE.small, COLOR.sub);
+  const progress = bar(frame, 0, GAP, -24);
+  onWindowSize((width) => progress.place(width - FOOTER_BAR_MARGIN, GAP));
+  return { name, count, bar: progress, zone, grey, elite };
 }
 
 export function createCompletionTab(deps: CompletionDeps): TabView {
@@ -298,7 +307,7 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
   const createLine = (list: ScrollList, slot: number): Line => {
     const row = createListRow(list, `MinMaxQuestCompletionLine${slot + 1}`, slot);
     const { frame } = row;
-    const header = createSectionHeader(frame, INNER);
+    const header = createSectionHeader(frame, MARGIN);
     header.frame.SetPoint("LEFT", frame, "LEFT", PAD, HEADER_DROP);
     const icon = createKindIcon(frame);
     icon.frame.SetPoint("LEFT", frame, "LEFT", PAD, 0);
@@ -342,9 +351,7 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
       picker.hide();
       selectMode(mode, openPicker);
     });
-    const lines: Line[] = [];
-    const list = createScrollList(parent, "MinMaxQuestCompletionList", LIST_Y, LIST_HEIGHT, (slot, line) => paintLine(lines[slot], data[line] ?? null));
-    for (let i = 0; i < list.slots; i++) lines.push(createLine(list, i));
+    const list = createScrollList(parent, "MinMaxQuestCompletionList", LIST_Y, LIST_BOTTOM, createLine, (line, index) => paintLine(line, data[index] ?? null));
     const footer = createFooter(
       parent,
       drag,
@@ -385,7 +392,7 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     const total = inLog ? logMax : zone.total;
     footer.count.SetText(inLog ? logCountText(logSize, logMax) : countText(zone));
     const filters = inLog ? 0 : footer.grey.frame.GetWidth() + footer.elite.frame.GetWidth() + 2 * GAP;
-    const room = FOOTER_WIDTH - 2 * GAP - COUNT_GAP - footer.count.GetStringWidth() - filters;
+    const room = windowWidth() - FOOTER_MARGIN - 2 * GAP - COUNT_GAP - footer.count.GetStringWidth() - filters;
     if (inZone) footer.zone.setText(`${GLYPH.dropdown} ${label}`, room);
     else fit(footer.name, label, room);
     showIf(footer.zone.frame, inZone);
@@ -422,6 +429,10 @@ export function createCompletionTab(deps: CompletionDeps): TabView {
     guard(UI_FEATURE, refresh);
   });
   onTextScale(refresh);
+  // The zone name is cut to the room left in the footer.
+  onWindowSize(() => {
+    if (ui != null && root != null && root.IsVisible()) drawFooter(ui.footer);
+  });
 
   return {
     render(parent, drag) {

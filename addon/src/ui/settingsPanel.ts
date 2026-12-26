@@ -3,10 +3,9 @@ import { guard } from "../core/report";
 import { SECTIONS, SETTINGS, type ActionSetting, type ChoiceSetting, type SettingSection, type SettingsContext, type ToggleSetting } from "./settings";
 import { panel, surface } from "./skin";
 import { button, BUTTON_HEIGHT, checkbox, COLOR, fader, fill, FONT_TITLE, GLYPH, onClick, paint, PAD, SIZE, text, UI_FEATURE, type Fader } from "./theme";
-import { scaleGrip, type Scalable } from "./window";
 
 const NAME = "MinMaxQuestSettings";
-const SETTINGS_WIDTH = 320;
+const SETTINGS_WIDTH = 340;
 const SETTINGS_HEIGHT = 270;
 const HEADER = 26;
 const FOOTER = 22;
@@ -154,7 +153,7 @@ function frameChrome(frame: WowFrame, onClose: () => void): void {
 }
 
 // One generic panel draws every entry of SETTINGS, grouped by section: sections on the left, the chosen one's settings on the right.
-export function createSettingsPanel(window: Scalable, ctx: SettingsContext): SettingsPanel {
+export function createSettingsPanel(window: WowFrame, ctx: SettingsContext): SettingsPanel {
   let frame: { frame: WowFrame; fade: Fader } | null = null;
   let active: SettingSection = SECTIONS[0].id;
   let rows: Row[] = [];
@@ -170,8 +169,8 @@ export function createSettingsPanel(window: Scalable, ctx: SettingsContext): Set
   };
 
   const build = (): { frame: WowFrame; fade: Fader } => {
-    const created = CreateFrame("Frame", NAME, window.frame);
-    created.SetPoint("TOPRIGHT", window.frame, "TOPLEFT", -GAP_TO_WINDOW, 0);
+    const created = CreateFrame("Frame", NAME, window);
+    created.SetPoint("TOPRIGHT", window, "TOPLEFT", -GAP_TO_WINDOW, 0);
     const fade = fader(created);
     frameChrome(created, () => fade.hide());
     tabs = SECTIONS.map((section, i) =>
@@ -181,7 +180,6 @@ export function createSettingsPanel(window: Scalable, ctx: SettingsContext): Set
       }),
     );
     rows = buildRows(created, ctx, draw);
-    scaleGrip(created, `${NAME}Grip`, window);
     created.Hide();
     // Closes with the window instead of reopening with it.
     created.SetScript("OnHide", () => guard(UI_FEATURE, () => created.Hide()));
