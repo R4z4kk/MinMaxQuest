@@ -70,9 +70,9 @@
 - A selector under the card chooses the mode: **Proximity**, **Zone** and **Log**.
 - **Proximity** mode covers the current zone and neighbouring zones (same continent, within about 300 yards of it), sorted by real travel time. Quests without a known zone are left out; with no zone known for your position, the list stays empty.
 - **Zone** mode opens on your current zone: clicking **Zone** in the selector, logging in and entering a new zone all bring it back there (an unknown zone, such as an instance, keeps the last one). The zone button at the bottom (only shown in this mode) opens the zone picker, which lets you look at any other zone: your current zone comes first, marked », then the others by name, each with its completion percentage.
-- **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the zone and the grey, elite and dungeon filters are ignored.
+- **Log** mode only targets quests already in your quest log: objectives and turn-ins, sorted by travel time. No new quests; the zone and the grey and elite filters are ignored. Without **Include dungeons**, dungeon quests only show once they are ready to turn in.
 - In **Log** mode the bottom strip shows the quest log count over its maximum, with a bar (the maximum is read from the game; if the game doesn't give it, the count is shown alone and a chat message says so once).
-- **Dungeon objectives:** a mob or object found only inside a dungeon (Edwin VanCleef in The Deadmines) is shown in every mode, with its objective, and the arrow points to the dungeon entrance, as Questie does. A dungeon with no known entrance is reported once in chat.
+- **Dungeon objectives:** a mob or object found only inside a dungeon (Edwin VanCleef in The Deadmines) is shown in every mode when **Include dungeons** is ticked (or its quest is pinned), with its objective, and the arrow points to the dungeon entrance, as Questie does. A dungeon with no known entrance is reported once in chat.
 - Targets without a place (craft, fish) show "—" as their time and come last.
 - Targets are grouped in sections: **To turn in**, **Objectives** and **To pick up** (empty sections are hidden; counts are totals), each sorted by estimated travel time.
 - The list holds every target and scrolls with the mouse wheel. The row the arrow points to is lit.

@@ -184,10 +184,13 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
     return target;
   };
 
-  const nearest = (points: WorldPos[]): WorldPos | null => {
+  const isDungeonQuest = (q: QuestInfo): boolean => q.zoneAreaId != null && input.isDungeonArea?.(q.zoneAreaId) === true;
+
+  const nearest = (points: WorldPos[], outsideOnly: boolean): WorldPos | null => {
     let best: WorldPos | null = null;
     let bestTime = Infinity;
     for (const p of points) {
+      if (outsideOnly && p.entrance === true) continue;
       const t = timeTo(p);
       if (best === null || t < bestTime) {
         best = p;
@@ -201,11 +204,14 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
     const trivial = isTrivial(q, player, greenRange);
     const entry = log.get(q.id);
     const pinned = q.id === opts.pinnedQuestId;
+    const noDungeon = !opts.showDungeon && !pinned;
     if (opts.mode === "log") {
       if (entry == null && !pinned) continue;
+      // A complete dungeon quest stays: turning it in frees the log and the bags.
+      if (noDungeon && entry?.complete !== true && isDungeonQuest(q)) continue;
     } else if (!pinned) {
       if (!opts.showElite && q.isElite) continue;
-      if (!opts.showDungeon && q.zoneAreaId != null && input.isDungeonArea?.(q.zoneAreaId) === true) continue;
+      if (noDungeon && isDungeonQuest(q)) continue;
       if (!opts.showTrivial && trivial) continue;
       if (opts.mode === "proximity" && opts.nearbyMaps != null && !inNearbyMaps(q, opts.nearbyMaps, input.uiMapOf)) continue;
       if (opts.mode === "zone" && (opts.zoneAreaId == null || q.zoneAreaId !== opts.zoneAreaId)) continue;
@@ -214,18 +220,19 @@ export function selectTargets(input: CompletionInput, opts: CompletionOptions): 
     if (entry == null) {
       if (!isAvailable(q, player) || !passesMaxLevelOption(q, player, opts.minLevelGap)) continue;
       if (q.clothDonation && player.level >= opts.maxLevel) continue;
-      const pos = nearest(positionsFor(q, "accept", null));
+      const pos = nearest(positionsFor(q, "accept", null), noDungeon);
       if (pos != null) accepts.set(push(q, trivial, "accept", null, pos, null, 0), q);
     } else if (entry.complete) {
-      const pos = nearest(positionsFor(q, "turnin", null));
+      const pos = nearest(positionsFor(q, "turnin", null), noDungeon);
       if (pos != null) push(q, trivial, "turnin", null, pos, null, 0);
     } else {
       for (const obj of q.objectives) {
         if (entry.objectivesDone.has(obj.index)) continue;
         const plan = input.planFor?.(q, obj.index) ?? null;
         const count = entry.counts?.[obj.index - 1] ?? null;
+        const known = nearbyClusters(input.clusters, clusterKey(q.id, obj.index, plan), input.origin ?? null, () => positionsFor(q, "objective", obj.index));
         const clusters = unusedClusters(
-          nearbyClusters(input.clusters, clusterKey(q.id, obj.index, plan), input.origin ?? null, () => positionsFor(q, "objective", obj.index)),
+          noDungeon ? known.filter((c) => c.points.some((p) => p.entrance !== true)) : known,
           input.usedSpots?.[usedSpotKey(q.id, obj.index)] ?? null,
           count?.need ?? null,
         );

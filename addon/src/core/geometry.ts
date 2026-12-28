@@ -2,6 +2,8 @@ export interface WorldPos {
   continent: number;
   x: number;
   y: number;
+  // Dungeon entrance standing for a spawn inside the instance.
+  entrance?: true;
 }
 
 const TWO_PI = 2 * Math.PI;

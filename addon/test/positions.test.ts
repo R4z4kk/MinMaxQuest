@@ -117,6 +117,8 @@ describe("positionsFor", () => {
     const q = quest({ objectives: [{ kind: "npc", id: 15, required: 1, index: 1 }, { kind: "npc", id: 11, required: 1, index: 2 }] });
     expect(xs(positionsFor(q, "objective", 1))).toEqual([42]);
     expect(xs(positionsFor(q, "objective", 2))).toEqual([30]);
+    expect(positionsFor(q, "objective", 1)[0].entrance).toBe(true);
+    expect(positionsFor(q, "objective", 2)[0].entrance).toBeUndefined();
   });
 });
 
