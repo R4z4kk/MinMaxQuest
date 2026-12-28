@@ -19,7 +19,7 @@ function quest(id: number, over: Partial<QuestInfo> = {}): QuestInfo {
   };
 }
 
-const QUESTS = [quest(1, { zoneAreaId: 12 }), quest(2, { zoneAreaId: 12 }), quest(3, { zoneAreaId: 40 })];
+const QUESTS = [quest(1, { zoneAreaId: 12 }), quest(2, { zoneAreaId: 12 }), quest(3, { zoneAreaId: 40, objectives: [{ kind: "npc", id: 1, required: 1, index: 1 }] })];
 
 const repo: QuestRepository = {
   get: (id) => QUESTS.find((q) => q.id === id) ?? null,
@@ -137,6 +137,16 @@ describe("routing proximity perimeter", () => {
     expect(routing.completion(snapshot(at(0))).map((t) => t.questId)).toEqual([1, 2]);
     db.routeDungeons = true;
     expect(routing.completion(snapshot(at(0))).map((t) => t.questId)).toEqual([1, 2, 3]);
+  });
+
+  it("applies the dungeon option to log mode, turn-ins aside", () => {
+    const { db, routing } = withMaps(new Set([100]), { 200: 100 }, new Set([200]));
+    db.completion.mode = "log";
+    const holding = (complete: boolean) => ({ ...snapshot(at(0)), log: new Map([[3, { complete, objectivesDone: new Set<number>() }]]) });
+    expect(routing.completion(holding(false))).toEqual([]);
+    expect(routing.completion(holding(true)).map((t) => [t.questId, t.kind])).toEqual([[3, "turnin"]]);
+    db.routeDungeons = true;
+    expect(routing.completion(holding(false)).map((t) => [t.questId, t.kind])).toEqual([[3, "objective"]]);
   });
 });
 

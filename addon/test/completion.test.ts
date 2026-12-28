@@ -236,6 +236,35 @@ describe("selectTargets log mode", () => {
     expect(targets.map((t) => t.questId)).toEqual([5]);
   });
 
+  describe("without dungeons", () => {
+    const inside = (x: number): WorldPos => ({ ...at(x), entrance: true });
+    const noDungeon = opts({ mode: "log", showDungeon: false });
+    const isDungeonArea = (areaId: number) => areaId === 1581;
+
+    it("drops the objectives of dungeon quests but keeps their turn-ins", () => {
+      const quests = [
+        quest({ id: 2, zoneAreaId: 1581 }),
+        quest({ id: 3, zoneAreaId: 1581, objectives: [objective(1), objective(2)] }),
+        quest({ id: 5, zoneAreaId: 40, objectives: [objective(1)] }),
+      ];
+      const log = new Map([[2, logged(true)], [3, logged(false)], [5, logged(false)]]);
+      const scoped = input(quests, positions, { log, isDungeonArea });
+      expect(selectTargets(scoped, noDungeon).map((t) => [t.questId, t.kind])).toEqual([[2, "turnin"], [5, "objective"]]);
+      expect(selectTargets(scoped, logMode).map((t) => t.questId)).toEqual([2, 3, 3, 5]);
+      expect(selectTargets(scoped, { ...noDungeon, pinnedQuestId: 3 }).map((t) => t.questId)).toEqual([2, 3, 3, 5]);
+    });
+
+    it("drops the places found only inside an instance, whatever the quest's zone", () => {
+      const quests = [quest({ id: 2 }), quest({ id: 3, zoneAreaId: 40, objectives: [objective(1), objective(2)] })];
+      const spots: Positions = { "2:turnin:null": [inside(2)], "3:objective:1": [inside(3)], "3:objective:2": [inside(4), at(900)] };
+      const log = new Map([[2, logged(true)], [3, logged(false)]]);
+      const scoped = input(quests, spots, { log, isDungeonArea });
+      expect(selectTargets(scoped, noDungeon).map((t) => [t.questId, t.objectiveIndex, t.pos?.x])).toEqual([[3, 2, 900]]);
+      expect(selectTargets(scoped, logMode).map((t) => t.pos?.x)).toEqual([2, 3, 4]);
+      expect(selectTargets(scoped, { ...noDungeon, pinnedQuestId: 3 }).map((t) => t.pos?.x)).toEqual([3, 4]);
+    });
+  });
+
   it("returns nothing for an empty log", () => {
     expect(selectTargets(input([quest({ id: 1 })], positions), logMode)).toEqual([]);
   });

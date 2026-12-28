@@ -153,7 +153,10 @@ export function createPositions(
     let points = cache[id];
     if (points == null) {
       points = convert(read(id));
-      if (points.length === 0) points = convert(repo.instanceEntrances(kind, id));
+      if (points.length === 0) {
+        points = convert(repo.instanceEntrances(kind, id));
+        for (const point of points) point.entrance = true;
+      }
       cache[id] = points;
     }
     return points;
